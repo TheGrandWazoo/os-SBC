@@ -37,4 +37,36 @@ class SettingsController extends ApiMutableModelControllerBase
 {
     protected static $internalModelName = 'sbc';
     protected static $internalModelClass = 'OPNsense\SBC\SBC';
+
+    /* Trunks (FR-SBC-TRK-0001): /api/sbc/settings/{search,get,add,set,del,toggle}_trunk */
+
+    public function searchTrunkAction()
+    {
+        return $this->searchBase('trunks.trunk', null, 'description');
+    }
+
+    public function getTrunkAction($uuid = null)
+    {
+        return $this->getBase('trunk', 'trunks.trunk', $uuid);
+    }
+
+    public function addTrunkAction()
+    {
+        return $this->addBase('trunk', 'trunks.trunk');
+    }
+
+    public function setTrunkAction($uuid)
+    {
+        return $this->setBase('trunk', 'trunks.trunk', $uuid);
+    }
+
+    public function delTrunkAction($uuid)
+    {
+        return $this->delBase('trunks.trunk', $uuid);
+    }
+
+    public function toggleTrunkAction($uuid, $enabled = null)
+    {
+        return $this->toggleBase('trunks.trunk', $uuid, $enabled);
+    }
 }

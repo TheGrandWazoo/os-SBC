@@ -31,10 +31,20 @@
             $('.selectpicker').selectpicker('refresh');
         });
 
+        $('#{{ formGridTrunk['table_id'] }}').UIBootgrid({
+            search: '/api/sbc/settings/search_trunk',
+            get: '/api/sbc/settings/get_trunk/',
+            set: '/api/sbc/settings/set_trunk/',
+            add: '/api/sbc/settings/add_trunk/',
+            del: '/api/sbc/settings/del_trunk/',
+            toggle: '/api/sbc/settings/toggle_trunk/'
+        });
+
         updateServiceControlUI('sbc');
 
-        // Apply = save the settings, then render the templates and start,
+        // Apply = save the General tab, then render the templates and start,
         // restart or stop Kamailio and rtpproxy to match (FR-SBC-SVC-0001).
+        // Trunk edits are saved by their dialog and take effect on Apply.
         $('#reconfigureAct').SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
@@ -53,17 +63,22 @@
 </script>
 
 <div class="alert alert-info" role="alert">
-    {{ lang._('os-sbc is in early development. When enabled, Kamailio listens on the chosen interfaces, answers keepalives and refuses calls; call routing comes in a later build. No firewall rules are added, so nothing is reachable from the WAN. Progress: %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
+    {{ lang._('os-sbc is in early development. When enabled, Kamailio listens on the chosen interfaces, answers keepalives and refuses calls; call routing, which uses the PBX and trunk settings, comes in a later build. No firewall rules are added, so nothing is reachable from the WAN. Progress: %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
 </div>
 
-<div class="content-box">
-    {{ partial('layout_partials/base_form', ['fields': generalForm, 'id': 'frm_general']) }}
-    <div class="col-md-12">
-        <hr/>
-        <button class="btn btn-primary" id="reconfigureAct" type="button"
-                data-endpoint="/api/sbc/service/reconfigure"
-                data-label="{{ lang._('Apply') }}"
-                data-error-title="{{ lang._('Error applying the SBC settings') }}"></button>
-        <br/><br/>
+<ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
+    <li class="active"><a data-toggle="tab" href="#general">{{ lang._('General') }}</a></li>
+    <li><a data-toggle="tab" href="#trunks">{{ lang._('Trunks') }}</a></li>
+</ul>
+
+<div class="tab-content content-box">
+    <div id="general" class="tab-pane fade in active">
+        {{ partial('layout_partials/base_form', ['fields': generalForm, 'id': 'frm_general']) }}
+    </div>
+    <div id="trunks" class="tab-pane fade in">
+        {{ partial('layout_partials/base_bootgrid_table', formGridTrunk) }}
     </div>
 </div>
+
+{{ partial('layout_partials/base_apply_button', {'data_endpoint': '/api/sbc/service/reconfigure'}) }}
+{{ partial('layout_partials/base_dialog', ['fields': formDialogTrunk, 'id': formGridTrunk['edit_dialog_id'], 'label': lang._('Edit trunk')]) }}

@@ -1,0 +1,42 @@
+<form>
+    <field>
+        <id>trunk.enabled</id>
+        <label>Enabled</label>
+        <type>checkbox</type>
+        <help>Disabled trunks are kept but take no calls.</help>
+        <grid_view>
+            <type>boolean</type>
+            <formatter>rowtoggle</formatter>
+            <width>6em</width>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.description</id>
+        <label>Description</label>
+        <type>text</type>
+        <help>A name for this trunk, for example the carrier's name.</help>
+    </field>
+    <field>
+        <id>trunk.address</id>
+        <label>Address</label>
+        <type>text</type>
+        <help>The carrier's SIP server: an IPv4 address or a hostname. The PBX's outbound calls for this trunk go here.</help>
+    </field>
+    <field>
+        <id>trunk.port</id>
+        <label>Port</label>
+        <type>text</type>
+        <help>The carrier's SIP port, usually 5060.</help>
+        <grid_view>
+            <width>6em</width>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.inbound_networks</id>
+        <label>Inbound networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from these sources are treated as carrier calls. Required when the address is a hostname; otherwise the address itself is used.</help>
+    </field>
+</form>

@@ -41,13 +41,15 @@ done
 echo ">>> Checking rendered values"
 E="${OUT}/enabled/usr/local/etc/sbc/sbc.conf"
 for EXPECT in 'SBC_ENABLED="1"' 'SBC_EXT_IF="vtnet0"' 'SBC_INT_IF="vtnet1"' \
-    'SBC_SIP_PORT="5070"' 'SBC_RTP_MIN="30000"' 'SBC_RTP_MAX="31000"'; do
+    'SBC_SIP_PORT="5070"' 'SBC_RTP_MIN="30000"' 'SBC_RTP_MAX="31000"' \
+    'SBC_EXT_ADV="203.0.113.10"'; do
     grep -qxF "${EXPECT}" "${E}" || fail "enabled sbc.conf lacks ${EXPECT}"
 done
 grep -qxF 'SBC_ENABLED="0"' "${OUT}/disabled/usr/local/etc/sbc/sbc.conf" ||
     fail "disabled sbc.conf is not SBC_ENABLED=\"0\""
 K="${OUT}/enabled/usr/local/etc/kamailio/kamailio.cfg"
-grep -q '^listen=udp:SBC_EXT_IP:5070$' "${K}" || fail "kamailio.cfg external listener"
+grep -q '^listen=udp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external listener"
+grep -q '^alias=SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg alias for the advertised address"
 grep -q '^listen=udp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal listener"
 
 echo ">>> kamailio -c on the rendered configuration"
@@ -57,6 +59,7 @@ mkdir -p /usr/local/etc/kamailio
 cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_EXT_IP!127.0.0.1!g"
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
+#!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
 kamailio -c -f "${K}"
 echo "template tests passed"

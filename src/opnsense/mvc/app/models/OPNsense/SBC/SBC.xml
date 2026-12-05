@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -16,6 +16,11 @@
                 <Default>lan</Default>
                 <Required>Y</Required>
             </internal_interface>
+            <advertised_address type="NetworkField">
+                <NetMaskAllowed>N</NetMaskAllowed>
+                <AddressFamily>ipv4</AddressFamily>
+                <ValidationMessage>Enter a single IPv4 address.</ValidationMessage>
+            </advertised_address>
             <sip_port type="PortField">
                 <Default>5060</Default>
                 <Required>Y</Required>
@@ -35,5 +40,43 @@
                 <ValidationMessage>Choose a port between 1024 and 65535.</ValidationMessage>
             </rtp_port_max>
         </general>
+        <pbx>
+            <address type="NetworkField">
+                <NetMaskAllowed>N</NetMaskAllowed>
+                <AddressFamily>ipv4</AddressFamily>
+                <ValidationMessage>Enter the PBX's IPv4 address.</ValidationMessage>
+            </address>
+            <port type="PortField">
+                <Default>5060</Default>
+                <Required>Y</Required>
+            </port>
+            <trunk_port type="PortField"/>
+        </pbx>
+        <trunks>
+            <trunk type="ArrayField">
+                <enabled type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </enabled>
+                <description type="TextField">
+                    <Required>Y</Required>
+                    <Mask>/^[^"'\\&lt;&gt;\r\n]{1,64}$/u</Mask>
+                    <ValidationMessage>Use 1 to 64 characters, without quotes, backslashes, angle brackets or line breaks.</ValidationMessage>
+                </description>
+                <address type="HostnameField">
+                    <Required>Y</Required>
+                    <ValidationMessage>Enter an IPv4 address or a hostname.</ValidationMessage>
+                </address>
+                <port type="PortField">
+                    <Default>5060</Default>
+                    <Required>Y</Required>
+                </port>
+                <inbound_networks type="NetworkField">
+                    <AsList>Y</AsList>
+                    <AddressFamily>ipv4</AddressFamily>
+                    <ValidationMessage>Enter IPv4 addresses or networks, such as 203.0.113.0/24.</ValidationMessage>
+                </inbound_networks>
+            </trunk>
+        </trunks>
     </items>
 </model>

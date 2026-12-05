@@ -1,12 +1,13 @@
 <?xml version="1.0"?>
-<!-- Minimal OPNsense config for template tests: SBC enabled, WAN vtnet0, LAN vtnet1. -->
+<!-- Minimal OPNsense config for template tests: SBC enabled, WAN vtnet0, LAN vtnet1,
+     double NAT (advertised address), a PBX and two trunks. Documentation addresses only. -->
 <opnsense>
   <interfaces>
     <wan><if>vtnet0</if></wan>
     <lan><if>vtnet1</if></lan>
   </interfaces>
   <OPNsense>
-    <SBC version="1.0.0">
+    <SBC version="1.1.0">
       <general>
         <enabled>1</enabled>
         <external_interface>wan</external_interface>
@@ -14,7 +15,29 @@
         <sip_port>5070</sip_port>
         <rtp_port_min>30000</rtp_port_min>
         <rtp_port_max>31000</rtp_port_max>
+        <advertised_address>203.0.113.10</advertised_address>
       </general>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+        <trunk_port>5080</trunk_port>
+      </pbx>
+      <trunks>
+        <trunk uuid="11111111-2222-3333-4444-555555555555">
+          <enabled>1</enabled>
+          <description>Carrier A</description>
+          <address>198.51.100.5</address>
+          <port>5060</port>
+          <inbound_networks/>
+        </trunk>
+        <trunk uuid="66666666-7777-8888-9999-000000000000">
+          <enabled>0</enabled>
+          <description>Carrier B</description>
+          <address>sip.example.net</address>
+          <port>5060</port>
+          <inbound_networks>198.51.100.0/24,203.0.113.64/26</inbound_networks>
+        </trunk>
+      </trunks>
     </SBC>
   </OPNsense>
 </opnsense>

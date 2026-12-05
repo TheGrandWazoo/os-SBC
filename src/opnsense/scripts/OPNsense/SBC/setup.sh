@@ -54,6 +54,7 @@ if [ ! -r "${CONF}" ]; then
 fi
 
 SBC_ENABLED=0
+SBC_EXT_ADV=""
 # shellcheck source=/dev/null
 . "${CONF}"
 
@@ -84,6 +85,10 @@ install -d -o kamailio -g kamailio -m 0750 /var/run/kamailio
 chown kamailio:kamailio /var/run/kamailio
 chmod 0750 /var/run/kamailio
 
+# Behind another NAT the public address differs from the interface's own
+# (FR-SBC-NET-0002); otherwise advertise the interface address itself.
+EXT_ADV="${SBC_EXT_ADV:-${EXT_IP}}"
+
 umask 022
 mkdir -p "$(dirname "${LOCAL}")"
 cat > "${LOCAL}.new" <<EOF
@@ -91,6 +96,7 @@ cat > "${LOCAL}.new" <<EOF
 # Addresses of the interfaces chosen under Services > SBC, resolved at start.
 #!substdef "!SBC_EXT_IP!${EXT_IP}!g"
 #!substdef "!SBC_INT_IP!${INT_IP}!g"
+#!substdef "!SBC_EXT_ADV!${EXT_ADV}!g"
 EOF
 mv "${LOCAL}.new" "${LOCAL}"
 
@@ -108,8 +114,8 @@ rtpproxy_enable="YES"
 rtpproxy_setup="${SELF}"
 rtpproxy_ctrl_socket="udp:127.0.0.1:7722"
 rtpproxy_laddr="${INT_IP}/${EXT_IP}"
-rtpproxy_paddr="${INT_IP}/${EXT_IP}"
+rtpproxy_paddr="${INT_IP}/${EXT_ADV}"
 rtpproxy_flags="-m ${SBC_RTP_MIN} -M ${SBC_RTP_MAX}"
 EOF
 
-echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP}, internal ${SBC_INT_IF} ${INT_IP}"
+echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}"
