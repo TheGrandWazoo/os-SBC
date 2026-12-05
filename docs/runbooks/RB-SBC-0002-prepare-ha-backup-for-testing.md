@@ -42,8 +42,8 @@ Status is Draft until it has been run once for real; fix the steps as you go.
    the current values, then clear **Synchronize Config to IP** (or untick the
    synced services) and save. Leave state sync (pfsync) as it is.
 5. On the **backup**: add the KSA repository (`os-ksa-repo`), opt in to the
-   devel track (`touch /usr/local/etc/pkg/KSA-devel.enable`, then reinstall
-   `os-ksa-repo` from the plugin page), and install `os-sbc` from
+   devel track (`touch /usr/local/etc/pkg/KSA-devel.enable`, then run
+   `/usr/local/opnsense/scripts/firmware/repos/KSA.php`), and install `os-sbc` from
    **System > Firmware > Plugins**.
 6. Configure os-sbc on the backup:
    - external interface: WAN, using the **backup's own WAN address**, never a
@@ -66,7 +66,8 @@ test, disable os-sbc on the backup, and deal with the primary first.
 
 1. On the backup: disable os-sbc, remove `os-sbc` (plus `kamailio` and
    `rtpproxy` if nothing else needs them), delete
-   `/usr/local/etc/pkg/KSA-devel.enable`, and remove the KSA repository unless
+   `/usr/local/etc/pkg/KSA-devel.enable` and run
+   `/usr/local/opnsense/scripts/firmware/repos/KSA.php`, and remove the KSA repository unless
    you are keeping it for the next test.
 2. Point the Flowroute test number back where it was.
 3. On the **primary**, restore the HA sync settings from step 4, then run
