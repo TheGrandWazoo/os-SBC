@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""Send one SIP request over UDP and print the status line of the reply.
+
+Used by the CI service test (I-SVC-1 smoke): standard library only.
+Exit 0 if the reply's status code equals --expect, 1 otherwise.
+"""
+
+from __future__ import annotations
+
+import argparse
+import socket
+import sys
+import uuid
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--host", required=True)
+    ap.add_argument("--port", type=int, default=5060)
+    ap.add_argument("--method", default="OPTIONS")
+    ap.add_argument("--expect", type=int, required=True)
+    args = ap.parse_args()
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.bind(("127.0.0.1", 0))
+    sock.settimeout(5)
+    lport = sock.getsockname()[1]
+    tag, call_id = uuid.uuid4().hex[:8], uuid.uuid4().hex
+    uri = f"sip:{args.host}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{args.host}:{args.port}"
+    msg = (
+        f"{args.method} {uri} SIP/2.0\r\n"
+        f"Via: SIP/2.0/UDP 127.0.0.1:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
+        f"Max-Forwards: 70\r\n"
+        f"From: <sip:probe@127.0.0.1>;tag={tag}\r\n"
+        f"To: <{uri}>\r\n"
+        f"Call-ID: {call_id}\r\n"
+        f"CSeq: 1 {args.method}\r\n"
+        f"Contact: <sip:probe@127.0.0.1:{lport}>\r\n"
+        f"Content-Length: 0\r\n\r\n"
+    )
+    sock.sendto(msg.encode(), (args.host, args.port))
+    try:
+        reply = sock.recv(4096).decode(errors="replace")
+    except TimeoutError:
+        print(f"{args.method} -> no reply")
+        return 1
+    status = reply.split("\r\n", 1)[0]
+    print(f"{args.method} -> {status}")
+    return 0 if status.split(" ")[1] == str(args.expect) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
