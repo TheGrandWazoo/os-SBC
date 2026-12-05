@@ -38,14 +38,16 @@ our builds of them, made against OPNsense's own packages
 2. Until 1.0 ships, os-sbc exists only on the **devel** track, which is off
    by default so production firewalls only ever see releases
    ([ADR-SBC-0011](docs/adr/ADR-SBC-0011-plain-os-sbc-on-an-opt-in-devel-track.md)).
-   To test development builds, opt in:
+   To test development builds, opt in, then apply the change by running the
+   bootstrap's script (the same one OPNsense runs when it rewrites repository
+   settings):
 
    ```sh
    touch /usr/local/etc/pkg/KSA-devel.enable
+   /usr/local/opnsense/scripts/firmware/repos/KSA.php
    ```
 
-   and reinstall `os-ksa-repo` from the plugin page once more, so the change
-   is applied. Delete the file (and reinstall again) to leave the devel track.
+   To leave the devel track, delete the file and run the script again.
 
 3. **System > Firmware > Plugins**, **Check for updates**, install **os-sbc**.
 
