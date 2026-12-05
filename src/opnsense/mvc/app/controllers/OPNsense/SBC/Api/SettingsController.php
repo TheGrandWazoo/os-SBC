@@ -52,12 +52,33 @@ class SettingsController extends ApiMutableModelControllerBase
 
     public function addTrunkAction()
     {
-        return $this->addBase('trunk', 'trunks.trunk');
+        return $this->addBase('trunk', 'trunks.trunk', $this->trunkOverlay());
     }
 
     public function setTrunkAction($uuid)
     {
-        return $this->setBase('trunk', 'trunks.trunk', $uuid);
+        return $this->setBase('trunk', 'trunks.trunk', $uuid, $this->trunkOverlay());
+    }
+
+    /**
+     * Normalise the inbound networks list before validation: the tokenized
+     * input can submit empty entries or stray spaces, which the network
+     * field rejects as a whole ("34.210.91.112/28,34.226.36.32/28" was
+     * refused on the first real install, #26).
+     *
+     * @return array|null overlay for setBase/addBase
+     */
+    private function trunkOverlay()
+    {
+        $post = $this->request->getPost('trunk');
+        if (!is_array($post) || !array_key_exists('inbound_networks', $post)) {
+            return null;
+        }
+        $value = $post['inbound_networks'];
+        $value = is_array($value) ? implode(',', $value) : (string)$value;
+        $entries = array_filter(array_map('trim', preg_split('/[\s,]+/', $value)), 'strlen');
+
+        return ['inbound_networks' => implode(',', array_unique($entries))];
     }
 
     public function delTrunkAction($uuid)

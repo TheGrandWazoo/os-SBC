@@ -30,6 +30,7 @@ namespace OPNsense\SBC;
 
 use OPNsense\Base\BaseModel;
 use OPNsense\Base\Messages\Message;
+use OPNsense\Core\Config;
 
 /**
  * Session Border Controller settings (PRD-SBC-0001).
@@ -77,7 +78,26 @@ class SBC extends BaseModel
             ));
         }
 
+        $lan = $this->internalNetwork();
         foreach ($this->trunks->trunk->iterateItems() as $trunk) {
+            // Carrier calls arrive from the internet. A trunk network inside
+            // the LAN would let any LAN host pass as the carrier (THR-SBC-0002).
+            if ($lan !== null) {
+                foreach ($trunk->inbound_networks->getValues() as $network) {
+                    if ($this->networksOverlap($network, $lan)) {
+                        $messages->appendMessage(new Message(
+                            sprintf(
+                                gettext('%s overlaps the internal network %s; carrier calls come from the internet.'),
+                                $network,
+                                $lan
+                            ),
+                            $trunk->inbound_networks->__reference
+                        ));
+                        break;
+                    }
+                }
+            }
+
             // Inbound trunk traffic is matched on the source IP, so a trunk
             // given by name needs its networks spelled out (DES-SBC-0001 4.4).
             $isIp = filter_var((string)$trunk->address, FILTER_VALIDATE_IP) !== false;
@@ -90,5 +110,51 @@ class SBC extends BaseModel
         }
 
         return $messages;
+    }
+
+    /**
+     * IPv4 network of the internal interface when it has a static address,
+     * e.g. "192.168.69.0/24"; null when it is unknown (DHCP, missing).
+     */
+    private function internalNetwork()
+    {
+        $ifname = (string)$this->general->internal_interface;
+        $config = Config::getInstance()->object();
+        if ($ifname === '' || empty($config->interfaces->$ifname)) {
+            return null;
+        }
+        $address = (string)$config->interfaces->$ifname->ipaddr;
+        $bits = (string)$config->interfaces->$ifname->subnet;
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false || !ctype_digit($bits)) {
+            return null;
+        }
+        $mask = $bits === '0' ? 0 : (-1 << (32 - (int)$bits)) & 0xffffffff;
+
+        return long2ip(ip2long($address) & $mask) . '/' . $bits;
+    }
+
+    /**
+     * Whether two IPv4 networks or addresses (CIDR optional) overlap.
+     */
+    private function networksOverlap($a, $b)
+    {
+        $range = function ($cidr) {
+            $parts = explode('/', $cidr);
+            $start = ip2long($parts[0]);
+            if ($start === false) {
+                return null;
+            }
+            $bits = isset($parts[1]) ? (int)$parts[1] : 32;
+            $mask = $bits === 0 ? 0 : (-1 << (32 - $bits)) & 0xffffffff;
+            $start &= $mask;
+            return [$start, $start | (~$mask & 0xffffffff)];
+        };
+        $ra = $range($a);
+        $rb = $range($b);
+        if ($ra === null || $rb === null) {
+            return false;
+        }
+
+        return $ra[0] <= $rb[1] && $rb[0] <= $ra[1];
     }
 }
