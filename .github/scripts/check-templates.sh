@@ -14,7 +14,17 @@ SRC="$(pwd)"
 CORE="${SRC}/work/core"
 TEMPLATES="${SRC}/src/opnsense/service/templates"
 OUT="${SRC}/work/render"
-PY="$(command -v python3.13 || command -v python3)"
+# FreeBSD builds Python libraries for its default Python only, so use
+# whichever installed Python can import Jinja2.
+PY=""
+for CANDIDATE in python3.13 python3.12 python3.11 python3; do
+    if command -v "${CANDIDATE}" > /dev/null && "${CANDIDATE}" -c 'import jinja2' 2>/dev/null; then
+        PY="$(command -v "${CANDIDATE}")"
+        break
+    fi
+done
+[ -n "${PY}" ] || { echo "FAILED: no Python with Jinja2"; exit 1; }
+echo "template engine runs on $("${PY}" -V)"
 
 fail() { echo "FAILED: $*"; exit 1; }
 

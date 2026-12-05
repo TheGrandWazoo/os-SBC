@@ -133,7 +133,7 @@ jobs:
           usesh: true
           prepare: |
             pkg install -y git php85 libxml2 python313
-            pkg install -y -g 'py313-[Jj]inja2'
+            pkg install -y -g 'py3*-[Jj]inja2'
           run: sh .github/scripts/build-plugin.sh && sh .github/scripts/check-templates.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
