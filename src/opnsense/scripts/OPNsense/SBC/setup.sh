@@ -77,6 +77,13 @@ if [ -z "${EXT_IP}" ] || [ -z "${INT_IP}" ]; then
     exit 1
 fi
 
+# Kamailio runs as kamailio:kamailio and keeps its pid file and control
+# socket in /var/run/kamailio. Its rc script only creates that directory when
+# it is missing, so one left behind by root stops Kamailio from starting.
+install -d -o kamailio -g kamailio -m 0750 /var/run/kamailio
+chown kamailio:kamailio /var/run/kamailio
+chmod 0750 /var/run/kamailio
+
 umask 022
 mkdir -p "$(dirname "${LOCAL}")"
 cat > "${LOCAL}.new" <<EOF
