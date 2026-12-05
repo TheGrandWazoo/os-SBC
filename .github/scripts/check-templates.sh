@@ -1,0 +1,52 @@
+#!/bin/sh
+#
+# Template tests T-CFG-1 and T-SVC-1 (TST-SBC-0001), run on FreeBSD after
+# build-plugin.sh, which leaves opnsense/core in work/core and Kamailio
+# installed (it is a package dependency).
+#
+# For each fixture config: render the OPNsense/SBC templates with OPNsense's
+# own engine and check the result; for the enabled fixture, also run
+# `kamailio -c` on the rendered configuration.
+
+set -eu
+
+SRC="$(pwd)"
+CORE="${SRC}/work/core"
+TEMPLATES="${SRC}/src/opnsense/service/templates"
+OUT="${SRC}/work/render"
+PY="$(command -v python3.13 || command -v python3)"
+
+fail() { echo "FAILED: $*"; exit 1; }
+
+rm -rf "${OUT}"
+for FIXTURE in "${SRC}"/tests/fixtures/config/*.xml; do
+    NAME="$(basename "${FIXTURE}" .xml)"
+    echo ">>> Rendering with fixture ${NAME}"
+    "${PY}" "${SRC}/tests/render_templates.py" --core "${CORE}" --templates "${TEMPLATES}" \
+        --config "${FIXTURE}" --out "${OUT}/${NAME}"
+    echo "--- sbc.conf"
+    cat "${OUT}/${NAME}/usr/local/etc/sbc/sbc.conf"
+done
+
+echo ">>> Checking rendered values"
+E="${OUT}/enabled/usr/local/etc/sbc/sbc.conf"
+for EXPECT in 'SBC_ENABLED="1"' 'SBC_EXT_IF="vtnet0"' 'SBC_INT_IF="vtnet1"' \
+    'SBC_SIP_PORT="5070"' 'SBC_RTP_MIN="30000"' 'SBC_RTP_MAX="31000"'; do
+    grep -qxF "${EXPECT}" "${E}" || fail "enabled sbc.conf lacks ${EXPECT}"
+done
+grep -qxF 'SBC_ENABLED="0"' "${OUT}/disabled/usr/local/etc/sbc/sbc.conf" ||
+    fail "disabled sbc.conf is not SBC_ENABLED=\"0\""
+K="${OUT}/enabled/usr/local/etc/kamailio/kamailio.cfg"
+grep -q '^listen=udp:SBC_EXT_IP:5070$' "${K}" || fail "kamailio.cfg external listener"
+grep -q '^listen=udp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal listener"
+
+echo ">>> kamailio -c on the rendered configuration"
+# Two local addresses stand in for the external and internal interfaces.
+ifconfig lo0 alias 127.0.0.2/32 2>/dev/null || true
+mkdir -p /usr/local/etc/kamailio
+cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
+#!substdef "!SBC_EXT_IP!127.0.0.1!g"
+#!substdef "!SBC_INT_IP!127.0.0.2!g"
+LOCAL
+kamailio -c -f "${K}"
+echo "template tests passed"

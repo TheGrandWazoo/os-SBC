@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<!-- Minimal OPNsense config for template tests: SBC enabled, WAN vtnet0, LAN vtnet1. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.0.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+        <sip_port>5070</sip_port>
+        <rtp_port_min>30000</rtp_port_min>
+        <rtp_port_max>31000</rtp_port_max>
+      </general>
+    </SBC>
+  </OPNsense>
+</opnsense>

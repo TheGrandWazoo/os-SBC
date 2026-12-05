@@ -3,7 +3,7 @@
         <id>sbc.general.enabled</id>
         <label>Enable</label>
         <type>checkbox</type>
-        <help>Turn the Session Border Controller on. In this development build nothing acts on the settings yet; they are saved for the next features.</help>
+        <help>Start Kamailio and rtpproxy, and start them at boot. In this development build Kamailio answers keepalives and refuses calls.</help>
     </field>
     <field>
         <type>header</type>
