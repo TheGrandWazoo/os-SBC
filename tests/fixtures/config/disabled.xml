@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!-- OPNsense config without an SBC section, as on a fresh install. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+</opnsense>

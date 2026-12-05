@@ -16,8 +16,9 @@
 | Engine | Kamailio 6.1, rtpproxy 3.1 ([ADR-SBC-0002](docs/adr/ADR-SBC-0002-kamailio-and-rtpproxy-replace-asterisk.md)) |
 | Plan | [ROADMAP.md](ROADMAP.md), epic #12 |
 
-The development package installs, but it does not do anything useful yet:
-the Kamailio integration starts with milestone 1.0.0-alpha.1. Kamailio and
+The development package has a settings page and starts Kamailio and
+rtpproxy, but Kamailio only answers keepalives and refuses calls until call
+routing lands (milestone 1.0.0-alpha.1). No firewall rules are added. Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
 our builds of them, made against OPNsense's own packages
 ([ADR-SBC-0010](docs/adr/ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md)).

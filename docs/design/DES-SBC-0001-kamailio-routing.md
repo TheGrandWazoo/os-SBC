@@ -35,7 +35,7 @@ Related reading: [architecture overview](../architecture.md), [threat model](../
 | File | Written by | Contents |
 |---|---|---|
 | `/usr/local/etc/kamailio/kamailio.cfg` | configd template | Modules, parameters, routes. PBX, trunks and options come from the model. |
-| `/usr/local/etc/kamailio/sbc-local.cfg` | `setup.sh` at each start | `#!substdef` values for addresses only known at runtime: `SBC_WAN_IP`, `SBC_WAN_ADV`, `SBC_LAN_IP`. |
+| `/usr/local/etc/kamailio/sbc-local.cfg` | `setup.sh` at each start | `#!substdef` values for addresses only known at runtime: `SBC_EXT_IP`, `SBC_EXT_ADV`, `SBC_INT_IP`. |
 | `/usr/local/etc/sbc/sbc.conf` | configd template | Shell variables for `setup.sh`: physical interface names, RTP range, media engine. |
 | `/etc/rc.conf.d/kamailio` | configd template | `kamailio_enable`, `kamailio_setup` (runs `setup.sh` at boot). |
 | `/etc/rc.conf.d/rtpproxy` | `setup.sh` | `rtpproxy_enable`, addresses, control socket, `rtpproxy_flags` (port range, logging). |
@@ -47,18 +47,20 @@ chosen interface, or the chosen CARP VIP (beta.1).
 ## 3. Listeners
 
 ```
-listen=udp:SBC_WAN_IP:5060 advertise SBC_WAN_ADV:5060
-listen=tcp:SBC_WAN_IP:5060 advertise SBC_WAN_ADV:5060   # if TCP enabled
-listen=udp:SBC_LAN_IP:5060
-listen=tcp:SBC_LAN_IP:5060                              # if TCP enabled
+listen=udp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
+listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060   # if TCP enabled
+listen=udp:SBC_INT_IP:5060
+listen=tcp:SBC_INT_IP:5060                              # if TCP enabled
 mhomed=1          # pick the outgoing socket by route
 auto_aliases=no
-alias=SBC_WAN_ADV # so uri==myself matches the advertised address
+alias=SBC_EXT_ADV # so uri==myself matches the advertised address
 ```
 
-`SBC_WAN_ADV` equals `SBC_WAN_IP` unless an advertised address is set
+`SBC_EXT_ADV` equals `SBC_EXT_IP` unless an advertised address is set
 (FR-SBC-NET-0002, double NAT). `#!substdef` is used instead of `#!define` because the
-values sit inside `listen=` strings and quoted comparisons. **[verify]**
+values sit inside `listen=` strings and quoted comparisons. **Confirmed for
+`listen=`** (2026-12-05, CI `kamailio -c` on the rendered config, #23);
+quoted comparisons are still to be confirmed with the routing config.
 
 ## 4. Request routing
 
@@ -109,7 +111,7 @@ For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 
 - Only accepted on the WAN side. A REGISTER received on the LAN gets 403.
 - Optional allow-list of phone source networks (FR-SBC-SEC-0003).
-- `add_path_received()` adds `Path: <sip:SBC_LAN_IP;lr;received=sip:<src>:<port>>`.
+- `add_path_received()` adds `Path: <sip:SBC_INT_IP;lr;received=sip:<src>:<port>>`.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
   phone unchanged).
 - The registration-failure counter from the threat model (THR-SBC-0003) hooks the
@@ -254,7 +256,8 @@ media with `ie` on the request and `ei` on the reply.
 
 ## 10. Open items before implementation
 
-1. **[verify]** `#!substdef` inside `listen=` and quoted comparisons.
+1. ~~`#!substdef` inside `listen=`~~ **confirmed** 2026-12-05 (#23, CI `kamailio -c`).
+   **[verify]** inside quoted comparisons (`$Ri == "SBC_INT_IP"`).
 2. **[verify]** rtpproxy bridge flag semantics in replies.
 3. **[verify]** `registerFilterRule()` fields on OPNsense 26.7.
 4. **[verify]** `add_path_received()` uses the LAN socket when forwarding to the PBX with `mhomed=1`.

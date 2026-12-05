@@ -1,0 +1,94 @@
+#!/bin/sh
+
+# Copyright (C) 2026 KSA Technologies, LLC
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+# INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+# AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+# AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+# OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+# configd entry point for os-sbc: start | stop | restart | reload | status.
+# Kamailio never starts on a configuration that fails `kamailio -c`
+# (FR-SBC-SVC-0002).
+
+SETUP=/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh
+KAMAILIO_CFG=/usr/local/etc/kamailio/kamailio.cfg
+RCD=/usr/local/etc/rc.d
+
+sbc_start()
+{
+    if ! "${SETUP}"; then
+        echo "os-sbc: setup failed; see above" >&2
+        return 1
+    fi
+
+    # shellcheck source=/dev/null
+    . /etc/rc.conf.d/kamailio
+    if [ "${kamailio_enable:-NO}" != "YES" ]; then
+        echo "os-sbc: disabled; nothing to start"
+        return 0
+    fi
+
+    if ! CHECK="$(/usr/local/sbin/kamailio -c -f "${KAMAILIO_CFG}" 2>&1)"; then
+        echo "os-sbc: Kamailio configuration check failed, not starting:" >&2
+        echo "${CHECK}" >&2
+        return 1
+    fi
+
+    "${RCD}/rtpproxy" start && "${RCD}/kamailio" start
+}
+
+sbc_stop()
+{
+    "${RCD}/kamailio" onestop 2>/dev/null
+    "${RCD}/rtpproxy" onestop 2>/dev/null
+    return 0
+}
+
+sbc_status()
+{
+    # The wording matters: OPNsense's service API looks for "is running".
+    if "${RCD}/kamailio" onestatus > /dev/null 2>&1 &&
+        "${RCD}/rtpproxy" onestatus > /dev/null 2>&1; then
+        echo "sbc is running"
+    else
+        echo "sbc is not running"
+    fi
+}
+
+case "${1:-}" in
+start)
+    sbc_start
+    ;;
+stop)
+    sbc_stop
+    ;;
+restart | reload)
+    sbc_stop
+    sbc_start
+    ;;
+status)
+    sbc_status
+    ;;
+*)
+    echo "usage: $0 start|stop|restart|reload|status" >&2
+    exit 1
+    ;;
+esac

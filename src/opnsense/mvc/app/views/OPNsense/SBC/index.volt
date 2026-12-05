@@ -31,30 +31,39 @@
             $('.selectpicker').selectpicker('refresh');
         });
 
-        $('#saveAct').click(function () {
-            $('#saveAct_progress').addClass('fa fa-spinner fa-pulse');
-            saveFormToEndpoint('/api/sbc/settings/set', 'frm_general', function () {
-                $('#saveAct_progress').removeClass('fa fa-spinner fa-pulse');
-                $('#saveAct_done').show().delay(2000).fadeOut();
-            }, true, function () {
-                $('#saveAct_progress').removeClass('fa fa-spinner fa-pulse');
-            });
+        updateServiceControlUI('sbc');
+
+        // Apply = save the settings, then render the templates and start,
+        // restart or stop Kamailio and rtpproxy to match (FR-SBC-SVC-0001).
+        $('#reconfigureAct').SimpleActionButton({
+            onPreAction: function () {
+                const dfObj = new $.Deferred();
+                saveFormToEndpoint('/api/sbc/settings/set', 'frm_general', function () {
+                    dfObj.resolve();
+                }, true, function () {
+                    dfObj.reject();
+                });
+                return dfObj;
+            },
+            onAction: function () {
+                updateServiceControlUI('sbc');
+            }
         });
     });
 </script>
 
 <div class="alert alert-info" role="alert">
-    {{ lang._('os-sbc is in early development. These settings are saved, but no service uses them yet: Kamailio and rtpproxy stay stopped. Follow progress at %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
+    {{ lang._('os-sbc is in early development. When enabled, Kamailio listens on the chosen interfaces, answers keepalives and refuses calls; call routing comes in a later build. No firewall rules are added, so nothing is reachable from the WAN. Progress: %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
 </div>
 
 <div class="content-box">
     {{ partial('layout_partials/base_form', ['fields': generalForm, 'id': 'frm_general']) }}
     <div class="col-md-12">
         <hr/>
-        <button class="btn btn-primary" id="saveAct" type="button">
-            <b>{{ lang._('Save') }}</b> <i id="saveAct_progress"></i>
-        </button>
-        <span id="saveAct_done" style="display: none;">&nbsp;<i class="fa fa-check text-success"></i> {{ lang._('Saved') }}</span>
+        <button class="btn btn-primary" id="reconfigureAct" type="button"
+                data-endpoint="/api/sbc/service/reconfigure"
+                data-label="{{ lang._('Apply') }}"
+                data-error-title="{{ lang._('Error applying the SBC settings') }}"></button>
         <br/><br/>
     </div>
 </div>
