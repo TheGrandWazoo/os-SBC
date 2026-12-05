@@ -22,6 +22,12 @@
         <help>Where the PBX sits, usually LAN. The PBX is never exposed on the external interface.</help>
     </field>
     <field>
+        <id>sbc.general.advertised_address</id>
+        <label>Advertised external address</label>
+        <type>text</type>
+        <help>Only when this firewall sits behind another router (double NAT): the public IPv4 address that router uses. Kamailio and rtpproxy put it in SIP and SDP instead of the external interface's own address. Leave empty otherwise.</help>
+    </field>
+    <field>
         <id>sbc.general.sip_port</id>
         <label>SIP port</label>
         <type>text</type>
@@ -42,5 +48,27 @@
         <label>Last media port</label>
         <type>text</type>
         <help>End of the media range. Two ports per call: 10000 to 20000 allows about 5000 calls.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>PBX</label>
+    </field>
+    <field>
+        <id>sbc.pbx.address</id>
+        <label>PBX address</label>
+        <type>text</type>
+        <help>IPv4 address of the PBX on the internal network. Registrations and calls from the internet are sent here; the PBX stays the registrar (ADR-SBC-0008). Needed for call routing, which comes in a later build.</help>
+    </field>
+    <field>
+        <id>sbc.pbx.port</id>
+        <label>PBX phone port</label>
+        <type>text</type>
+        <help>SIP port the PBX uses for phones. Remote phones' registrations and calls arrive here.</help>
+    </field>
+    <field>
+        <id>sbc.pbx.trunk_port</id>
+        <label>PBX trunk port</label>
+        <type>text</type>
+        <help>Optional: a separate SIP port on the PBX for calls from your carriers, so the PBX can tell carrier calls from phone calls even though both now come from the SBC. Leave empty to use the phone port.</help>
     </field>
 </form>

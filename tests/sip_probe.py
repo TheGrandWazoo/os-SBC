@@ -18,6 +18,7 @@ def main() -> int:
     ap.add_argument("--host", required=True)
     ap.add_argument("--port", type=int, default=5060)
     ap.add_argument("--method", default="OPTIONS")
+    ap.add_argument("--uri-host", help="host in the request URI, if not --host")
     ap.add_argument("--expect", type=int, required=True)
     args = ap.parse_args()
 
@@ -26,7 +27,8 @@ def main() -> int:
     sock.settimeout(5)
     lport = sock.getsockname()[1]
     tag, call_id = uuid.uuid4().hex[:8], uuid.uuid4().hex
-    uri = f"sip:{args.host}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{args.host}:{args.port}"
+    target = args.uri_host or args.host
+    uri = f"sip:{target}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{target}:{args.port}"
     msg = (
         f"{args.method} {uri} SIP/2.0\r\n"
         f"Via: SIP/2.0/UDP 127.0.0.1:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"

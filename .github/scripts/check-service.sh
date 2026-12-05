@@ -33,6 +33,7 @@ cat > /usr/local/etc/sbc/sbc.conf <<CONF
 SBC_ENABLED="1"
 SBC_EXT_IF="lo0"
 SBC_INT_IF="lo1"
+SBC_EXT_ADV="203.0.113.10"
 SBC_SIP_PORT="5070"
 SBC_RTP_MIN="30000"
 SBC_RTP_MAX="31000"
@@ -63,6 +64,15 @@ echo ">>> SIP: OPTIONS answered, other requests refused"
 "${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS"
 "${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.3 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS on internal"
 "${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --port 5070 --method INVITE --expect 503 || fail "INVITE"
+"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --uri-host 203.0.113.10 --port 5070 --method OPTIONS --expect 200 ||
+    fail "OPTIONS to the advertised address not treated as local"
+
+echo ">>> Advertised external address (FR-SBC-NET-0002)"
+SOCKETS="$(kamcmd -s unix:/var/run/kamailio/kamailio_ctl corex.list_sockets 2>&1 || true)"
+echo "${SOCKETS}" | grep -E 'ADDRLIST|ADVERTISE|203' | head -n 6 || true
+echo "${SOCKETS}" | grep -q '203.0.113.10' || fail "Kamailio does not advertise 203.0.113.10"
+ps -axww -o args | grep '[r]tpproxy' | tee /dev/stderr | grep -q -- '-A 127.0.0.3/203.0.113.10' ||
+    fail "rtpproxy does not advertise 127.0.0.3/203.0.113.10"
 
 echo ">>> Running as unprivileged users"
 ps -axo user,comm | awk '$2 == "kamailio" { print $1 }' | sort -u | grep -qx kamailio || fail "Kamailio not running as kamailio"

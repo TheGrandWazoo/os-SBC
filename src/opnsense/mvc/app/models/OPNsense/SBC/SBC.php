@@ -66,6 +66,29 @@ class SBC extends BaseModel
             ));
         }
 
+        $pbx = $this->pbx;
+        if (
+            ($validateFullModel || $pbx->port->isFieldChanged() || $pbx->trunk_port->isFieldChanged()) &&
+            (string)$pbx->trunk_port !== '' && (string)$pbx->trunk_port === (string)$pbx->port
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('The trunk port must differ from the phone port, or be left empty.'),
+                $pbx->trunk_port->__reference
+            ));
+        }
+
+        foreach ($this->trunks->trunk->iterateItems() as $trunk) {
+            // Inbound trunk traffic is matched on the source IP, so a trunk
+            // given by name needs its networks spelled out (DES-SBC-0001 4.4).
+            $isIp = filter_var((string)$trunk->address, FILTER_VALIDATE_IP) !== false;
+            if (!$isIp && (string)$trunk->inbound_networks === '') {
+                $messages->appendMessage(new Message(
+                    gettext('A trunk given by hostname needs the networks its calls come from.'),
+                    $trunk->inbound_networks->__reference
+                ));
+            }
+        }
+
         return $messages;
     }
 }
