@@ -58,7 +58,9 @@ alias=SBC_WAN_ADV # so uri==myself matches the advertised address
 
 `SBC_WAN_ADV` equals `SBC_WAN_IP` unless an advertised address is set
 (FR-SBC-NET-0002, double NAT). `#!substdef` is used instead of `#!define` because the
-values sit inside `listen=` strings and quoted comparisons. **[verify]**
+values sit inside `listen=` strings and quoted comparisons. **Confirmed for
+`listen=`** (2026-12-05, CI `kamailio -c` on the rendered config, #23);
+quoted comparisons are still to be confirmed with the routing config.
 
 ## 4. Request routing
 
@@ -254,7 +256,8 @@ media with `ie` on the request and `ei` on the reply.
 
 ## 10. Open items before implementation
 
-1. **[verify]** `#!substdef` inside `listen=` and quoted comparisons.
+1. ~~`#!substdef` inside `listen=`~~ **confirmed** 2026-12-05 (#23, CI `kamailio -c`).
+   **[verify]** inside quoted comparisons (`$Ri == "SBC_INT_IP"`).
 2. **[verify]** rtpproxy bridge flag semantics in replies.
 3. **[verify]** `registerFilterRule()` fields on OPNsense 26.7.
 4. **[verify]** `add_path_received()` uses the LAN socket when forwarding to the PBX with `mhomed=1`.
