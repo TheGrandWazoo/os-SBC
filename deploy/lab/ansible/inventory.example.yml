@@ -1,0 +1,26 @@
+# Shape of the inventory Terraform writes to inventory.yml (DES-SBC-0002
+# defaults). Used by CI for syntax checks; Terraform's file wins locally.
+all:
+  vars:
+    lab_wan_net: 198.51.100.0/24
+    lab_lan_net: 192.168.202.0/24
+    opnsense_wan_ip: 198.51.100.1
+    opnsense_lablan_ip: 192.168.202.1
+  children:
+    opnsense:
+      hosts:
+        sbc-lab-opnsense:
+          ansible_host: 192.168.70.40
+          ansible_user: root
+    freepbx:
+      hosts:
+        sbc-lab-freepbx:
+          ansible_host: 192.168.70.41
+          ansible_user: debian
+          lab_ip: 192.168.202.20
+    siptools:
+      hosts:
+        sbc-lab-siptools:
+          ansible_host: 192.168.70.42
+          ansible_user: debian
+          lab_ip: 198.51.100.10

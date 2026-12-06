@@ -1,0 +1,15 @@
+# Lab settings (DES-SBC-0002).
+
+# FreePBX 17 installer from Sangoma, pinned to a commit and checksum.
+freepbx_installer_commit: b023b8426786a518d25dfc0d11ba0c0314fcd927
+freepbx_installer_sha256: afef5e4b480cf545b2035f92068dc2fdd32452989d170a16a84acb6e37b7d564
+# Open-source modules only; no online version check.
+freepbx_installer_args: --opensourceonly --skipversion
+
+# SIP and RTP ports the lab PBX must never answer on the management VLAN,
+# where the real phones are.
+freepbx_sip_ports: "5060-5061, 5080"
+freepbx_rtp_ports: "10000-20000"
+
+# Remote-phone addresses on lab-WAN for the SIP test host (.11 to .19).
+siptools_phone_addresses: "{{ range(11, 20) | map('string') | map('regex_replace', '^', '198.51.100.') | list }}"

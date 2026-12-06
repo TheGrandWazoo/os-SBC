@@ -36,8 +36,12 @@ Then:
 
 1. OPNsense first boot on the Proxmox console:
    [RB-SBC-0003](../../docs/runbooks/RB-SBC-0003-lab-opnsense-first-boot.md).
-2. `cd ../ansible && ansible-playbook site.yml` for FreePBX and the SIP test
-   host (follow-up change; not in this directory yet).
+2. FreePBX and the SIP test host, see [ansible/README.md](ansible/README.md):
+   ```sh
+   cd ../ansible
+   export ANSIBLE_CONFIG="$PWD/ansible.cfg"
+   ansible-playbook site.yml
+   ```
 
 ## Tear down
 

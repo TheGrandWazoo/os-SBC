@@ -1,0 +1,65 @@
+- name: FreePBX 17 behind the firewall under test (DES-SBC-0002)
+  hosts: freepbx
+  become: true
+  tasks:
+    - name: Find the lab-LAN interface (the one holding lab_ip)
+      ansible.builtin.command: ip -o -4 addr show to {{ lab_ip }}
+      register: lab_if
+      changed_when: false
+      failed_when: lab_if.stdout | length == 0
+
+    - name: Note the interfaces
+      ansible.builtin.set_fact:
+        lab_iface: "{{ lab_if.stdout.split()[1] }}"
+        mgmt_iface: "{{ ansible_default_ipv4.interface }}"
+
+    - name: Prerequisites
+      ansible.builtin.apt:
+        name: [wget, nftables]
+        update_cache: true
+
+    - name: Download the FreePBX installer, pinned to a commit and checksum
+      ansible.builtin.get_url:
+        url: "https://raw.githubusercontent.com/FreePBX/sng_freepbx_debian_install/{{ freepbx_installer_commit }}/sng_freepbx_debian_install.sh"
+        dest: /root/sng_freepbx_debian_install.sh
+        checksum: "sha256:{{ freepbx_installer_sha256 }}"
+        mode: "0700"
+
+    - name: Install FreePBX 17 (takes 20 to 40 minutes)
+      ansible.builtin.command: bash /root/sng_freepbx_debian_install.sh {{ freepbx_installer_args }}
+      args:
+        creates: /usr/sbin/fwconsole
+      async: 5400
+      poll: 30
+
+    - name: Never answer SIP or RTP on the management VLAN (real phones live there)
+      ansible.builtin.template:
+        src: freepbx-nftables.conf.j2
+        dest: /etc/nftables.conf
+        mode: "0644"
+        validate: nft -c -f %s
+      notify: Reload nftables
+
+    - name: Firewall on at boot
+      ansible.builtin.service:
+        name: nftables
+        enabled: true
+        state: started
+
+    - name: Asterisk answers
+      ansible.builtin.command: asterisk -rx "core show version"
+      register: asterisk_version
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "{{ asterisk_version.stdout }}"
+          - "Lab-LAN {{ lab_iface }} {{ lab_ip }}; management {{ mgmt_iface }} {{ ansible_host }} (SIP/RTP dropped there)"
+          - "Web UI: http://{{ ansible_host }}/"
+
+  handlers:
+    - name: Reload nftables
+      ansible.builtin.service:
+        name: nftables
+        state: restarted

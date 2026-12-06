@@ -84,8 +84,10 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
 2. OPNsense first boot by hand on the Proxmox console (RB-SBC-0003, about
    ten minutes): assign interfaces, addresses, SSH key, KSA repository,
    os-sbc.
-3. `ansible-playbook site.yml` in `deploy/lab/ansible`: FreePBX and the SIP
-   test host (follow-up change).
+3. `ansible-playbook site.yml` in `deploy/lab/ansible`: FreePBX 17 (pinned
+   Sangoma installer, open-source modules only; SIP and RTP dropped on the
+   management interface) and the SIP test host (SIPp, sngrep, SIPVicious,
+   nmap, tcpdump; phone addresses .11–.19).
 
 ## Open items
 

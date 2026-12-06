@@ -1,0 +1,6 @@
+# Configure the lab after `terraform apply` and the OPNsense first boot
+# (RB-SBC-0003): ansible-playbook site.yml
+- name: FreePBX
+  import_playbook: freepbx.yml
+- name: SIP test host
+  import_playbook: siptools.yml
