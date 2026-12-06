@@ -1,0 +1,58 @@
+- name: SIP test host on the pretend internet (DES-SBC-0002)
+  hosts: siptools
+  become: true
+  tasks:
+    - name: Find the lab-WAN interface (the one holding lab_ip)
+      ansible.builtin.command: ip -o -4 addr show to {{ lab_ip }}
+      register: lab_if
+      changed_when: false
+      failed_when: lab_if.stdout | length == 0
+
+    - name: Note the interface
+      ansible.builtin.set_fact:
+        lab_iface: "{{ lab_if.stdout.split()[1] }}"
+
+    - name: SIP and network test tools
+      ansible.builtin.apt:
+        name: [sip-tester, sngrep, sipvicious, nmap, tcpdump, python3, iproute2]
+        update_cache: true
+
+    - name: Remote-phone addresses on lab-WAN, re-added at every boot
+      ansible.builtin.template:
+        src: sbc-lab-phone-addresses.service.j2
+        dest: /etc/systemd/system/sbc-lab-phone-addresses.service
+        mode: "0644"
+      notify: Restart phone addresses
+
+    - name: Phone addresses on at boot
+      ansible.builtin.systemd_service:
+        name: sbc-lab-phone-addresses.service
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: SIP probe from the os-SBC tests (OPTIONS/INVITE, prints the status line)
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../tests/sip_probe.py"
+        dest: /usr/local/bin/sip-probe
+        mode: "0755"
+
+    - name: The firewall under test answers on lab-WAN
+      ansible.builtin.command: ping -c 1 -W 2 {{ opnsense_wan_ip }}
+      register: ping_dut
+      changed_when: false
+      failed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg:
+          - "Lab-WAN {{ lab_iface }}: carrier {{ lab_ip }}, phones {{ siptools_phone_addresses | first }} to {{ siptools_phone_addresses | last }}"
+          - "Firewall under test {{ opnsense_wan_ip }}: {{ 'reachable' if ping_dut.rc == 0 else 'not answering ping yet (RB-SBC-0003 done?)' }}"
+          - "Try: sip-probe --host {{ opnsense_wan_ip }} --method OPTIONS --expect 200"
+
+  handlers:
+    - name: Restart phone addresses
+      ansible.builtin.systemd_service:
+        name: sbc-lab-phone-addresses.service
+        state: restarted
+        daemon_reload: true

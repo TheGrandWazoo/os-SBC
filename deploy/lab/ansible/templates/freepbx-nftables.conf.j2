@@ -1,0 +1,17 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible (os-SBC deploy/lab/ansible); do not edit.
+# The lab PBX shares the voice VLAN with real phones through its management
+# interface. SIP and RTP are dropped there, so it can only ever talk SIP on
+# lab-LAN ({{ lab_iface }}), behind the firewall under test.
+# Replace only this table, leaving any other rules (fail2ban, FreePBX) alone:
+# declare it, delete it, define it (works on Debian 12's nftables 1.0.6).
+table inet sbc_lab
+delete table inet sbc_lab
+
+table inet sbc_lab {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        iifname "{{ mgmt_iface }}" udp dport { {{ freepbx_sip_ports }}, {{ freepbx_rtp_ports }} } drop
+        iifname "{{ mgmt_iface }}" tcp dport { {{ freepbx_sip_ports }} } drop
+    }
+}

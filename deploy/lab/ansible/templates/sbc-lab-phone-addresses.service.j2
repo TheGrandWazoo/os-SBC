@@ -1,0 +1,18 @@
+# Managed by Ansible (os-SBC deploy/lab/ansible); do not edit.
+[Unit]
+Description=os-sbc lab: remote-phone addresses on lab-WAN ({{ lab_iface }})
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+{% for address in siptools_phone_addresses %}
+ExecStart=/usr/sbin/ip addr replace {{ address }}/24 dev {{ lab_iface }}
+{% endfor %}
+{% for address in siptools_phone_addresses %}
+ExecStop=-/usr/sbin/ip addr del {{ address }}/24 dev {{ lab_iface }}
+{% endfor %}
+
+[Install]
+WantedBy=multi-user.target
