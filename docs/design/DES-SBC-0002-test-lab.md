@@ -94,6 +94,8 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
    hand once.
 2. **[verify]** The nano image boots with SeaBIOS on q35, and grows its file
    system to the 20 GiB disk on first boot.
-3. **[verify]** VLAN 200 reaches `pve01-hq` on `bond0` (Proxmox creates
-   `vmbr0v200` on demand).
+3. ~~VLAN 200 reaches `pve01-hq` on `bond0`~~ **confirmed** 2026-12-06
+   (Kevin): the switch ports behind `bond0`/`vmbr0` carry VLAN 200 tagged,
+   with LLDP-MED and CoS/QoS for voice. Proxmox creates `vmbr0v200` on
+   demand.
 4. **[verify]** `local` on `pve01-hq` has the `import` content type.
