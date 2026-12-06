@@ -5,7 +5,7 @@ kind: test-plan
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, TM-SBC-0001, RB-SBC-0002]
+related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, TM-SBC-0001, RB-SBC-0002, DES-SBC-0002]
 ---
 
 # TST-SBC-0001: os-sbc 1.0 test plan
@@ -47,9 +47,9 @@ flowchart LR
     K --- FP
 ```
 
-Everything lives on lab Proxmox on private networks, so automated tests never
-touch the real internet. VMs are rebuilt from templates for each run (Packer,
-as in freenas-proxmox-packer).
+Everything lives on `pve01-hq` on bridges with no physical port, so test
+traffic never leaves the node. The lab is built with Terraform and Ansible
+(ADR-SBC-0012, DES-SBC-0002, `deploy/lab`).
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and

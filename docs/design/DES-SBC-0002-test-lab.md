@@ -1,0 +1,99 @@
+---
+id: DES-SBC-0002
+title: "Integration test lab on Proxmox"
+kind: design
+status: draft
+date: 2026-12-06
+owners: [Kevin Adams]
+delivers: []
+related: [ADR-SBC-0012, TST-SBC-0001, RB-SBC-0003, DES-SBC-0001]
+---
+
+# DES-SBC-0002: Integration test lab on Proxmox
+
+> **In short:** Three VMs on `pve01-hq`: an OPNsense firewall running
+> os-sbc, a FreePBX behind it, and a SIP test host in front of it. The
+> firewall's WAN and LAN are two isolated bridges, so all test traffic stays
+> inside the node. Each VM also has a management address on the voice VLAN
+> so Terraform, Ansible and you can reach it. Items marked **[verify]** are
+> confirmed on the first `terraform apply`.
+
+## Topology
+
+```mermaid
+flowchart LR
+    subgraph node["pve01-hq"]
+        subgraph wan["vmbr201 lab-WAN 198.51.100.0/24 (no uplink)"]
+        end
+        subgraph lan["vmbr202 lab-LAN 192.168.202.0/24 (no uplink)"]
+        end
+        SIP["sbc-lab-siptools<br/>SIPp, nmap, tcpdump<br/>.10 carrier, .11-.19 phones"]
+        DUT["sbc-lab-opnsense<br/>OPNsense 26.7 + os-sbc<br/>WAN .1 / LABLAN .1"]
+        PBX["sbc-lab-freepbx<br/>FreePBX 17<br/>.20"]
+        SIP --- wan --- DUT --- lan --- PBX
+    end
+    MGMT["vmbr0 tag 200<br/>voice VLAN 192.168.70.0/24"]
+    SIP -. mgmt .42 .- MGMT
+    DUT -. mgmt .40 .- MGMT
+    PBX -. mgmt .41 .- MGMT
+```
+
+## VMs
+
+| VM | ID | Image | vCPU / RAM / disk | NICs (in order) |
+|---|---|---|---|---|
+| `sbc-lab-opnsense` | 9200 | OPNsense 26.7 nano | 2 / 4 GiB / 20 GiB | net0 lab-WAN, net1 lab-LAN, net2 mgmt |
+| `sbc-lab-freepbx` | 9201 | Debian 12 genericcloud | 2 / 4 GiB / 40 GiB | net0 mgmt, net1 lab-LAN |
+| `sbc-lab-siptools` | 9202 | Debian 12 genericcloud | 2 / 2 GiB / 20 GiB | net0 mgmt, net1 lab-WAN |
+
+FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
+`truenas`; images downloaded to `local` (needs the `import` content type).
+
+## Addresses
+
+| Network | Bridge | Subnet | Members |
+|---|---|---|---|
+| Management | `vmbr0`, VLAN 200 | 192.168.70.0/24, gw and DNS .1 | OPNsense .40, FreePBX .41, SIP tools .42; .43–.49 spare |
+| Lab-WAN ("internet") | `vmbr201` | 198.51.100.0/24 (TEST-NET-2) | OPNsense WAN .1, carrier .10, remote phones .11–.19 |
+| Lab-LAN | `vmbr202` | 192.168.202.0/24 | OPNsense LABLAN (OPT1) .1, FreePBX .20 |
+
+- On the OPNsense VM, management is OPNsense's **LAN** interface (its
+  anti-lockout rule keeps the web UI reachable), lab-WAN is **WAN** and
+  lab-LAN is **OPT1**, renamed LABLAN; os-sbc uses WAN and LABLAN.
+- Every VM's default route is its management interface, for package
+  installs. The lab networks have no gateway and no route out.
+- Lab-WAN uses a documentation range, which OPNsense treats as a bogon: the
+  WAN's "Block bogon networks" and "Block private networks" are turned off
+  in the lab (RB-SBC-0003).
+- MAC addresses are derived from each VM's management IP (prefix
+  `02:4B:53`), as in slm-saas-poc, so DHCP reservations are never needed.
+
+## Safety
+
+- Lab-WAN and lab-LAN are bridges with no physical port: floods, scans and
+  fake carrier traffic cannot leave `pve01-hq`.
+- FreePBX binds SIP to its lab-LAN address only, so it can never answer the
+  real phones on the voice VLAN.
+- os-sbc on the lab OPNsense uses lab-WAN and lab-LAN as its external and
+  internal interfaces, never the management one.
+
+## How it is built
+
+1. `terraform apply -parallelism=1` in `deploy/lab/terraform`: two bridges,
+   three VMs, `deploy/lab/ansible/inventory.yml`.
+2. OPNsense first boot by hand on the Proxmox console (RB-SBC-0003, about
+   ten minutes): assign interfaces, addresses, SSH key, KSA repository,
+   os-sbc.
+3. `ansible-playbook site.yml` in `deploy/lab/ansible`: FreePBX and the SIP
+   test host (follow-up change).
+
+## Open items
+
+1. **[verify]** Proxmox accepts `decompression_algorithm = "bz2"` for the
+   `import` content type. Fallback: download as `iso` content and import by
+   hand once.
+2. **[verify]** The nano image boots with SeaBIOS on q35, and grows its file
+   system to the 20 GiB disk on first boot.
+3. **[verify]** VLAN 200 reaches `pve01-hq` on `bond0` (Proxmox creates
+   `vmbr0v200` on demand).
+4. **[verify]** `local` on `pve01-hq` has the `import` content type.

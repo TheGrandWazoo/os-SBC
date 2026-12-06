@@ -1,0 +1,16 @@
+# Copy to terraform.tfvars (git-ignored) and fill in. The API token is NOT
+# set here; export it instead:
+#   export PROXMOX_VE_API_TOKEN='terraform@pve!sbc-lab=<secret>'
+
+proxmox_endpoint = "https://pve01-hq.ksatechnologies.com:8006/"
+# proxmox_insecure = true      # only if the Proxmox certificate is self-signed
+
+ssh_public_key = "ssh-ed25519 AAAA... you@example"
+
+# Defaults (DES-SBC-0002); override only if they differ:
+# node_name       = "pve01-hq"
+# vm_datastore    = "truenas"
+# image_datastore = "local"    # must allow the "import" content type
+# vm_id_start     = 9200
+# mgmt_vlan       = 200
+# mgmt_gateway    = "192.168.70.1"
