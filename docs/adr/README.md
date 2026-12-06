@@ -41,3 +41,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0009](ADR-SBC-0009-package-repo-layout-and-pull-publishing.md) | Package repository: OPNsense series in the path, and pull-based publishing | Accepted |
 | [ADR-SBC-0010](ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md) | Build Kamailio and rtpproxy on hosted FreeBSD VMs, against OPNsense's own packages | Accepted |
 | [ADR-SBC-0011](ADR-SBC-0011-plain-os-sbc-on-an-opt-in-devel-track.md) | Development builds ship as plain os-sbc on an opt-in devel track | Accepted |
+| [ADR-SBC-0012](ADR-SBC-0012-lab-on-proxmox-with-terraform-and-ansible.md) | Build the test lab on Proxmox with Terraform and Ansible, on isolated bridges | Accepted |

@@ -11,12 +11,14 @@
 |---|---|---|---|
 | [PRD](prd/PRD-SBC-0001-os-sbc-1.0.md) | What 1.0 must do, for whom, and how we know it worked | PRD-SBC-0001 | Draft |
 | [Architecture overview](architecture.md) | How the pieces fit, ports, data flows | ARC-SBC-0001 | Draft |
-| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0011 | 0001, 0002, 0004–0007, 0009–0011 Accepted; 0003, 0008 Proposed |
+| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0012 | 0001, 0002, 0004–0007, 0009–0012 Accepted; 0003, 0008 Proposed |
 | [Kamailio routing design](design/DES-SBC-0001-kamailio-routing.md) | How each SIP message is routed and media relayed | DES-SBC-0001 | Draft |
+| [Test lab design](design/DES-SBC-0002-test-lab.md) | The Proxmox lab: VMs, networks, addresses | DES-SBC-0002 | Draft |
 | [Test plan](testing/test-plan.md) | What is tested, where, and which requirement each test proves | TST-SBC-0001 | Draft |
 | [Threat model](security/threat-model.md) | What could go wrong and what stops it | TM-SBC-0001 | Draft |
 | [Release runbook](runbooks/RB-SBC-0001-cut-a-release.md) | How to cut and ship a release | RB-SBC-0001 | Active |
 | [HA backup test runbook](runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md) | How to use the HA backup firewall for testing safely | RB-SBC-0002 | Draft |
+| [Lab OPNsense first boot](runbooks/RB-SBC-0003-lab-opnsense-first-boot.md) | Setting up the lab firewall by hand, once | RB-SBC-0003 | Draft |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 

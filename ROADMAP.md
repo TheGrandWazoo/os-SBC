@@ -18,7 +18,7 @@ several milestones gets an `epic` issue.
 - Labels and milestones on GitHub
 - CI `lint`, `test` and `build` jobs (ADR-SBC-0007)
 - Package repository and `os-ksa-repo` bootstrap (ADR-SBC-0006)
-- Lab: OPNsense 26.7 test VM, FreePBX VM, SIPp (no builder VM needed: ADR-SBC-0010)
+- Lab: OPNsense 26.7 test VM, FreePBX VM, SIP test host on pve01-hq, Terraform + Ansible (ADR-SBC-0012, DES-SBC-0002, `deploy/lab`)
 - Real-world test bed: the HA backup firewall plus the Flowroute test trunk
   and number (PRD-SBC-0001 "Test environment", RB-SBC-0002)
 - Shared package repo `TheGrandWazoo/opnsense-repo` (ADR-SBC-0006, ADR-SBC-0009) — live
