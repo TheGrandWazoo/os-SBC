@@ -11,6 +11,7 @@
 # machine that runs it; the lock file is committed.
 deploy/lab/terraform/.terraform/
 deploy/lab/terraform/terraform.tfvars
+deploy/lab/terraform/*.tfplan
 deploy/lab/terraform/*.tfstate
 deploy/lab/terraform/*.tfstate.*
 deploy/lab/terraform/crash.log
