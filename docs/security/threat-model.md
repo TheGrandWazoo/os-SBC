@@ -212,6 +212,16 @@ threats:
     tests: [I-NEG-2, I-SEC-4]
     residual: low
 
+  - id: THR-SBC-0026
+    boundary: B3
+    stride: [E]
+    title: "Outbound toll fraud through a compromised PBX, phone account or PBX misconfiguration"
+    mitigation: "Per-trunk outbound limits, destination policy (international and premium blocked by default, emergency always allowed), alerts, and a kill switch at the SBC, the last point before the carrier."
+    requirements: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015]
+    tests: [I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8]
+    residual: medium
+    note: "The PBX's own controls come first; the SBC limits the damage and raises the alarm. Raised by Kevin 2026-12-21 (#49)."
+
   # B4/B5: admin UI, API, configd, templates
   - id: THR-SBC-0015
     boundary: B5

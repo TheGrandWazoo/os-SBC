@@ -57,17 +57,18 @@ The full, authoritative list with priorities and milestones is in the
 |---|---|---|
 | Service (`SVC`) | Turn the SBC on and off, start and stop it, see its status. A bad config is refused instead of breaking a running service. | SVC-0001, 0002 |
 | Network (`NET`) | Pick the outside and inside interfaces, SIP port and transports, and an advertised address for double-NAT sites. | NET-0001 to 0003 |
-| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. | PBX-0001, TRK-0001, 0002 |
+| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. | PBX-0001, TRK-0001 to 0003 |
 | Remote phones (`REG`) | Phones on the internet register through the SBC to the PBX and make and take calls through NAT. | REG-0001, 0002 |
 | Media (`MEDIA`) | Audio is relayed per call and the ports close when the call ends. Firewall rules are added automatically. Optionally use a remote rtpengine instead. | MEDIA-0001 to 0003 |
 | Monitoring (`MON`) | A live calls page, load figures, a dashboard widget, and logs in the OPNsense log viewer. | MON-0001 to 0004 |
-| Security (`SEC`) | Flood protection with temporary bans, scanners dropped, optional allow-lists, internal addresses hidden, optional TLS. Bans for password guessing the PBX cannot see, only the PBX may talk to the SBC from the LAN, per-source call limits, audio locked to the negotiated peer, and a read-only live view. | SEC-0001 to 0010 |
+| Security (`SEC`) | Flood protection with temporary bans, scanners dropped, optional allow-lists, internal addresses hidden, optional TLS. Bans for password guessing the PBX cannot see, only the PBX may talk to the SBC from the LAN, per-source call limits, audio locked to the negotiated peer, and a read-only live view. Toll-fraud controls on outbound calls: limits, a destination policy with emergency numbers always allowed, alerts, a kill switch. | SEC-0001 to 0015 |
 | HA (`HA`) | Settings sync to the backup firewall, and the SBC listens on the shared CARP addresses. | HA-0001, 0002 |
 | Packaging (`PKG`) | Appears in System > Firmware > Plugins once the KSA repository is added. | PKG-0001 |
 
 Quality targets (non-functional) cover idle port exposure, capacity, apply
 time, supported OPNsense versions, safe upgrades, test coverage, hostile-input
-tests for settings, and a signing-key rotation procedure: NFR-SBC-0001 to 0008.
+tests for settings, a signing-key rotation procedure, and working with any
+standards-based PBX and carrier: NFR-SBC-0001 to 0009.
 
 ## How we know it worked
 
@@ -139,6 +140,8 @@ requirements:
      title: "Several SIP trunks: address, port, allowed inbound source networks, enabled flag"}
   - {id: FR-SBC-TRK-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Inbound calls from a trunk go to the PBX; outbound calls from the PBX go to the chosen trunk"}
+  - {id: FR-SBC-TRK-0003, priority: must, milestone: 1.0.0-alpha.1, status: draft,
+     title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T); optional per-trunk media networks"}
   - {id: FR-SBC-REG-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
      title: "Remote phones register through the SBC to the PBX using Path"}
   - {id: FR-SBC-REG-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
@@ -177,6 +180,16 @@ requirements:
      title: "Media latching locked to the negotiated peer where the engine supports it; documented otherwise"}
   - {id: FR-SBC-SEC-0010, priority: should, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0016, THR-SBC-0017],
      title: "Read-only ACL for the live-call page"}
+  - {id: FR-SBC-SEC-0011, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0026],
+     title: "Outbound limits per trunk: concurrent calls and new calls per hour; calls over the limit are refused, logged and alerted"}
+  - {id: FR-SBC-SEC-0012, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0026],
+     title: "Outbound destination policy per trunk by number prefix; international and premium-rate blocked until allowed; emergency numbers always allowed"}
+  - {id: FR-SBC-SEC-0013, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0026, THR-SBC-0003],
+     title: "Fraud and attack alerts through OPNsense's notification paths (syslog; Monit or email if set up): limit hits, denied destinations, outbound call spikes, bursts of bans"}
+  - {id: FR-SBC-SEC-0014, priority: should, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0026],
+     title: "Outbound kill switch: one setting blocks all outbound trunk calls except emergency numbers"}
+  - {id: FR-SBC-SEC-0015, priority: could, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0026],
+     title: "Time-of-day outbound policy: alert on or block outbound calls outside business hours"}
   - {id: FR-SBC-HA-0001, priority: must, milestone: 1.0.0-beta.1, status: draft,
      title: "Config sync to the HA peer (OPNsense XMLRPC sync)"}
   - {id: FR-SBC-HA-0002, priority: must, milestone: 1.0.0-beta.1, status: draft,
@@ -199,4 +212,7 @@ requirements:
      title: "Template tests include hostile input for every free-text field", target: "100 % of text fields"}
   - {id: NFR-SBC-0008, priority: must, milestone: 1.0.0, status: draft, threats: [THR-SBC-0019],
      title: "Signing key rotation runbook exists before the first stable release"}
+  - {id: NFR-SBC-0009, priority: must, milestone: 1.0.0, status: draft, adr: [ADR-SBC-0008],
+     title: "Works with any standards-based PBX and carrier: no optional SIP extension required of either; the PBX settings needed are documented per PBX",
+     target: "FreePBX/Asterisk and FreeSWITCH in the lab; Flowroute and one more carrier in the real world, before 1.0"}
 ```

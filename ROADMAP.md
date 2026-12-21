@@ -31,22 +31,26 @@ several milestones gets an `epic` issue.
 - Registration pass-through, inbound and outbound trunk calls, remote phone calls
 - Kamailio and rtpproxy built and published to the devel track
 - Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
-- FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007
+- Carriers with separate media servers (AT&T style): media follows the SDP, optional media networks per trunk (#48)
+- FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007
 
-### 1.0.0-alpha.2 — See what's happening
+### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
 - Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats)
 - Dashboard widget; log viewer integration
 - Read-only live view
-- FR-SBC-MON-0001..0004, FR-SBC-SEC-0010
+- Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts (#49)
+- FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013
 
 ### 1.0.0-beta.1 — Harden and HA
 - Flood protection and bans, scanner drop, allow-lists, topology hiding, TLS
 - Remote rtpengine option
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
-- FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
+- Outbound kill switch; time-of-day outbound policy (#49)
+- FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 
 ### 1.0.0 — Release
+- Interoperability: FreeSWITCH in the lab, a second carrier in the real world, a PBX and carrier settings matrix in the docs (#50, NFR-SBC-0009)
 - Cut `release/1.x`, release candidates, integration suite green, docs complete
 
 ## Parking lot (ideas, not yet scheduled)
@@ -59,8 +63,8 @@ several milestones gets an `epic` issue.
 - Auto-ban attackers into a pf table (fail2ban style)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
-- Contact-rewrite fallback for PBXes without Path (ADR-SBC-0008)
-- Test and document more PBXes for registration pass-through (FreeSWITCH, 3CX, ...); 1.0 covers FreePBX/Asterisk only
+- Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)
+- DDoS resilience beyond per-source bans: trunk traffic first, global rate cap, pf ban table, GeoIP, CrowdSec; document upstream scrubbing for volumetric floods (#51, low priority)
 - SIP trace capture per call (HEP to Homer)
 - SBOM and build provenance for published packages
 - Submit the plugin to opnsense/plugins upstream

@@ -116,6 +116,8 @@ tests:
   - {id: I-TRK-2, level: integration, proves: [FR-SBC-TRK-0001], title: "outbound call routed to the trunk named in the R-URI host"}
   - {id: I-TRK-3, level: integration, proves: [FR-SBC-TRK-0002], title: "PBX dials out through the default trunk",
      pass_when: "reaches the default trunk; SDP to the carrier carries the SBC WAN address"}
+  - {id: I-TRK-4, level: integration, proves: [FR-SBC-TRK-0003], title: "carrier signals from one address while its SDP and RTP use another",
+     pass_when: "two-way audio, inbound and outbound; also with RTP arriving from an address other than the SDP's, per the FR-SBC-SEC-0009 decision"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}
@@ -134,6 +136,12 @@ tests:
   - {id: I-SEC-2, level: integration, proves: [FR-SBC-SEC-0004], title: "no LAN addresses in messages sent to the carrier"}
   - {id: I-SEC-3, level: integration, proves: [FR-SBC-SEC-0005], title: "register and call over TLS"}
   - {id: I-SEC-4, level: integration, proves: [FR-SBC-SEC-0007], title: "requests on the LAN side from any address but the PBX's are dropped"}
+  - {id: I-SEC-5, level: integration, proves: [FR-SBC-SEC-0011], title: "outbound calls over the concurrent and hourly limits are refused, logged and alerted"}
+  - {id: I-SEC-6, level: integration, proves: [FR-SBC-SEC-0012], title: "international and premium prefixes refused by default; an allowed prefix passes; 911 always passes"}
+  - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog"}
+  - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again"}
+  - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting"}
+  - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}
   - {id: I-HA-2, level: integration, proves: [FR-SBC-HA-0002], title: "new calls work after a CARP failover"}
@@ -160,4 +168,5 @@ tests:
   - {id: C-3, level: carrier, proves: [FR-SBC-REG-0002], title: "remote phone on a mobile hotspot registers and calls out through Flowroute"}
   - {id: C-4, level: carrier, proves: [NFR-SBC-0001], title: "after C-1 to C-3: 0 active relay sessions and a clean WAN scan of the relay range"}
   - {id: C-5, level: carrier, proves: [], title: "DTMF (RFC 2833) into the PBX IVR works"}
+  - {id: C-6, level: carrier, proves: [NFR-SBC-0009, FR-SBC-TRK-0003], title: "C-1 and C-2 with a second carrier, ideally one with separate media servers"}
 ```
