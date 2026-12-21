@@ -94,7 +94,11 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
 1. ~~Proxmox decompresses bz2 for the `import` content type~~ **answered: no**
    (first apply, 2026-12-08: "decompression not supported for import").
    Terraform now downloads, checks and unpacks the image on the machine
-   running it (`fetch-opnsense-image.sh`) and uploads the raw image.
+   running it (`fetch-opnsense-image.sh`), converts it to compressed qcow2
+   (3 GiB raw to about 640 MiB; the raw upload broke off) and uploads that.
+   Needs `qemu-img` (package `qemu-utils`). Terraform reads the file while
+   planning, so on a fresh machine run the script once by hand first, or
+   apply `-target=terraform_data.opnsense_image` before the full apply.
 2. **[verify]** The nano image boots with SeaBIOS on q35, and grows its file
    system to the 20 GiB disk on first boot.
 3. ~~VLAN 200 reaches `pve01-hq` on `bond0`~~ **confirmed** 2026-12-06

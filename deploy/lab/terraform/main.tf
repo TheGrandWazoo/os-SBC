@@ -79,16 +79,17 @@ resource "proxmox_download_file" "debian" {
 # OPNsense publishes its nano image bzip2-compressed only, and Proxmox does
 # not decompress downloads for the "import" content type ("decompression not
 # supported for import", first apply 2026-12-08). Prepare it on the machine
-# running Terraform, then upload it through the API (no SSH needed).
+# running Terraform (as compressed qcow2, a fifth of the raw size), then
+# upload it through the API (no SSH needed).
 locals {
-  opnsense_raw = "${pathexpand(var.image_cache_dir)}/${replace(basename(var.opnsense_image_url), ".img.bz2", ".raw")}"
+  opnsense_image_file = "${pathexpand(var.image_cache_dir)}/${replace(basename(var.opnsense_image_url), ".img.bz2", ".qcow2")}"
 }
 
 resource "terraform_data" "opnsense_image" {
   input = {
     url    = var.opnsense_image_url
     sha256 = var.opnsense_image_sha256
-    out    = local.opnsense_raw
+    out    = local.opnsense_image_file
   }
 
   provisioner "local-exec" {
@@ -96,7 +97,7 @@ resource "terraform_data" "opnsense_image" {
     environment = {
       URL    = var.opnsense_image_url
       SHA256 = var.opnsense_image_sha256
-      OUT    = local.opnsense_raw
+      OUT    = local.opnsense_image_file
     }
   }
 }
@@ -109,7 +110,7 @@ resource "proxmox_virtual_environment_file" "opnsense" {
   timeout_upload = 3600
 
   source_file {
-    path = local.opnsense_raw
+    path = local.opnsense_image_file
   }
 
   depends_on = [terraform_data.opnsense_image]
