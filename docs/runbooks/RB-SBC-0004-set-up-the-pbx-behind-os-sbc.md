@@ -1,0 +1,144 @@
+---
+id: RB-SBC-0004
+title: "Set up the PBX behind os-sbc"
+kind: runbook
+status: draft
+date: 2026-12-21
+owners: [Kevin Adams]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002]
+---
+
+# RB-SBC-0004: Set up the PBX behind os-sbc
+
+> **In short:** What the PBX on the LAN needs so carrier calls and remote
+> phones work through os-sbc. The carrier trunk points at the SBC instead of
+> the carrier, and remote phone extensions store the Contact the SBC gives
+> them as it is. The settings are shown for Asterisk / FreePBX, which the lab
+> uses (`deploy/lab/freepbx/`), and described generally for other PBXes.
+
+## Before you start
+
+- os-sbc is enabled, with the PBX address, the PBX phone port and a **PBX
+  trunk port** set, and at least one enabled trunk (Services > SBC).
+- Note three values; this runbook calls them:
+  - `SBC_LAN`: the SBC's address on the PBX side (the internal interface);
+  - `SIP_PORT`: the SBC's SIP port (default 5060);
+  - `TRUNK_PORT`: the PBX trunk port set in os-sbc (the lab uses 5062).
+- The PBX talks UDP to the SBC. Remote phones may use UDP or TCP towards
+  the SBC; the SBC handles that leg.
+
+## Steps
+
+### 1. The carrier trunk
+
+The SBC sends carrier calls to the PBX at `TRUNK_PORT`, **from**
+`SBC_LAN:TRUNK_PORT`. Phones arrive from `SBC_LAN:SIP_PORT`. The PBX tells
+them apart by source port.
+
+1. Give the PBX a SIP listener (transport) on `TRUNK_PORT`.
+2. Point the carrier trunk at `SBC_LAN`, port `TRUNK_PORT`, on that
+   transport. Outbound calls addressed to the SBC go to the first enabled
+   trunk in os-sbc; to pick a trunk, address the call to that trunk's own
+   address instead.
+3. Identify incoming carrier calls by source `SBC_LAN:TRUNK_PORT`.
+4. Turn off direct media (re-INVITEs that try to bridge media around the
+   PBX). Media goes through the SBC's relay either way.
+
+Asterisk (PJSIP), as in the lab's `pjsip_custom.conf`:
+
+```ini
+[transport-trunk]
+type=transport
+protocol=udp
+bind=<PBX address>:TRUNK_PORT
+
+[carrier]
+type=endpoint
+transport=transport-trunk
+context=from-pstn            ; your inbound context
+direct_media=no
+rtp_symmetric=yes
+aors=carrier
+
+[carrier]
+type=aor
+contact=sip:SBC_LAN:TRUNK_PORT
+
+[carrier]
+type=identify
+endpoint=carrier
+match=SBC_LAN:TRUNK_PORT
+```
+
+FreePBX: the lab sets this up in `pjsip_custom.conf` rather than through
+the trunk pages, because the identify must match on the source port. Using
+the FreePBX GUI for it has not been tested yet.
+
+### 2. Remote phone extensions
+
+A remote phone registers to the SBC's **external** address with its PBX
+extension's username and password. The PBX does the authentication. The SBC
+rewrites the phone's Contact so it points at the SBC
+(`sip:USER@SBC_LAN:SIP_PORT;alias=...;sbco=...`), and gives the phone its own
+Contact back in the 200 OK (ADR-SBC-0008 option C). For every remote phone
+extension:
+
+| What | Why | Asterisk / FreePBX |
+|---|---|---|
+| Store the Contact as given | Calls to the phone must go back through the SBC | `rewrite_contact=no` |
+| No direct media | Media goes through the SBC relay | `direct_media=no` |
+| Replace old contacts | A new NAT port is a new contact; without this the PBX refuses it with 403 once the limit is reached | `remove_existing=yes` (FreePBX default) |
+| Enough contacts for the user's devices | Each device registers its own contact | `max_contacts=` the number of devices |
+| Ring every contact | Several devices on one extension | `PJSIP_DIAL_CONTACTS()`; FreePBX's own dialplan does this |
+| Qualify on | The PBX's OPTIONS go through the SBC and keep the phone's NAT open | `qualify_frequency=60` or less |
+| No Path | Not used, and not every PBX supports it | `support_path=no` (default) |
+
+Asterisk / FreePBX, as in the lab's `pjsip.endpoint_custom_post.conf` and
+`pjsip.aor_custom_post.conf` (FreePBX also offers most of these on the
+extension's Advanced tab):
+
+```ini
+[1001](+type=endpoint)
+rewrite_contact=no
+direct_media=no
+
+[1001](+type=aor)
+max_contacts=2
+remove_existing=yes
+qualify_frequency=60
+```
+
+**Other PBXes:** turn off any "rewrite contact to the source address" or
+"NAT" option for these extensions, so the stored Contact stays as the SBC
+wrote it. Keep the PBX's own NAT handling off for traffic from the SBC: the
+SBC is on the LAN and does the NAT work.
+
+### 3. Check it
+
+1. Register a remote phone. On Asterisk, `pjsip show contacts` lists it as
+   `sip:USER@SBC_LAN:SIP_PORT;alias=...`, and after a qualify it shows
+   `Avail`.
+2. The phone's own status shows its own address, not the SBC's.
+3. Call the phone from another extension, and from the carrier. Then call
+   out from the phone.
+
+## If something goes wrong
+
+- **The PBX shows the phone at the SBC's address without `alias=`:** the PBX
+  rewrote the Contact. Set `rewrite_contact=no` (or the equivalent).
+- **The phone registers, but calls to it fail with 403 or it never rings:**
+  look at `pjsip show contacts`. A contact marked `Unreachable` is skipped
+  when the extension is dialled. Check qualify answers reach the phone
+  (os-sbc's firewall rule, the phone's own firewall).
+- **A second registration from a new NAT port gets 403:** the extension has
+  reached `max_contacts` and `remove_existing` is off.
+- **Carrier calls are challenged for a password:** the PBX did not match the
+  carrier by `SBC_LAN:TRUNK_PORT`. Check the identify and that `TRUNK_PORT`
+  in os-sbc matches the PBX's trunk transport.
+- **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
+  `sips:` (TLS), which comes with FR-SBC-SEC-0005.
+
+## Afterwards
+
+Note the PBX settings in your change log. When you add an extension for a
+remote phone, apply step 2 to it.

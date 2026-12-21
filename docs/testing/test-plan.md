@@ -56,8 +56,11 @@ job's service test (`.github/scripts/check-service.sh`) starts the rendered
 Kamailio on the FreeBSD VM with small responders (`tests/sip_responder.py`)
 standing in for the PBX and a carrier. It covers the routing half of I-TRK-1
 (to the PBX trunk port, from the trunk socket), I-TRK-3 (PBX to the default
-trunk), I-NEG-2 (REGISTER from the PBX gets 403) and I-SEC-4 (non-PBX LAN
-sender dropped). Media and calls with SIPp stay in the lab.
+trunk), I-NEG-2 (REGISTER from the PBX gets 403), I-SEC-4 (non-PBX LAN
+sender dropped), the Contact rewrite of I-REG-1 (several Contacts,
+`Contact: *`, no user or port, TCP, `sips:` refused) and the routing of
+I-REG-2 (the PBX reaches a registered phone with the phone's own URI).
+Media and calls with SIPp stay in the lab.
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and

@@ -20,8 +20,9 @@ The development package has a settings page and starts Kamailio and
 rtpproxy. Trunk calls pass through in both directions with media relayed:
 carrier calls reach the PBX's trunk port, and the PBX dials out through the
 matching (or first) trunk. Only the PBX may send on the LAN side. Remote
-phone registration is next (milestone 1.0.0-alpha.1); until then a REGISTER
-from the internet gets 503. While the SBC is enabled it adds
+phones register through the SBC and can call and be called; the PBX needs a
+few settings for that, in
+[RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md). While the SBC is enabled it adds
 firewall rules on the external interface for SIP and the media range (can be
 turned off). Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
@@ -92,6 +93,11 @@ install `os-sbc`.
   should identify its carrier trunk by `<SBC LAN address>:<trunk port>`
   (in FreePBX, a PJSIP trunk with a matching identify and a transport bound
   to that port).
+- **A remote phone registers but never rings, or calls to it go to the
+  SBC itself.** The PBX must store the phone's Contact exactly as the SBC
+  wrote it (`...;alias=...;sbco=...`): turn off "rewrite contact" for that
+  extension (`rewrite_contact=no` on Asterisk) and keep qualify on. See
+  [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md).
 - **The PBX's outbound calls get 404 "No trunk for this destination".**
   Point the PBX's trunk at the SBC's LAN address (the first enabled trunk is
   used), or at a configured trunk's own address. Requests on the LAN side
