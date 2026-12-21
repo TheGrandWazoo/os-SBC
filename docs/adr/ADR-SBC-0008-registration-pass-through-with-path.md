@@ -41,10 +41,32 @@ users and passwords live.
 ## Consequences
 
 - The PBX must support Path. In Asterisk PJSIP this is `support_path=yes` on the
-  AoR and endpoint. Other PBXes (FreeSWITCH, 3CX, FreePBX) need checking and a
+  AoR (see the 2026-12-21 update: not the endpoint). Other PBXes (FreeSWITCH, 3CX, FreePBX) need checking and a
   line each in the docs.
 - Registration flood protection on the SBC is still needed (pike, bans), even
   though authentication happens on the PBX.
 - The PBX needs a way to tell trunk traffic from phone traffic, since both now
   arrive from the SBC's LAN address. 1.0 sends trunk traffic to a separate PBX
   port (setting), and documents that.
+
+### Update 2026-12-21: lab results (spike #9)
+
+Tested with FreePBX 17 / Asterisk 22 in the lab (DES-SBC-0001 section 10,
+`deploy/lab/spikes/9/README.md`). This ADR stays **Proposed** until the
+points below are decided.
+
+- Path registration works: the PBX stores the Path and sends INVITE and BYE
+  to the phone through the SBC.
+- `support_path` exists on the PJSIP AoR only. Phone endpoints also need
+  `rewrite_contact=no`.
+- The SBC must add `Supported: path` to forwarded REGISTERs, or Asterisk
+  answers `420 Bad Extension`.
+- **Path alone is not enough.** Asterisk sends qualify OPTIONS, and an ACK
+  whose 200 had no Record-Route, straight to the stored Contact and ignores the
+  Path. The "rewrite contacts" alternative above is therefore needed *as well
+  as* Path, not as a later fallback: the stored Contact must point at the SBC
+  (Contact alias or `topos`). The choice, and how it handles phones with
+  several contacts, should be made before this ADR is accepted.
+- Trunk traffic must reach the PBX from a separate SBC **source** socket;
+  Asterisk identifies by source address and port, so a different destination
+  port alone does not tell trunk and phone traffic apart.

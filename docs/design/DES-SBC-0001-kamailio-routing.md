@@ -11,7 +11,7 @@ related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001]
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. Items marked **[verify]** must be confirmed in the lab before code merges.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (spike #9); the open decisions left are listed in section 10.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -98,7 +98,8 @@ For traffic received on the WAN only:
   scanners nothing to learn from.
 
 For all traffic: `maxfwd` check (483), `sanity_check`, and answer
-`OPTIONS` addressed to the SBC itself with 200 (trunk keepalives).
+`OPTIONS` addressed to the SBC itself with 200 (trunk keepalives), but only
+when they arrive on the WAN side (open item 10).
 
 ### 4.2 Within-dialog requests (To-tag present)
 
@@ -112,6 +113,11 @@ For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 - Only accepted on the WAN side. A REGISTER received on the LAN gets 403.
 - Optional allow-list of phone source networks (FR-SBC-SEC-0003).
 - `add_path_received()` adds `Path: <sip:SBC_INT_IP;lr;received=sip:<src>:<port>>`.
+  With `mhomed=1` the REGISTER leaves from the LAN socket by itself
+  (confirmed 2026-12-21).
+- Append `Supported: path` if the REGISTER does not already carry it.
+  Asterisk answers `420 Bad Extension` otherwise (RFC 3327), and phones rarely
+  send it.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
   phone unchanged).
 - The registration-failure counter from the threat model (THR-SBC-0003) hooks the
@@ -121,10 +127,13 @@ For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 
 1. **Trunk check:** the source IP matches an enabled trunk's address or one of
    its inbound networks (`ipops` `is_in_subnet`). Trunks given as hostnames
-   need inbound networks, because `$si` is an IP. **[verify]** whether to
+   need inbound networks, because `$si` is an IP. Open item 5: whether to
    resolve hostnames at template time instead.
-2. **From a trunk:** `$du` = PBX at the trunk port (ADR-SBC-0008), so the PBX can
-   tell carrier calls from phone calls.
+2. **From a trunk:** `$du` = PBX at the trunk port (ADR-SBC-0008), sent from a
+   second LAN socket (`force_send_socket(udp:SBC_INT_IP:<trunk port>)`), so
+   the PBX can tell carrier calls from phone calls. Asterisk identifies by
+   **source** address and port (`match=SBC_INT_IP:<trunk port>`), so the
+   socket matters, not the destination port (confirmed 2026-12-21).
 3. **Not a trunk** (a remote phone): allow-list check, `$du` = PBX at the
    phone port. The PBX challenges the INVITE.
 4. Strip any `Route` headers the caller pre-loaded. WAN requests are never
@@ -134,7 +143,9 @@ For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 
 1. **Has a Route header** (a call to a registered remote phone, using the Path
    the PBX stored): `loose_route()` consumes our own Route; the `path` module's
-   `use_received` sets `$du` to the phone's NAT address.
+   `use_received` sets `$du` to the phone's NAT address. `loose_route()`
+   returns -3 here even though it worked, so test `$du`, not the return
+   value.
 2. **No Route header:** TO_TRUNK.
    - If the R-URI host is a configured trunk address, send it there.
    - If the R-URI host is the SBC's LAN address, use the first enabled trunk
@@ -150,9 +161,9 @@ then `t_relay()`; on failure `sl_reply_error()`.
 
 rtpproxy runs in bridge mode with **the LAN address first and the WAN address
 second**: `-l LAN/WAN -A LAN/WAN_ADV`. Kamailio's direction flags follow
-rtpproxy's interface order (`i` = first, `e` = second). **[verify]** that the
-flags refer to the direction of the message being handled in replies as well
-as requests.
+rtpproxy's interface order (`i` = first, `e` = second). The flags follow the
+direction of the message being handled, in replies as well as requests
+(confirmed 2026-12-21: each side saw only the SBC's address on its own side).
 
 | Message received on | Sent towards | rtpproxy flags | rtpengine (remote) flags |
 |---|---|---|---|
@@ -182,6 +193,13 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
   the way out (4.2).
 - Registered phones are reached through Path (4.5). Keepalive is the phone's
   or the PBX's job in 1.0 (ADR-SBC-0008).
+- **Path alone is not enough with Asterisk** (spike #9, 2026-12-21). INVITE
+  and BYE follow it, but qualify OPTIONS are sent straight to the stored
+  Contact, and an ACK goes straight to the Contact when the 200 has no
+  Record-Route. The Contact the PBX stores must also point at the SBC (open
+  item 8).
+- Phone endpoints on the PBX need `rewrite_contact=no`; with it on, Asterisk
+  replaces the stored Contact with the SBC's address and loses the phone's.
 - Trunk providers have public addresses, so the NAT test is false and nothing
   is rewritten.
 
@@ -204,8 +222,21 @@ interface, when automatic rules are enabled:
   allow-list plus trunk networks;
 - pass UDP to (self) on the relay range, from any source.
 
-No rules for the LAN side; OPNsense's LAN defaults already allow it. **[verify]**
-the exact `registerFilterRule()` fields on OPNsense 26.7.
+No rules for the LAN side; OPNsense's LAN defaults already allow it.
+
+Fields confirmed on OPNsense 26.7 (2026-12-21), for the relay range:
+
+```php
+$fw->registerFilterRule(500000, [
+    'interface' => 'wan', 'direction' => 'in', 'ipprotocol' => 'inet',
+    'protocol' => 'udp', 'to' => '(self)', 'to_port' => '10000:20000',
+    'statetype' => 'keep', 'quick' => true,
+    '#ref' => 'ui/sbc/settings', 'descr' => 'os-sbc: media relay range',
+]);
+```
+
+This produces `pass in quick on <if> inet proto udp from any to (self) port 10000:20000 keep state`.
+Without it no RTP reaches the relay.
 
 ## 9. Call flows
 
@@ -256,11 +287,33 @@ media with `ie` on the request and `ei` on the reply.
 
 ## 10. Open items before implementation
 
+Items 1–4, 6 and 7 were confirmed in the lab on 2026-12-21 (spike #9; config,
+scenarios and full results in `deploy/lab/spikes/9/README.md`).
+
 1. ~~`#!substdef` inside `listen=`~~ **confirmed** 2026-12-05 (#23, CI `kamailio -c`).
-   **[verify]** inside quoted comparisons (`$Ri == "SBC_INT_IP"`).
-2. **[verify]** rtpproxy bridge flag semantics in replies.
-3. **[verify]** `registerFilterRule()` fields on OPNsense 26.7.
-4. **[verify]** `add_path_received()` uses the LAN socket when forwarding to the PBX with `mhomed=1`.
+   ~~Inside quoted comparisons (`$Ri == "SBC_INT_IP"`)~~ **confirmed** 2026-12-21.
+2. ~~rtpproxy bridge flag semantics in replies~~ **confirmed** 2026-12-21: the
+   flags follow the arrival interface of the message being handled, request
+   or reply (section 5).
+3. ~~`registerFilterRule()` fields on OPNsense 26.7~~ **confirmed** 2026-12-21 (section 8).
+4. ~~`add_path_received()` uses the LAN socket with `mhomed=1`~~ **confirmed**
+   2026-12-21, without `force_send_socket`. The SBC must also add
+   `Supported: path` (section 4.3).
 5. Decide: trunk hostnames resolved at template time, or require IPs/networks.
-6. Decide: separate PBX port for trunk traffic (current plan) vs a header (PRD open question 3).
-7. Confirm the Asterisk PJSIP settings for Path (`support_path=yes` on the AoR and endpoint) in the FreePBX lab.
+   Not tested in the spike.
+6. ~~Separate PBX port for trunk traffic~~ **confirmed** 2026-12-21, as a
+   separate **source** socket (section 4.4).
+7. ~~Asterisk PJSIP settings for Path~~ **confirmed** 2026-12-21:
+   `support_path=yes` exists on the AoR only, and phone endpoints need
+   `rewrite_contact=no` (section 6).
+
+New items from spike #9:
+
+8. Decide how the Contact the PBX stores is made to point at the SBC, because
+   Asterisk sends qualify OPTIONS (and some ACKs) straight to the Contact and
+   ignores the Path (section 6). Feeds the ADR-SBC-0008 revisit.
+9. Add topology hiding (`topos`): the PBX's Contact and its management
+   address in From/P-Asserted-Identity reach the WAN side.
+10. Only answer OPTIONS for `myself` when they arrive on the WAN side. Answering
+    the PBX's qualify of a trunk makes the trunk look up when it is not.
+11. Set `reparse_on_dns_failover=0` (Kamailio warns about it with `mhomed=1`).
