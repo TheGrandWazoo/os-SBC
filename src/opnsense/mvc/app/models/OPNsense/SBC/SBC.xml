@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.1.0</version>
+    <version>1.2.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -39,6 +39,10 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>Choose a port between 1024 and 65535.</ValidationMessage>
             </rtp_port_max>
+            <firewall_rules type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </firewall_rules>
         </general>
         <pbx>
             <address type="NetworkField">

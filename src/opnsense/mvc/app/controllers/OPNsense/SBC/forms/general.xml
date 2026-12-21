@@ -50,6 +50,12 @@
         <help>End of the media range. Two ports per call: 10000 to 20000 allows about 5000 calls.</help>
     </field>
     <field>
+        <id>sbc.general.firewall_rules</id>
+        <label>Automatic firewall rules</label>
+        <type>checkbox</type>
+        <help>Let SIP and the media range in on the external interface while the SBC is enabled. The rules are listed under Firewall > Rules as automatic rules. Turn this off to write your own, for example to allow only your carriers and known phone networks.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>PBX</label>
     </field>
