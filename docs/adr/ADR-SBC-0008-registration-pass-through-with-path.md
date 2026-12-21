@@ -2,16 +2,17 @@
 id: ADR-SBC-0008
 title: "Registration pass-through: the PBX stays the registrar"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-11-25
+decided: 2026-12-21
 deciders: [Kevin Adams]
 supersedes: []
-related: [ADR-SBC-0002, PRD-SBC-0001, FR-SBC-REG-0001, FR-SBC-REG-0002, RES-SBC-0001]
+related: [ADR-SBC-0002, PRD-SBC-0001, FR-SBC-REG-0001, FR-SBC-REG-0002, RES-SBC-0001, RES-SBC-0002]
 ---
 
 # ADR-SBC-0008: Registration pass-through: the PBX stays the registrar
 
-> **In short:** Phones register through the SBC, but the PBX still checks passwords and remembers where each phone is. The SBC only adds a header so calls can find their way back to the phone through its NAT.
+> **In short:** Phones register through the SBC, but the PBX still checks passwords and remembers where each phone is. The SBC rewrites the address the phone registers with, so that everything the PBX sends to the phone comes through the SBC, and the SBC knows where to send it on. This works with any PBX that stores the address it is given, without needing support for the Path header.
 
 ## Context
 
@@ -25,24 +26,47 @@ Forward registrations. The PBX stays the only registrar and the only place
 users and passwords live.
 
 - Phones register to the SBC's WAN address.
-- Kamailio adds a `Path` header (RFC 3327) carrying the phone's real NAT
-  address, and forwards the REGISTER to the PBX.
-- The PBX authenticates and stores the contact plus the Path. Calls to the phone
-  come back through the SBC, which uses the Path to reach the phone through its
-  NAT.
-- NAT keepalive is left to the phones (or the PBX's qualify/OPTIONS) in 1.0.
+- **Contact rewrite (option C, decided 2026-12-21):**
+  - Kamailio rewrites each Contact to an address on the SBC's LAN side.
+  - It carries the phone's real address (the REGISTER's source) in an
+    `alias` parameter, and the phone's own host and port in `sbco`.
+  - It forwards the REGISTER to the PBX. No Path header is added.
+- The PBX authenticates and stores the rewritten Contact. Everything it sends
+  to that Contact arrives at the SBC: calls, qualify OPTIONS, NOTIFY.
+  `handle_ruri_alias()` then sends it to the phone, with the phone's own
+  Contact as the request URI.
+- In the 200 OK, the SBC turns each Contact back into the phone's original.
+- The PBX's qualify reaches the phone through the SBC, so it keeps the NAT
+  binding open. Phones may also send their own keepalives.
+
+Lab evidence: RES-SBC-0002 (spike #44). Path was tried first and dropped:
+see RES-SBC-0001 and the sections below.
 
 ## Alternatives considered
 
 - **SBC as registrar.** Duplicates users onto the firewall. Rejected for 1.0.
-- **Rewrite contacts instead of Path.** Works with PBXes that lack Path support,
-  but breaks when a phone has several contacts. Possible later fallback setting.
+- **Path (RFC 3327)**, the original decision. Asterisk ignored it for qualify
+  OPTIONS (RES-SBC-0001 F-9). It also needs `support_path` on each AoR and a
+  `Supported: path` header, and not every PBX supports it. Rejected
+  2026-12-21; see the options below.
+- The earlier objection to rewriting contacts, that it "breaks when a phone
+  has several contacts", did not hold: each contact carries its own alias
+  (RES-SBC-0002 F-5).
 
 ## Consequences
 
-- The PBX must support Path. In Asterisk PJSIP this is `support_path=yes` on the
-  AoR (see the 2026-12-21 update: not the endpoint). Other PBXes (FreeSWITCH, 3CX, FreePBX) need checking and a
-  line each in the docs.
+- **Any PBX that stores the Contact it is given works.** Its "rewrite contact
+  to source address" NAT option must be off for phones behind the SBC
+  (Asterisk: `rewrite_contact=no`). Phones with several devices need
+  `remove_existing=yes`, because a NAT port change gives a new contact. The
+  PBX also needs to ring every contact (`PJSIP_DIAL_CONTACTS()`; FreePBX
+  already does). FreeSWITCH and 3CX still need checking and a line each in
+  the docs.
+- The SBC carries the rewrite code: several Contacts in one REGISTER,
+  `Contact: *`, Contacts without a port, IPv6, TCP and TLS. Each of these
+  needs a test.
+- Before this was decided, the consequence was that the PBX must support
+  Path. That no longer applies.
 - Registration flood protection on the SBC is still needed (pike, bans), even
   though authentication happens on the PBX.
 - The PBX needs a way to tell trunk traffic from phone traffic, since both now
