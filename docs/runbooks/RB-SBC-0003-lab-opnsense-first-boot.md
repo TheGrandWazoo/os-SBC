@@ -23,7 +23,12 @@ Status is Draft until it has been run once; correct the steps as you go.
 
 - `terraform apply` has finished and `sbc-lab-opnsense` (VM 9200) is
   running on `pve01-hq`.
-- Your SSH public key at hand.
+- Your SSH public key at hand (`cat ~/.ssh/id_ed25519.pub` in WSL; it is
+  the one in `terraform.tfvars`).
+- The voice VLAN can reach the internet from the lab addresses: a pass rule
+  and **outbound NAT** for 192.168.70.40–.42 on the firewall that routes
+  VLAN 200. Step 6 and the Ansible playbooks download packages. (2026-12-20:
+  DNS answered but nothing got out until outbound NAT covered the VLAN.)
 
 ## Steps
 
@@ -32,6 +37,12 @@ Status is Draft until it has been run once; correct the steps as you go.
 2. **Assign interfaces** (menu option 1). The NICs are, in order:
    `vtnet0` lab-WAN, `vtnet1` lab-LAN, `vtnet2` management. No VLANs.
    - WAN = `vtnet0`, **LAN = `vtnet2` (management)**, OPT1 = `vtnet1` (lab-LAN).
+   - The three virtio NICs look alike. Tell them apart by MAC (shown during
+     assignment): `02:4b:53:33:64:01` lab-WAN, `02:4b:53:a8:ca:01` lab-LAN,
+     `02:4b:53:a8:46:28` management. The last two bytes encode the IP.
+   - Check: the console banner must read `LAN (vtnet2) -> v4:
+     192.168.70.40/24`. If the web UI doesn't answer, compare the VM's
+     per-NIC traffic in Proxmox: a NIC that sends nothing is not assigned.
    - Management is OPNsense's LAN so its built-in anti-lockout rule lets you
      reach the web UI straight away; a fresh OPT interface has no rules.
 3. **Addresses** (menu option 2, once per interface):
@@ -45,10 +56,14 @@ Status is Draft until it has been run once; correct the steps as you go.
    - System > Settings > General: DNS server `192.168.70.1`.
    - Interfaces > WAN: untick **Block private networks** and **Block bogon
      networks** (lab-WAN uses 198.51.100.0/24).
+   - Ping to the management address from another network (such as your
+     workstation's) is dropped: the default LAN rules only pass traffic
+     from LAN net. The web UI and SSH work through the anti-lockout rule.
 5. **Accounts and SSH:** System > Access > Users: set a new root password,
    add your SSH public key to root. System > Settings > Administration:
    enable Secure Shell, root login, key authentication only; listen on MGMT.
-6. **os-sbc**, from an SSH session:
+6. **os-sbc**, from an SSH session (root's shell is tcsh: paste the lines
+   as they are, with no `#` comments; or run them through `sh -s`):
    ```sh
    pkg add https://thegrandwazoo.github.io/opnsense-repo/os-ksa-repo.pkg
    touch /usr/local/etc/pkg/KSA-devel.enable

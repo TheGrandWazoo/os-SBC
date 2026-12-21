@@ -99,8 +99,9 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
    Needs `qemu-img` (package `qemu-utils`). Terraform reads the file while
    planning, so on a fresh machine run the script once by hand first, or
    apply `-target=terraform_data.opnsense_image` before the full apply.
-2. **[verify]** The nano image boots with SeaBIOS on q35, and grows its file
-   system to the 20 GiB disk on first boot.
+2. ~~The nano image boots with SeaBIOS on q35 and grows its file system~~
+   **confirmed** 2026-12-20: VM 9200 booted, and `/` is 19 GiB on the
+   20 GiB disk.
 3. ~~VLAN 200 reaches `pve01-hq` on `bond0`~~ **confirmed** 2026-12-06
    (Kevin): the switch ports behind `bond0`/`vmbr0` carry VLAN 200 tagged,
    with LLDP-MED and CoS/QoS for voice. **Changed 2026-12-20:** Kevin added
