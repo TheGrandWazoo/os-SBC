@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Stand-in PBX and carrier for the CI service test: answers SIP on UDP.
+
+Listens on every ADDR:PORT given and answers each request with a final
+reply whose reason phrase says who answered and where the request came
+from, so a probe on the other side of the SBC can check the route taken:
+
+    SIP/2.0 486 Busy pbx-trunk from 127.0.0.3:5080
+
+OPTIONS get 200, INVITE gets 486, ACK is ignored, anything else gets 200.
+Standard library only. Runs until killed.
+
+    sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
+"""
+
+from __future__ import annotations
+
+import selectors
+import socket
+import sys
+
+COPY = ("via", "v", "from", "f", "to", "t", "call-id", "i", "cseq")
+
+
+def reply(request: str, status: str) -> str:
+    out = [f"SIP/2.0 {status}"]
+    for line in request.split("\r\n")[1:]:
+        if not line:
+            break
+        name = line.split(":", 1)[0].strip().lower()
+        if name in COPY:
+            if name in ("to", "t") and ";tag=" not in line:
+                line += ";tag=responder"
+            out.append(line)
+    return "\r\n".join(out + ["Content-Length: 0", "", ""])
+
+
+def main() -> int:
+    sel = selectors.DefaultSelector()
+    for arg in sys.argv[1:]:
+        name, _, addr = arg.partition("=")
+        host, _, port = addr.rpartition(":")
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.bind((host, int(port)))
+        sel.register(sock, selectors.EVENT_READ, name)
+        print(f"{name} listening on {host}:{port}", flush=True)
+    while True:
+        for key, _ in sel.select():
+            sock, name = key.fileobj, key.data
+            data, peer = sock.recvfrom(65535)
+            msg = data.decode(errors="replace")
+            method = msg.split(" ", 1)[0]
+            print(f"{name} got {method} from {peer[0]}:{peer[1]}", flush=True)
+            if method == "ACK" or method.startswith("SIP/"):
+                continue
+            src = f"{name} from {peer[0]}:{peer[1]}"
+            status = f"486 Busy {src}" if method == "INVITE" else f"200 OK {src}"
+            sock.sendto(reply(msg, status).encode(), peer)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

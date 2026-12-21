@@ -6,7 +6,10 @@
 #
 # Starts the SBC through sbc.sh on two loopback interfaces, with a root-owned
 # /var/run/kamailio left in the way on purpose (found on the first real
-# install, #23), sends real SIP requests, then stops it.
+# install, #23), sends real SIP requests, then stops it. Small responders
+# (tests/sip_responder.py) stand in for the PBX and a carrier, so the routing
+# from the enabled fixture is exercised for real (#55):
+#   PBX 192.0.2.20 (phones on 5060, trunk port 5080), trunk A 198.51.100.5:5060.
 
 set -eu
 
@@ -15,12 +18,15 @@ SCRIPTS=/usr/local/opnsense/scripts/OPNsense/SBC
 SBC="${SCRIPTS}/sbc.sh"
 PY="$(command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3)"
 
+RESPONDER_PID=""
 fail() {
     echo "FAILED: $*"
     tail -n 30 /var/log/messages 2>/dev/null || true
+    [ -z "${RESPONDER_PID}" ] || { kill "${RESPONDER_PID}" 2>/dev/null || true; cat /tmp/sip_responder.log || true; }
     "${SBC}" stop || true
     exit 1
 }
+probe() { "${PY}" "${SRC}/tests/sip_probe.py" "$@"; }
 
 echo ">>> Installing scripts and rendered configuration"
 mkdir -p "${SCRIPTS}" /usr/local/etc/sbc /usr/local/etc/kamailio
@@ -29,6 +35,8 @@ chmod 755 "${SCRIPTS}"/*.sh
 cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
 ifconfig lo1 create 2>/dev/null || true
 ifconfig lo1 inet 127.0.0.3/32 up
+ifconfig lo1 alias 192.0.2.20/32
+ifconfig lo0 alias 198.51.100.5/32
 cat > /usr/local/etc/sbc/sbc.conf <<CONF
 SBC_ENABLED="1"
 SBC_EXT_IF="lo0"
@@ -60,12 +68,36 @@ if sockstat -l -P udp | grep kamailio | grep -qE '\*:5070|0\.0\.0\.0:5070'; then
 fi
 sockstat -l -P udp | grep rtpproxy | grep -q '127.0.0.1:7722' || fail "rtpproxy control socket not on 127.0.0.1:7722"
 
-echo ">>> SIP: OPTIONS answered, other requests refused"
-"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS"
-"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.3 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS on internal"
-"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --port 5070 --method INVITE --expect 503 || fail "INVITE"
-"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --uri-host 203.0.113.10 --port 5070 --method OPTIONS --expect 200 ||
+echo ">>> SIP: OPTIONS to the SBC answered"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS"
+probe --host 127.0.0.1 --uri-host 203.0.113.10 --port 5070 --method OPTIONS --expect 200 ||
     fail "OPTIONS to the advertised address not treated as local"
+
+echo ">>> Stand-in PBX and carrier"
+"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+    carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
+RESPONDER_PID=$!
+sleep 1
+
+echo ">>> Routing (I-TRK-1, I-TRK-2, I-SEC-4)"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --expect 486)" ||
+    fail "trunk INVITE: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'pbx-trunk from 127.0.0.3:5080' || fail "trunk INVITE not sent to the PBX trunk port from 127.0.0.3:5080"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail "non-trunk INVITE: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'Busy pbx from' || fail "non-trunk INVITE not sent to the PBX phone port"
+OUT="$(probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
+    fail "PBX OPTIONS to the trunk: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'carrier from' || fail "PBX request not sent to the trunk"
+probe --host 127.0.0.3 --port 5070 --method OPTIONS --expect none --timeout 2 ||
+    fail "a LAN request not from the PBX was answered"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --expect 503 || fail "REGISTER on the WAN side"
+probe --host 127.0.0.3 --port 5070 --method REGISTER --bind 192.0.2.20 --expect 403 || fail "REGISTER from the PBX"
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+cat /tmp/sip_responder.log"
 
 echo ">>> Advertised external address (FR-SBC-NET-0002)"
 SOCKETS="$(kamcmd -s unix:/var/run/kamailio/kamailio_ctl corex.list_sockets 2>&1 || true)"

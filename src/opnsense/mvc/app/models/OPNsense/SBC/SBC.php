@@ -78,6 +78,29 @@ class SBC extends BaseModel
             ));
         }
 
+        if (
+            ($validateFullModel || $general->enabled->isFieldChanged() || $pbx->address->isFieldChanged()) &&
+            (string)$general->enabled === '1' && (string)$pbx->address === ''
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('Enter the PBX address; the SBC sends every call from the internet there.'),
+                $pbx->address->__reference
+            ));
+        }
+
+        // The SBC also sends carrier calls to the PBX from its own internal
+        // address on the trunk port (DES-SBC-0001 4.4), so that port cannot
+        // be the SBC's SIP port.
+        if (
+            ($validateFullModel || $pbx->trunk_port->isFieldChanged() || $general->sip_port->isFieldChanged()) &&
+            (string)$pbx->trunk_port !== '' && (string)$pbx->trunk_port === (string)$general->sip_port
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('The trunk port must differ from the SBC\'s SIP port.'),
+                $pbx->trunk_port->__reference
+            ));
+        }
+
         $lan = $this->internalNetwork();
         foreach ($this->trunks->trunk->iterateItems() as $trunk) {
             // Carrier calls arrive from the internet. A trunk network inside
