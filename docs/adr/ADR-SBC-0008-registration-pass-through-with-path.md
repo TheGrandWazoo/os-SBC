@@ -70,3 +70,77 @@ points below are decided.
 - Trunk traffic must reach the PBX from a separate SBC **source** socket;
   Asterisk identifies by source address and port, so a different destination
   port alone does not tell trunk and phone traffic apart.
+
+### Options for reaching the phone (2026-12-21, #44)
+
+The update above showed that the PBX must reach remote phones through the
+SBC for every request, not only the ones that follow Path. The four options
+are below. The forwarding of registrations, with the PBX as registrar, stays
+the same in all of them.
+
+**A. Path only, with PBX qualify turned off for remote phones.**
+- Set `qualify_frequency=0` on their AoRs. Phones keep their own NAT
+  bindings alive.
+- **Pros:** no new Kamailio code.
+- **Cons:**
+  - the PBX shows no reachability for remote phones;
+  - every PBX needs a per-phone setting;
+  - we still rely on Asterisk honouring Path for every other request.
+    Others report gaps in PJSIP's Path handling too (ASTERISK-28211).
+
+**B. Rewrite the Contact to point at the SBC, keeping Path as well.**
+- On a forwarded REGISTER, the SBC replaces the Contact's host and port with
+  its own LAN socket. It carries the phone's real address in an `alias`
+  parameter (the same format nathelper's `add_contact_alias()` writes).
+- Anything the PBX sends to that Contact (INVITE, OPTIONS, NOTIFY, a stray
+  ACK) arrives at the SBC. `handle_ruri_alias()` then sets the destination
+  from the alias and removes it.
+- In the 200 OK, the SBC turns the Contact back into the phone's original,
+  so the phone recognises its own binding.
+- Each contact carries its own alias, so phones with several contacts stay
+  distinct.
+- **Pros:** works whether or not the PBX honours Path.
+- **Cons:**
+  - Kamailio code on REGISTER and its replies;
+  - the 200 OK rewrite must be exact, or phones re-register in a loop.
+
+**C. Rewrite the Contact as in B, and drop Path.**
+- If the Contact already points at the SBC, Path adds nothing for routing.
+  Dropping it removes the `Supported: path` / `420 Bad Extension` problem.
+  PBXes without Path support (3CX, older PBXes) then work too.
+- **Pros:**
+  - one mechanism instead of two;
+  - no per-PBX Path settings (`support_path` on the AoR).
+- **Cons:**
+  - the same Kamailio code as B;
+  - loses the standards-based record of the route (RFC 3327), which a
+    future multi-SBC setup might want. `rewrite_contact=no` is still
+    needed on the PBX.
+
+**D. Topology hiding (`topos`) for REGISTER.** Rejected.
+- `topos` works per dialog. Its REGISTER support (`enable_register_publish`)
+  leaves the Contact as it is and still relies on Path, so it fixes nothing
+  here.
+- `topos` is still wanted for hiding the PBX in calls (DES-SBC-0001 open
+  item 9).
+
+**SBC as registrar** stays rejected for 1.0 (Alternatives above).
+
+**Recommendation: C.**
+- One mechanism that doesn't depend on how well each PBX handles Path.
+- It removes two PBX-side requirements: `support_path`, and the 420 that
+  `Supported: path` works around.
+- The earlier objection to rewriting contacts (several contacts per phone)
+  doesn't hold once each contact carries its own alias.
+- Before this ADR is accepted, a lab spike, recorded as the next research note, should confirm:
+  1. FreePBX stores the rewritten Contact and sends qualify OPTIONS to the
+     SBC;
+  2. calls and in-dialog requests reach the phone through
+     `handle_ruri_alias()`;
+  3. the phone accepts the restored Contact in the 200 OK and doesn't
+     re-register;
+  4. two contacts for the same extension both work.
+
+If C is chosen, the Decision above changes from Path to Contact rewriting
+and the title changes with it.
+
