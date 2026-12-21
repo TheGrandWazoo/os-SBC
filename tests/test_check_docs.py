@@ -103,3 +103,61 @@ def test_uncovered_must_requirement_fails_once_approved(tree: Path) -> None:
     result = run(tree)
     assert result.returncode == 1
     assert "ERROR" in result.stdout and "FR-SBC-REG-0001 has no test" in result.stdout
+
+
+# Research notes (ADR-SBC-0013)
+
+RES = "research/RES-SBC-0001-kamailio-routing-lab-spike.md"
+
+
+def test_bad_finding_result_is_an_error(tree: Path) -> None:
+    edit(tree / "docs" / RES, "    result: refuted\n", "    result: maybe\n")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "F-6: result must be one of" in result.stdout
+
+
+def test_duplicate_finding_id_is_an_error(tree: Path) -> None:
+    edit(tree / "docs" / RES, "  - id: F-2\n", "  - id: F-1\n")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "duplicate finding F-1" in result.stdout
+
+
+def test_finding_affecting_unknown_id_is_an_error(tree: Path) -> None:
+    edit(tree / "docs" / RES, "affects: [THR-SBC-0025]", "affects: [THR-SBC-0999]")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "F-15: affects unknown id THR-SBC-0999" in result.stdout
+
+
+def test_untested_finding_in_concluded_note_needs_reason(tree: Path) -> None:
+    path = tree / "docs" / RES
+    text = path.read_text(encoding="utf-8")
+    path.write_text(re.sub(r"^    reason: .*\n", "", text, flags=re.MULTILINE), encoding="utf-8")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "F-17: untested in a concluded note needs a 'reason'" in result.stdout
+
+
+def test_untested_finding_allowed_while_in_progress(tree: Path) -> None:
+    path = tree / "docs" / RES
+    text = path.read_text(encoding="utf-8").replace("status: concluded", "status: in-progress", 1)
+    path.write_text(re.sub(r"^    reason: .*\n", "", text, flags=re.MULTILINE), encoding="utf-8")
+    result = run(tree)
+    assert result.returncode == 0, result.stdout
+
+
+def test_informed_doc_must_cite_the_note(tree: Path) -> None:
+    adr = tree / "docs" / "adr" / "ADR-SBC-0008-registration-pass-through-with-path.md"
+    adr.write_text(adr.read_text(encoding="utf-8").replace("RES-SBC-0001", "the lab note"), encoding="utf-8")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "informed by RES-SBC-0001 but never cites it" in result.stdout
+
+
+def test_unknown_research_id_in_prose_is_an_error(tree: Path) -> None:
+    edit(tree / "ROADMAP.md", "# os-SBC roadmap", "# os-SBC roadmap\n\nSee RES-SBC-0999.")
+    result = run(tree)
+    assert result.returncode == 1
+    assert "mentions unknown id RES-SBC-0999" in result.stdout
