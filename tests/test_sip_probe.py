@@ -1,0 +1,111 @@
+"""Tests for tests/sip_probe.py: source address selection and a round trip
+against a tiny local UDP responder (no Kamailio needed)."""
+
+from __future__ import annotations
+
+import importlib.util
+import socket
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+PROBE = Path(__file__).resolve().parent / "sip_probe.py"
+spec = importlib.util.spec_from_file_location("sip_probe", PROBE)
+sip_probe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(sip_probe)
+
+
+class Responder:
+    """Answers one SIP request on 127.0.0.1 with a fixed status line."""
+
+    def __init__(self, status: str = "200 OK") -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(5)
+        self.port = self.sock.getsockname()[1]
+        self.status = status
+        self.request = ""
+        self.peer: tuple[str, int] | None = None
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        try:
+            data, self.peer = self.sock.recvfrom(4096)
+        except TimeoutError:
+            return
+        self.request = data.decode()
+        self.sock.sendto(f"SIP/2.0 {self.status}\r\nContent-Length: 0\r\n\r\n".encode(), self.peer)
+
+    def close(self) -> None:
+        self.thread.join(5)
+        self.sock.close()
+
+
+def probe(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([sys.executable, str(PROBE), *args],
+                          capture_output=True, text=True, check=False, timeout=15)
+
+
+def test_loopback_target_uses_127_0_0_1() -> None:
+    assert sip_probe.source_address("127.0.0.3", 5070) == "127.0.0.1"
+
+
+def test_remote_target_uses_a_routable_source() -> None:
+    # TEST-NET-1: never answered, but the route lookup still picks a source.
+    try:
+        addr = sip_probe.source_address("192.0.2.1", 5060)
+    except OSError:
+        pytest.skip("no IPv4 route on this machine")
+    assert not addr.startswith("127.")
+
+
+@pytest.mark.parametrize(("value", "expected"), [
+    ("198.51.100.11", ("198.51.100.11", 0)),
+    ("198.51.100.11:5070", ("198.51.100.11", 5070)),
+])
+def test_parse_bind(value: str, expected: tuple[str, int]) -> None:
+    assert sip_probe.parse_bind(value) == expected
+
+
+def test_round_trip_expected_status_passes() -> None:
+    r = Responder("200 OK")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--expect", "200")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "OPTIONS -> SIP/2.0 200 OK" in result.stdout
+    assert r.request.startswith(f"OPTIONS sip:127.0.0.1:{r.port} SIP/2.0\r\n")
+
+
+def test_round_trip_other_status_fails() -> None:
+    r = Responder("503 Service Unavailable")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "INVITE", "--expect", "200")
+    r.close()
+    assert result.returncode == 1
+    assert "INVITE -> SIP/2.0 503" in result.stdout
+
+
+def test_bind_sets_source_and_headers() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    r = Responder()
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--expect", "200",
+                   "--bind", f"127.0.0.1:{port}")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert r.peer == ("127.0.0.1", port)
+    assert f"Via: SIP/2.0/UDP 127.0.0.1:{port};" in r.request
+    assert f"Contact: <sip:probe@127.0.0.1:{port}>" in r.request
+
+
+def test_no_reply_fails() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        result = probe("--host", "127.0.0.1", "--port", str(port), "--expect", "200", "--timeout", "0.5")
+    assert result.returncode == 1
+    assert "no reply" in result.stdout

@@ -24,4 +24,16 @@ The OPNsense VM is set up by hand once (RB-SBC-0003); this directory does
 not configure it yet.
 
 Configuring FreePBX for the tests (extensions with Path, the trunk port, a
-trunk towards the SBC) belongs to spike #9.
+trunk towards the SBC) belongs to spike #9; its files and steps are in
+`deploy/lab/spikes/9/README.md`.
+
+A quick check that the SBC answers, from the SIP host:
+
+```sh
+sip-probe --host 198.51.100.1 --expect 200
+sip-probe --host 198.51.100.1 --bind 198.51.100.11 --expect 200
+```
+
+The first sends from the host's own lab address (198.51.100.10). The second
+sends as a "remote phone". Rerun `siptools.yml` to pick up a newer
+`sip-probe`.
