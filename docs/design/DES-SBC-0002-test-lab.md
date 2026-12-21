@@ -32,7 +32,7 @@ flowchart LR
         PBX["sbc-lab-freepbx<br/>FreePBX 17<br/>.20"]
         SIP --- wan --- DUT --- lan --- PBX
     end
-    MGMT["vmbr0 tag 200<br/>voice VLAN 192.168.70.0/24"]
+    MGMT["vmbr200 (bond0.200)<br/>voice VLAN 192.168.70.0/24"]
     SIP -. mgmt .42 .- MGMT
     DUT -. mgmt .40 .- MGMT
     PBX -. mgmt .41 .- MGMT
@@ -53,7 +53,7 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
 
 | Network | Bridge | Subnet | Members |
 |---|---|---|---|
-| Management | `vmbr0`, VLAN 200 | 192.168.70.0/24, gw and DNS .1 | OPNsense .40, FreePBX .41, SIP tools .42; .43–.49 spare |
+| Management | `vmbr200` (on `bond0.200`) | 192.168.70.0/24, gw and DNS .1 | OPNsense .40, FreePBX .41, SIP tools .42; .43–.49 spare |
 | Lab-WAN ("internet") | `vmbr201` | 198.51.100.0/24 (TEST-NET-2) | OPNsense WAN .1, carrier .10, remote phones .11–.19 |
 | Lab-LAN | `vmbr202` | 192.168.202.0/24 | OPNsense LABLAN (OPT1) .1, FreePBX .20 |
 
@@ -91,13 +91,43 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
 
 ## Open items
 
-1. **[verify]** Proxmox accepts `decompression_algorithm = "bz2"` for the
-   `import` content type. Fallback: download as `iso` content and import by
-   hand once.
-2. **[verify]** The nano image boots with SeaBIOS on q35, and grows its file
-   system to the 20 GiB disk on first boot.
+1. ~~Proxmox decompresses bz2 for the `import` content type~~ **answered: no**
+   (first apply, 2026-12-08: "decompression not supported for import").
+   Terraform now downloads, checks and unpacks the image on the machine
+   running it (`fetch-opnsense-image.sh`), converts it to compressed qcow2
+   (3 GiB raw to about 640 MiB; the raw upload broke off) and uploads that.
+   Needs `qemu-img` (package `qemu-utils`). Terraform reads the file while
+   planning, so on a fresh machine run the script once by hand first, or
+   apply `-target=terraform_data.opnsense_image` before the full apply.
+2. ~~The nano image boots with SeaBIOS on q35 and grows its file system~~
+   **confirmed** 2026-12-20: VM 9200 booted, and `/` is 19 GiB on the
+   20 GiB disk.
 3. ~~VLAN 200 reaches `pve01-hq` on `bond0`~~ **confirmed** 2026-12-06
    (Kevin): the switch ports behind `bond0`/`vmbr0` carry VLAN 200 tagged,
-   with LLDP-MED and CoS/QoS for voice. Proxmox creates `vmbr0v200` on
-   demand.
-4. **[verify]** `local` on `pve01-hq` has the `import` content type.
+   with LLDP-MED and CoS/QoS for voice. **Changed 2026-12-20:** Kevin added
+   `vmbr200` on `bond0.200` (host address .10), and the management NICs use
+   it untagged (`mgmt_bridge = "vmbr200"`, `mgmt_vlan = null`). Do not also
+   tag 200 on `vmbr0`: while `bond0.200` exists it takes those frames first.
+4. ~~`local` on `pve01-hq` has the `import` content type~~ **confirmed**
+   2026-12-08 (Proxmox API; the Debian image imported from it).
+5. **Resolved 2026-12-20:** the cloud-init drive must not be on `ide2`. On
+   q35 that is a SATA CD-ROM, which Debian's cloud kernel does not see, so
+   cloud-init found no datasource: the VMs booted to a login prompt with no
+   address and no SSH key, and sent almost nothing on the network. Terraform
+   puts it on `scsi1`.
+6. **[open]** Debian 12 genericcloud has no `qemu-guest-agent`, and the VMs
+   enable the agent, so Terraform waits about five minutes per VM for it on
+   create and refresh. Install it (Ansible or cloud-init), or stop waiting.
+
+## Troubleshooting
+
+- **A lab VM boots to a login prompt but doesn't answer ping, and there is
+  no password to log in with.** Check the VM's network counters in
+  Proxmox: a guest that has sent only a few hundred bytes has no IPv4
+  address, so cloud-init didn't run. Check that the cloud-init drive is on
+  `scsi1`, not `ide2` (item 5). The Debian cloud images have no console
+  password by design; log in over SSH as `debian` with the key from
+  `terraform.tfvars`.
+- **The host's own address on the voice VLAN answers but the VMs don't.**
+  The path is fine; look inside the VM (above) before changing firewall
+  rules.

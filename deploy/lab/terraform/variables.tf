@@ -33,9 +33,9 @@ variable "image_datastore" {
 }
 
 variable "vm_datastore" {
-  description = "Datastore for VM disks. The TrueNAS storage needs truenas-proxmox 4.0.3 or later (disk resize, cloud-init volumes)."
+  description = "Datastore for VM disks. TrueNAS storages need truenas-proxmox 4.0.3 or later (disk resize, cloud-init volumes)."
   type        = string
-  default     = "truenas"
+  default     = "TrueNAS-Scale2504-Tank01"
 }
 
 variable "vm_id_start" {
@@ -53,7 +53,7 @@ variable "mgmt_bridge" {
 }
 
 variable "mgmt_vlan" {
-  description = "VLAN tag for the management NICs (the voice VLAN). Proxmox builds the tagged path itself on a non-VLAN-aware bridge."
+  description = "VLAN tag for the management NICs (the voice VLAN), or null when mgmt_bridge already carries that VLAN untagged (pve01-hq: vmbr200 on bond0.200). Do not tag 200 on vmbr0 while bond0.200 exists: the VLAN interface takes those frames first."
   type        = number
   default     = 200
 }
@@ -138,6 +138,18 @@ variable "opnsense_image_url" {
   description = "OPNsense nano image: preinstalled, serial console, bzip2-compressed."
   type        = string
   default     = "https://pkg.opnsense.org/releases/26.7/OPNsense-26.7-nano-amd64.img.bz2"
+}
+
+variable "secure_boot" {
+  description = "Enrol Secure Boot keys in the Debian VMs. Off by default: Proxmox VE 9 enrols Microsoft's 2023 certificates, and Debian 12's shim is signed with the 2011 one, so the VMs never boot (first apply 2026-12-08: no network traffic at all). slm-saas-poc's Debian 13 boots with it on."
+  type        = bool
+  default     = false
+}
+
+variable "image_cache_dir" {
+  description = "Where the machine running Terraform keeps the unpacked OPNsense image (3+ GiB). Keep it outside synced folders such as OneDrive."
+  type        = string
+  default     = "~/.cache/os-sbc-lab"
 }
 
 variable "opnsense_image_sha256" {

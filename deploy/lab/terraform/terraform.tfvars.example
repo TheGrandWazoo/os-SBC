@@ -9,8 +9,10 @@ ssh_public_key = "ssh-ed25519 AAAA... you@example"
 
 # Defaults (DES-SBC-0002); override only if they differ:
 # node_name       = "pve01-hq"
-# vm_datastore    = "truenas"
+# vm_datastore    = "TrueNAS-Scale2504-Tank01"
+# image_cache_dir = "~/.cache/os-sbc-lab"   # unpacked OPNsense image, outside OneDrive
 # image_datastore = "local"    # must allow the "import" content type
 # vm_id_start     = 9200
+# mgmt_bridge     = "vmbr0"   # pve01-hq: "vmbr200", with mgmt_vlan = null
 # mgmt_vlan       = 200
 # mgmt_gateway    = "192.168.70.1"
