@@ -19,6 +19,7 @@
 | [Release runbook](runbooks/RB-SBC-0001-cut-a-release.md) | How to cut and ship a release | RB-SBC-0001 | Active |
 | [HA backup test runbook](runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md) | How to use the HA backup firewall for testing safely | RB-SBC-0002 | Draft |
 | [Lab OPNsense first boot](runbooks/RB-SBC-0003-lab-opnsense-first-boot.md) | Setting up the lab firewall by hand, once | RB-SBC-0003 | Draft |
+| [PBX setup behind os-sbc](runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md) | Carrier trunk and remote phone settings on the PBX (Asterisk / FreePBX and others) | RB-SBC-0004 | Draft |
 | [Routing lab spike](research/RES-SBC-0001-kamailio-routing-lab-spike.md) | What the lab proved about the routing design, and what it changed | RES-SBC-0001 | Concluded |
 | [Contact rewrite spike](research/RES-SBC-0002-contact-rewrite-lab-spike.md) | How the PBX reaches remote phones without Path | RES-SBC-0002 | Concluded |
 | [Editions research](research/RES-SBC-0003-free-and-paid-editions.md) | Free and paid editions: how others do it, what limits us | RES-SBC-0003 | Concluded |

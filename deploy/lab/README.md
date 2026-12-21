@@ -43,6 +43,23 @@ Then:
    ansible-playbook site.yml
    ```
 
+## FreePBX test configuration
+
+`freepbx/` holds the lab FreePBX's standing test setup: the carrier trunk
+through the SBC (trunk port 5062), extension 1001 as a remote phone
+(RB-SBC-0004), echo extension 7000 for carrier calls, and 9 + number to
+call out. Copy the files to `/etc/asterisk/` (owner `asterisk`) and run
+`fwconsole reload`. Extension 1001 and its secret are created separately;
+the secret never goes in the repo. The `spikes/` folders keep each spike's
+own files as they were.
+
+SIPp note: FreePBX sends a voicemail NOTIFY to a phone right after it
+registers, and qualifies it a few seconds later. A SIPp answering scenario
+started straight after registering takes the NOTIFY as its call, and a
+phone that is not listening yet is marked Unreachable and not dialled. For
+a call test, set `qualify_frequency=0`, wait about 35 s after registering,
+then start the answering scenario.
+
 ## Tear down
 
 ```sh

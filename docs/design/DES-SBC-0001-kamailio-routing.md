@@ -11,7 +11,7 @@ related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, R
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55); remote phone registration (sections 4.3, 4.5 step 1, 6) comes with #56.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). The PBX settings are in RB-SBC-0004.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -133,6 +133,19 @@ when they arrive on the WAN side (open item 10).
   - Contacts without a port;
   - IPv6;
   - TCP and TLS (the alias PROTO).
+- **As built (#56):**
+  - Contacts are read one by one with `$hfl(Contact)`, which splits
+    comma-separated Contacts too. Display names are dropped.
+  - `Contact: *` and a REGISTER without a Contact pass unchanged.
+  - A Contact without a port gets `sbco=HOST~`; without a user part, the
+    rewritten one has none either.
+  - The alias PROTO is 1 for UDP and 2 for TCP. The PBX always talks UDP to
+    the SBC, so a `transport=` parameter is moved to `sbct=` and put back
+    (at the end of the parameters) in the 200 OK and when the PBX sends to
+    the phone.
+  - A `sips:` Contact is refused with 400 until TLS (FR-SBC-SEC-0005). IPv6
+    is out of scope for 1.0.
+  - Lab and CI evidence: os-SBC #56.
 - No Path. With `mhomed=1` the REGISTER leaves from the LAN socket by itself.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
   phone unchanged).

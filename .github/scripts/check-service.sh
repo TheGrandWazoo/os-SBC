@@ -79,7 +79,7 @@ echo ">>> Stand-in PBX and carrier"
 RESPONDER_PID=$!
 sleep 1
 
-echo ">>> Routing (I-TRK-1, I-TRK-2, I-SEC-4)"
+echo ">>> Routing (I-TRK-1, I-TRK-3, I-SEC-4)"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --expect 486)" ||
     fail "trunk INVITE: ${OUT}"
 echo "${OUT}"
@@ -93,8 +93,37 @@ echo "${OUT}"
 echo "${OUT}" | grep -q 'carrier from' || fail "PBX request not sent to the trunk"
 probe --host 127.0.0.3 --port 5070 --method OPTIONS --expect none --timeout 2 ||
     fail "a LAN request not from the PBX was answered"
-probe --host 127.0.0.1 --port 5070 --method REGISTER --expect 503 || fail "REGISTER on the WAN side"
 probe --host 127.0.0.3 --port 5070 --method REGISTER --bind 192.0.2.20 --expect 403 || fail "REGISTER from the PBX"
+
+echo ">>> Remote phone registration (I-REG-1, ADR-SBC-0008 option C)"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 127.0.0.1:40001 --expect 200 --show contact \
+    --contact '<sip:1001@10.0.0.5:5070;line=x>;expires=60' \
+    --contact '<sip:1001@10.0.0.6>;q=0.5, "Desk, 2" <sip:10.0.0.7:5080;ob>;reg-id=1')" || fail "REGISTER: ${OUT}"
+echo "${OUT}"
+for C in '<sip:1001@10.0.0.5:5070;line=x>;expires=60' '<sip:1001@10.0.0.6>;q=0.5' '<sip:10.0.0.7:5080;ob>;reg-id=1'; do
+    echo "${OUT}" | grep -qF "Contact: ${C}" || fail "the phone did not get its Contact ${C} back"
+done
+grep -qF 'stored Contact: <sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x>;expires=60' /tmp/sip_responder.log ||
+    fail "the PBX did not store the rewritten Contact"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --contact '*' --expect 200 || fail "REGISTER with Contact: *"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --contact '<sips:1001@10.0.0.5>' --expect 400 || fail "REGISTER with a sips: Contact"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --tcp --expect 200 --show contact \
+    --contact '<sip:1001@10.0.0.9:5070;transport=tcp>')" || fail "REGISTER over TCP: ${OUT}"
+echo "${OUT}" | grep -qF 'Contact: <sip:1001@10.0.0.9:5070;transport=tcp>' || fail "TCP phone did not get its Contact back"
+grep -qE 'stored Contact: <sip:1001@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~2;sbco=10.0.0.9~5070;sbct=tcp>' /tmp/sip_responder.log ||
+    fail "TCP Contact not stored with alias proto 2 and sbct"
+
+echo ">>> PBX to a registered phone (I-REG-2 routing)"
+"${PY}" "${SRC}/tests/sip_responder.py" phone=127.0.0.1:40001 > /tmp/sip_phone.log 2>&1 &
+PHONE_PID=$!
+sleep 1
+U='sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x'
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method OPTIONS --uri "${U}" --expect 200 || fail "PBX qualify of the phone"
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri "${U}" --expect 486 || fail "PBX INVITE to the phone"
+kill "${PHONE_PID}"
+cat /tmp/sip_phone.log
+grep -qF 'phone got INVITE sip:1001@10.0.0.5:5070;line=x SIP/2.0 from 127.0.0.1:5070' /tmp/sip_phone.log ||
+    fail "the phone did not get its own Contact as the R-URI"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 cat /tmp/sip_responder.log

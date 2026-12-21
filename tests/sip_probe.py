@@ -4,7 +4,9 @@
 Used by the CI service test (I-SVC-1 smoke) and from the lab SIP host:
 standard library only. The source address is the one the OS would use to
 reach --host (127.0.0.1 for loopback targets), or --bind ADDR[:PORT].
-Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
+--contact replaces the default Contact (repeat it for several headers;
+'*' is allowed), --show prints the named reply headers, --tcp sends over
+TCP. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
 code equals --expect, or if --expect none and nothing answers; 1 otherwise.
 """
 
@@ -37,35 +39,55 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=5060)
     ap.add_argument("--method", default="OPTIONS")
     ap.add_argument("--uri-host", help="host in the request URI, if not --host")
+    ap.add_argument("--uri", help="the whole request URI (overrides --uri-host)")
     ap.add_argument("--expect", required=True, help="final status code, or 'none' for no reply")
     ap.add_argument("--bind", type=parse_bind, metavar="ADDR[:PORT]",
                     help="source address (and port); default: the route's source address")
     ap.add_argument("--timeout", type=float, default=5)
+    ap.add_argument("--contact", action="append", metavar="VALUE",
+                    help="Contact header value; repeat for several; default: the probe's own")
+    ap.add_argument("--show", action="append", default=[], metavar="HEADER",
+                    help="print this header from the final reply; repeatable")
+    ap.add_argument("--tcp", action="store_true", help="send over TCP instead of UDP")
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
-    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM if args.tcp else socket.SOCK_DGRAM)
     sock.bind(bind)
     sock.settimeout(args.timeout)
     laddr, lport = sock.getsockname()
+    transport = "TCP" if args.tcp else "UDP"
     tag, call_id = uuid.uuid4().hex[:8], uuid.uuid4().hex
     target = args.uri_host or args.host
     uri = f"sip:{target}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{target}:{args.port}"
+    uri = args.uri or uri
+    contacts = args.contact or [f"<sip:probe@{laddr}:{lport}>"]
     msg = (
         f"{args.method} {uri} SIP/2.0\r\n"
-        f"Via: SIP/2.0/UDP {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
+        f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
         f"Max-Forwards: 70\r\n"
         f"From: <sip:probe@{laddr}>;tag={tag}\r\n"
         f"To: <{uri}>\r\n"
         f"Call-ID: {call_id}\r\n"
         f"CSeq: 1 {args.method}\r\n"
-        f"Contact: <sip:probe@{laddr}:{lport}>\r\n"
-        f"Content-Length: 0\r\n\r\n"
+        + "".join(f"Contact: {c}\r\n" for c in contacts)
+        + "Content-Length: 0\r\n\r\n"
     )
-    sock.sendto(msg.encode(), (args.host, args.port))
+    if args.tcp:
+        sock.connect((args.host, args.port))
+        sock.sendall(msg.encode())
+    else:
+        sock.sendto(msg.encode(), (args.host, args.port))
+    pending: list[str] = []
     while True:
         try:
-            reply = sock.recv(4096).decode(errors="replace")
+            if not pending:
+                data = sock.recv(65535).decode(errors="replace")
+                if not data:
+                    raise TimeoutError
+                # A TCP read may hold several replies; ours carry no body.
+                pending = [m for m in data.split("\r\n\r\n") if m.strip()] if args.tcp else [data]
+            reply = pending.pop(0)
         except TimeoutError:
             print(f"{args.method} -> no reply (sent from {laddr}:{lport})")
             return 0 if args.expect == "none" else 1
@@ -74,6 +96,12 @@ def main() -> int:
         if code.startswith("1") and not args.expect.startswith("1"):
             continue
         print(f"{args.method} -> {status}")
+        wanted = {h.lower() for h in args.show}
+        for line in reply.split("\r\n")[1:]:
+            if not line:
+                break
+            if line.split(":", 1)[0].strip().lower() in wanted:
+                print(line)
         return 0 if code == args.expect else 1
 
 

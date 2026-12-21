@@ -8,6 +8,8 @@ from, so a probe on the other side of the SBC can check the route taken:
     SIP/2.0 486 Busy pbx-trunk from 127.0.0.3:5080
 
 OPTIONS get 200, INVITE gets 486, ACK is ignored, anything else gets 200.
+A REGISTER's 200 lists the Contacts it carried, as a registrar's would, and
+the responder logs them, so a test can see what the SBC stored.
 Standard library only. Runs until killed.
 
     sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
@@ -20,15 +22,27 @@ import socket
 import sys
 
 COPY = ("via", "v", "from", "f", "to", "t", "call-id", "i", "cseq")
+CONTACT = ("contact", "m")
+
+
+def headers(request: str, names: tuple[str, ...]) -> list[str]:
+    found = []
+    for line in request.split("\r\n")[1:]:
+        if not line:
+            break
+        if line.split(":", 1)[0].strip().lower() in names:
+            found.append(line)
+    return found
 
 
 def reply(request: str, status: str) -> str:
     out = [f"SIP/2.0 {status}"]
+    copy = COPY + CONTACT if request.startswith("REGISTER ") else COPY
     for line in request.split("\r\n")[1:]:
         if not line:
             break
         name = line.split(":", 1)[0].strip().lower()
-        if name in COPY:
+        if name in copy:
             if name in ("to", "t") and ";tag=" not in line:
                 line += ";tag=responder"
             out.append(line)
@@ -50,7 +64,10 @@ def main() -> int:
             data, peer = sock.recvfrom(65535)
             msg = data.decode(errors="replace")
             method = msg.split(" ", 1)[0]
-            print(f"{name} got {method} from {peer[0]}:{peer[1]}", flush=True)
+            print(f"{name} got {msg.split(chr(13), 1)[0]} from {peer[0]}:{peer[1]}", flush=True)
+            if method == "REGISTER":
+                for line in headers(msg, CONTACT):
+                    print(f"{name} stored {line}", flush=True)
             if method == "ACK" or method.startswith("SIP/"):
                 continue
             src = f"{name} from {peer[0]}:{peer[1]}"

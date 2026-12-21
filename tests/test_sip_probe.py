@@ -141,3 +141,38 @@ def test_expect_none_fails_on_a_reply() -> None:
     result = probe("--host", "127.0.0.1", "--port", str(r.port), "--expect", "none")
     r.close()
     assert result.returncode == 1
+
+
+def test_contacts_and_show() -> None:
+    r = Responder("200 OK\r\nContact: <sip:a@192.0.2.1>;expires=60\r\nServer: x")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "REGISTER", "--expect", "200",
+                   "--contact", "<sip:a@10.0.0.5:5070>;expires=60", "--contact", "*", "--show", "contact")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Contact: <sip:a@10.0.0.5:5070>;expires=60\r\nContact: *\r\n" in r.request
+    assert "Contact: <sip:a@192.0.2.1>;expires=60" in result.stdout
+    assert "Server" not in result.stdout
+
+
+def test_tcp_reads_several_replies_in_one_segment() -> None:
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    srv.settimeout(5)
+    port = srv.getsockname()[1]
+    got: dict[str, str] = {}
+
+    def serve() -> None:
+        conn, _ = srv.accept()
+        with conn:
+            got["request"] = conn.recv(4096).decode()
+            conn.sendall(b"SIP/2.0 100 Trying\r\nContent-Length: 0\r\n\r\n"
+                         b"SIP/2.0 486 Busy Here\r\nContent-Length: 0\r\n\r\n")
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    result = probe("--host", "127.0.0.1", "--port", str(port), "--method", "INVITE", "--expect", "486", "--tcp")
+    t.join(5)
+    srv.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Via: SIP/2.0/TCP 127.0.0.1:" in got["request"]

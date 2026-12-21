@@ -28,7 +28,7 @@ several milestones gets an `epic` issue.
 - Model, settings UI and API: general, interfaces, PBX, trunks
 - Kamailio and rtpproxy services, configd actions, boot setup, config check
 - ~~Automatic pf rule for SIP and the relay range~~ (#54)
-- ~~Inbound and outbound trunk calls with media relay~~ (#55); registration pass-through and remote phone calls (#56)
+- ~~Inbound and outbound trunk calls with media relay~~ (#55); ~~remote phone registration and calls~~ (#56)
 - Kamailio and rtpproxy built and published to the devel track
 - Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
 - Carriers with separate media servers (AT&T style): media follows the SDP, optional media networks per trunk (#48)
