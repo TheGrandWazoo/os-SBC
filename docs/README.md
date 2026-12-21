@@ -20,6 +20,7 @@
 | [HA backup test runbook](runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md) | How to use the HA backup firewall for testing safely | RB-SBC-0002 | Draft |
 | [Lab OPNsense first boot](runbooks/RB-SBC-0003-lab-opnsense-first-boot.md) | Setting up the lab firewall by hand, once | RB-SBC-0003 | Draft |
 | [Routing lab spike](research/RES-SBC-0001-kamailio-routing-lab-spike.md) | What the lab proved about the routing design, and what it changed | RES-SBC-0001 | Concluded |
+| [Contact rewrite spike](research/RES-SBC-0002-contact-rewrite-lab-spike.md) | How the PBX reaches remote phones without Path | RES-SBC-0002 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 
