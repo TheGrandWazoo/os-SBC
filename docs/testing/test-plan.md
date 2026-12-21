@@ -118,6 +118,10 @@ tests:
      pass_when: "reaches the default trunk; SDP to the carrier carries the SBC WAN address"}
   - {id: I-TRK-4, level: integration, proves: [FR-SBC-TRK-0003], title: "carrier signals from one address while its SDP and RTP use another",
      pass_when: "two-way audio, inbound and outbound; also with RTP arriving from an address other than the SDP's, per the FR-SBC-SEC-0009 decision"}
+  - {id: I-TRK-5, level: integration, proves: [FR-SBC-TRK-0003], title: "outbound call whose carrier media moves: 183 early media from one server, 200 OK from another, then a re-INVITE to a third",
+     pass_when: "early media heard; after answer two-way audio from the 200 OK's server; after the re-INVITE audio follows the new server; no one-way audio at any step"}
+  - {id: I-TRK-6, level: integration, proves: [FR-SBC-TRK-0003], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
+     pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}
