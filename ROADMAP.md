@@ -28,7 +28,7 @@ several milestones gets an `epic` issue.
 - Model, settings UI and API: general, interfaces, PBX, trunks
 - Kamailio and rtpproxy services, configd actions, boot setup, config check
 - ~~Automatic pf rule for SIP and the relay range~~ (#54)
-- Registration pass-through, inbound and outbound trunk calls, remote phone calls
+- ~~Inbound and outbound trunk calls with media relay~~ (#55); registration pass-through and remote phone calls (#56)
 - Kamailio and rtpproxy built and published to the devel track
 - Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
 - Carriers with separate media servers (AT&T style): media follows the SDP, optional media networks per trunk (#48)
@@ -47,6 +47,7 @@ several milestones gets an `epic` issue.
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
 - Outbound kill switch; time-of-day outbound policy (#49)
+- Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 
 ### 1.0.0 — Release
@@ -60,6 +61,7 @@ several milestones gets an `epic` issue.
 - CDRs (Kamailio `acc`), CSV/syslog export
 - Per-trunk statistics and health checks (OPTIONS pings), trunk failover
 - Prometheus exporter / OPNsense monitoring integration
+- "Report a problem" widget in the GUI: gathers what the #63 issue form requires (os-sbc, OPNsense, Kamailio and rtpproxy versions, HA state, a short SIP trace with credentials and numbers removed) so a report never lands as `needs-info` (low priority, Kevin 2026-12-21)
 - Auto-ban attackers into a pf table (fail2ban style)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)

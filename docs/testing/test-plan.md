@@ -51,6 +51,14 @@ Everything lives on `pve01-hq` on bridges with no physical port, so test
 traffic never leaves the node. The lab is built with Terraform and Ansible
 (ADR-SBC-0012, DES-SBC-0002, `deploy/lab`).
 
+**Routing smoke test in CI.** Until the nightly lab run exists, the build
+job's service test (`.github/scripts/check-service.sh`) starts the rendered
+Kamailio on the FreeBSD VM with small responders (`tests/sip_responder.py`)
+standing in for the PBX and a carrier. It covers the routing half of I-TRK-1
+(to the PBX trunk port, from the trunk socket), I-TRK-3 (PBX to the default
+trunk), I-NEG-2 (REGISTER from the PBX gets 403) and I-SEC-4 (non-PBX LAN
+sender dropped). Media and calls with SIPp stay in the lab.
+
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
 restore it afterwards. Carrier calls cost money and touch production

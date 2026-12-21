@@ -17,8 +17,11 @@
 | Plan | [ROADMAP.md](ROADMAP.md), epic #12 |
 
 The development package has a settings page and starts Kamailio and
-rtpproxy, but Kamailio only answers keepalives and refuses calls until call
-routing lands (milestone 1.0.0-alpha.1). While the SBC is enabled it adds
+rtpproxy. Trunk calls pass through in both directions with media relayed:
+carrier calls reach the PBX's trunk port, and the PBX dials out through the
+matching (or first) trunk. Only the PBX may send on the LAN side. Remote
+phone registration is next (milestone 1.0.0-alpha.1); until then a REGISTER
+from the internet gets 503. While the SBC is enabled it adds
 firewall rules on the external interface for SIP and the media range (can be
 turned off). Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
@@ -80,6 +83,20 @@ install `os-sbc`.
   own rules must let in UDP to the SIP port and the whole media range. A
   block rule above them, or a floating rule, takes precedence: the
   automatic rules come after your interface rules.
+- **Carrier calls reach the PBX as if from a phone and get challenged.**
+  Calls only count as trunk calls when the source matches an enabled
+  trunk's inbound networks (or its IP address when no networks are given).
+  Carriers often send from addresses other than the one you dial; add their
+  published signalling ranges as inbound networks. Set the PBX's **trunk
+  port** too: the SBC then sends carrier calls from that port, and the PBX
+  should identify its carrier trunk by `<SBC LAN address>:<trunk port>`
+  (in FreePBX, a PJSIP trunk with a matching identify and a transport bound
+  to that port).
+- **The PBX's outbound calls get 404 "No trunk for this destination".**
+  Point the PBX's trunk at the SBC's LAN address (the first enabled trunk is
+  used), or at a configured trunk's own address. Requests on the LAN side
+  from any address but the PBX's are dropped without a reply; the system log
+  shows "os-sbc: dropped ... not the PBX".
 
 ## Documentation
 
