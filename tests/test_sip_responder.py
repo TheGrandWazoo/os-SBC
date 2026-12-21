@@ -32,7 +32,7 @@ def responder() -> Iterator[int]:
     proc.wait(5)
 
 
-def ask(port: int, method: str) -> tuple[str, int, str]:
+def ask(port: int, method: str, extra: str = "") -> tuple[str, int, str]:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         s.settimeout(3)
@@ -40,7 +40,7 @@ def ask(port: int, method: str) -> tuple[str, int, str]:
         s.sendto((f"{method} sip:x@127.0.0.1:{port} SIP/2.0\r\n"
                   f"Via: SIP/2.0/UDP 127.0.0.1:{lport};branch=z9hG4bK1\r\n"
                   "From: <sip:a@example.com>;tag=1\r\nTo: <sip:x@example.com>\r\n"
-                  f"Call-ID: c1\r\nCSeq: 1 {method}\r\nContent-Length: 0\r\n\r\n").encode(),
+                  f"Call-ID: c1\r\nCSeq: 1 {method}\r\n{extra}Content-Length: 0\r\n\r\n").encode(),
                  ("127.0.0.1", port))
         return s.recv(4096).decode(), lport, method
 
@@ -60,3 +60,13 @@ def test_ack_is_not_answered(responder: int) -> None:
         s.settimeout(0.5)
         s.sendto(b"ACK sip:x@127.0.0.1 SIP/2.0\r\nContent-Length: 0\r\n\r\n", ("127.0.0.1", responder))
         s.recv(4096)
+
+
+def test_register_reply_lists_the_contacts(responder: int) -> None:
+    reply, _, _ = ask(responder, "REGISTER", "Contact: <sip:x@192.0.2.1;alias=a>;expires=60\r\nm: <sip:y@192.0.2.2>\r\n")
+    assert "Contact: <sip:x@192.0.2.1;alias=a>;expires=60\r\nm: <sip:y@192.0.2.2>\r\n" in reply
+
+
+def test_options_reply_has_no_contacts(responder: int) -> None:
+    reply, _, _ = ask(responder, "OPTIONS", "Contact: <sip:x@192.0.2.1>\r\n")
+    assert "Contact:" not in reply
