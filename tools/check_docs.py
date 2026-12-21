@@ -17,6 +17,9 @@ IDs" convention (ID scheme and document structure):
 * every SBC ID mentioned anywhere in the repo's Markdown exists;
 * every must requirement is proven by at least one test (an error once the
   PRD is approved, a warning while it is a draft);
+* research notes (ADR-SBC-0013): findings have valid results and known
+  `affects` IDs, every doc in `informs` cites the note back, and a concluded
+  note gives a reason for each untested finding;
 * the ADR index agrees with each ADR's status.
 
 Usage:
@@ -46,6 +49,7 @@ KINDS = {
     "prd": ("PRD", True, {"draft", "approved", "shipped", "retired"}),
     "design": ("DES", True, {"draft", "approved", "superseded"}),
     "runbook": ("RB", True, {"draft", "active", "retired"}),
+    "research": ("RES", True, {"in-progress", "concluded", "superseded"}),
     "architecture": ("ARC", False, {"draft", "approved"}),
     "test-plan": ("TST", False, {"draft", "approved"}),
     "threat-model": ("TM", False, {"draft", "approved"}),
@@ -53,11 +57,13 @@ KINDS = {
 REQ_ID = re.compile(rf"^(FR-{SLUG}-[A-Z]+-\d{{4}}|NFR-{SLUG}-\d{{4}})$")
 THR_ID = re.compile(rf"^THR-{SLUG}-\d{{4}}$")
 # Any SBC ID mentioned in prose. Placeholders (NNNN, AREA) do not match.
-MENTION = re.compile(rf"\b((?:ADR|PRD|DES|RB|ARC|TST|TM|THR|NFR)-{SLUG}-\d{{4}}|FR-{SLUG}-[A-Z]+-\d{{4}})\b")
+MENTION = re.compile(rf"\b((?:ADR|PRD|DES|RB|RES|ARC|TST|TM|THR|NFR)-{SLUG}-\d{{4}}|FR-{SLUG}-[A-Z]+-\d{{4}})\b")
 PRIORITIES = {"must", "should", "could"}
 REQ_STATUSES = {"draft", "approved", "shipped", "dropped"}
 RESIDUAL = {"low", "medium", "high", "unknown"}
 STRIDE = set("STRIDE")
+FINDING_RESULTS = {"confirmed", "refuted", "partial", "new", "untested"}
+FINDING_ID = re.compile(r"^F-\d+$")
 TEST_LEVELS = {"static", "template", "build", "integration", "security", "carrier"}
 
 
@@ -194,6 +200,36 @@ def main() -> int:
             tests[tid] = t | {"_path": path}
 
     known = set(docs) | set(requirements) | set(proposed) | set(threats)
+
+    # Research notes (ADR-SBC-0013)
+    for path, data in load("research"):
+        note = docs_by_path(docs, path)
+        nid, concluded = note["id"], note.get("status") == "concluded"
+        seen: set[str] = set()
+        findings = data.get("findings") or []
+        if not findings:
+            r.error(path, "research note has no findings")
+        for f in findings:
+            fid = str(f.get("id", ""))
+            if not FINDING_ID.match(fid):
+                r.error(path, f"bad finding id '{fid}' (use F-1, F-2, ...)")
+            if fid in seen:
+                r.error(path, f"duplicate finding {fid}")
+            seen.add(fid)
+            if not f.get("claim"):
+                r.error(path, f"{fid}: missing claim")
+            if f.get("result") not in FINDING_RESULTS:
+                r.error(path, f"{fid}: result must be one of {sorted(FINDING_RESULTS)}")
+            if concluded and f.get("result") == "untested" and not f.get("reason"):
+                r.error(path, f"{fid}: untested in a concluded note needs a 'reason'")
+            for ref in f.get("affects") or []:
+                if ref not in known:
+                    r.error(path, f"{fid}: affects unknown id {ref}")
+        for ref in note.get("informs") or []:
+            if ref not in docs:
+                r.error(path, f"informs: unknown document {ref}")
+            elif nid not in docs[ref]["_body"]:
+                r.error(docs[ref]["_path"], f"informed by {nid} but never cites it")
 
     # Cross-references inside registers
     for tid, t in tests.items():

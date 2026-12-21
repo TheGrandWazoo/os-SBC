@@ -6,7 +6,7 @@ status: proposed
 date: 2026-11-25
 deciders: [Kevin Adams]
 supersedes: []
-related: [ADR-SBC-0002, PRD-SBC-0001, FR-SBC-REG-0001, FR-SBC-REG-0002]
+related: [ADR-SBC-0002, PRD-SBC-0001, FR-SBC-REG-0001, FR-SBC-REG-0002, RES-SBC-0001]
 ---
 
 # ADR-SBC-0008: Registration pass-through: the PBX stays the registrar
@@ -51,8 +51,8 @@ users and passwords live.
 
 ### Update 2026-12-21: lab results (spike #9)
 
-Tested with FreePBX 17 / Asterisk 22 in the lab (DES-SBC-0001 section 10,
-`deploy/lab/spikes/9/README.md`). This ADR stays **Proposed** until the
+Tested with FreePBX 17 / Asterisk 22 in the lab; evidence in RES-SBC-0001
+(findings F-5 to F-9). This ADR stays **Proposed** until the
 points below are decided.
 
 - Path registration works: the PBX stores the Path and sends INVITE and BYE

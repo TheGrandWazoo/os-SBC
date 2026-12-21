@@ -91,6 +91,8 @@ unique IDs, file names, that every referenced ID exists, and that every
 
 ## Consequences
 
+- Research notes (`RES-SBC-NNNN`, `docs/research/`) were added as a further
+  numbered kind by ADR-SBC-0013.
 - A decision is not settled until its ADR is Accepted. Code PRs that depend on
   a Proposed ADR say so.
 - If the KSA-wide convention settles differently, os-SBC moves to match with a

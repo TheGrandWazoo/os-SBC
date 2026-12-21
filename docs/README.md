@@ -11,7 +11,7 @@
 |---|---|---|---|
 | [PRD](prd/PRD-SBC-0001-os-sbc-1.0.md) | What 1.0 must do, for whom, and how we know it worked | PRD-SBC-0001 | Draft |
 | [Architecture overview](architecture.md) | How the pieces fit, ports, data flows | ARC-SBC-0001 | Draft |
-| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0012 | 0001, 0002, 0004–0007, 0009–0012 Accepted; 0003, 0008 Proposed |
+| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0013 | 0001, 0002, 0004–0007, 0009–0012 Accepted; 0003, 0008, 0013 Proposed |
 | [Kamailio routing design](design/DES-SBC-0001-kamailio-routing.md) | How each SIP message is routed and media relayed | DES-SBC-0001 | Draft |
 | [Test lab design](design/DES-SBC-0002-test-lab.md) | The Proxmox lab: VMs, networks, addresses | DES-SBC-0002 | Draft |
 | [Test plan](testing/test-plan.md) | What is tested, where, and which requirement each test proves | TST-SBC-0001 | Draft |
@@ -19,6 +19,7 @@
 | [Release runbook](runbooks/RB-SBC-0001-cut-a-release.md) | How to cut and ship a release | RB-SBC-0001 | Active |
 | [HA backup test runbook](runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md) | How to use the HA backup firewall for testing safely | RB-SBC-0002 | Draft |
 | [Lab OPNsense first boot](runbooks/RB-SBC-0003-lab-opnsense-first-boot.md) | Setting up the lab firewall by hand, once | RB-SBC-0003 | Draft |
+| [Routing lab spike](research/RES-SBC-0001-kamailio-routing-lab-spike.md) | What the lab proved about the routing design, and what it changed | RES-SBC-0001 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 
@@ -28,8 +29,8 @@
    GitHub shows it as a table at the top. It's for tools; you can skip it.
 2. **In short**: two to four plain sentences. Read this first.
 3. **Body**: written for people.
-4. **Machine-readable** (PRD, test plan, threat model only): the full list
-   of requirements, tests or threats as YAML. This is the authoritative copy;
+4. **Machine-readable** (PRD, test plan, threat model, research notes): the full list
+   of requirements, tests, threats or findings as YAML. This is the authoritative copy;
    the body summarises it in words.
 
 IDs carry the project slug (`ADR-SBC-0004`, `FR-SBC-MEDIA-0001`) so they never
@@ -38,6 +39,11 @@ clash with other KSA projects. The full scheme is in
 
 A design doc moves from Draft to Approved when its **[verify]** items are
 resolved in the lab, and is updated (not replaced) as the code changes.
+
+A research note (`docs/research/`, ADR-SBC-0013) records what a spike or a
+piece of research found, and on which versions. Each doc it changes cites it.
+Once concluded it isn't rewritten: later results go in a dated update or a
+new note.
 
 ## Checking the docs
 
