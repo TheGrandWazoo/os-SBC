@@ -77,6 +77,10 @@ Status is Draft until it has been run once; correct the steps as you go.
    interface **LABLAN**, PBX address `192.168.202.20`. Leave Enable off until
    the FreePBX playbook has run.
 
+   If SSH starts timing out or closing straight after connecting, sshguard
+   is throttling a burst of connections (a reboot-wait loop is enough).
+   Wait a few minutes; the web UI is unaffected.
+
 ## Afterwards
 
 - Take a Proxmox snapshot of VM 9200 named `first-boot`, so the lab can be
