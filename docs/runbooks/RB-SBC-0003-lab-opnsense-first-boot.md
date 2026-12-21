@@ -77,12 +77,23 @@ Status is Draft until it has been run once; correct the steps as you go.
    interface **LABLAN**, PBX address `192.168.202.20`. Leave Enable off until
    the FreePBX playbook has run.
 
-   If SSH starts timing out or closing straight after connecting, sshguard
-   is throttling a burst of connections (a reboot-wait loop is enough).
-   Wait a few minutes; the web UI is unaffected.
+   If SSH closes straight after connecting (`kex_exchange_identification:
+   Connection closed`), check `ls -l /usr/bin/ssh-keygen` at the console.
+   If it is missing, the system is damaged (see "Do not update" below):
+   rebuild or roll back to the snapshot.
+
+## Do not update the lab firewall
+
+Do not run System > Firmware updates on VM 9200. Twice on 2026-12-21 an
+update to 26.7.11 left the nano install broken: base files such as
+`/usr/bin/ssh-keygen` and even `opnsense-update` were missing, SSH closed
+every connection and the UI was slow. The image's 26.7 is what os-sbc
+targets; to move the lab to a newer OPNsense, change `opnsense_image_url`
+in Terraform and rebuild.
 
 ## Afterwards
 
-- Take a Proxmox snapshot of VM 9200 named `first-boot`, so the lab can be
-  reset without repeating this.
+- Take a Proxmox snapshot of VM 9200 named `first-boot` straight away
+  (Claude can do it through the API), so the lab can be reset without
+  repeating this.
 - Record anything that differed from these steps in this runbook.
