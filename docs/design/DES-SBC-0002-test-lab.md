@@ -6,7 +6,7 @@ status: draft
 date: 2026-12-06
 owners: [Kevin Adams]
 delivers: []
-related: [ADR-SBC-0012, TST-SBC-0001, RB-SBC-0003, DES-SBC-0001]
+related: [ADR-SBC-0012, TST-SBC-0001, RB-SBC-0003, DES-SBC-0001, RES-SBC-0004]
 ---
 
 # DES-SBC-0002: Integration test lab on Proxmox
@@ -88,6 +88,26 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
    Sangoma installer, open-source modules only; SIP and RTP dropped on the
    management interface) and the SIP test host (SIPp, sngrep, SIPVicious,
    nmap, tcpdump; phone addresses .11–.19).
+
+## Carrier simulation
+
+Carrier profiles imitate a carrier's SIP habits, so a reported carrier
+problem can be reproduced in the lab and kept as a regression test (#58).
+They live in `deploy/lab/carriers/<name>/`, without credentials or real
+numbers. The shared tool is `deploy/lab/carriers/carrier_sim.py` (Python
+standard library), copied to the SIP host and to FreePBX:
+
+- `carrier-answer` and `carrier-call` run on the SIP host and play the
+  carrier, with media legs on the spare lab-WAN addresses (.13 to .15 in
+  the split-media profile);
+- `pbx-call` runs on FreePBX as a PBX stub for outbound calls, on port 5090;
+- `--attacker` sprays the relay port from another address (.19), for S-5.
+
+Every RTP packet a carrier leg sends must come back to it through the
+relay. FreePBX extension 7000 echoes inbound calls, and the stub echoes
+outbound ones. The first profile is `split-media` (AT&T style, #48,
+RES-SBC-0004). The phone addresses .11 to .19 are shared with these legs;
+don't run phone tests at the same time.
 
 ## Open items
 

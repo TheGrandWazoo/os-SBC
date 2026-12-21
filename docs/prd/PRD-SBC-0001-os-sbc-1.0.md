@@ -5,7 +5,7 @@ kind: prd
 status: draft
 date: 2026-11-25
 owners: [Kevin Adams]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ARC-SBC-0001, DES-SBC-0001, TST-SBC-0001, TM-SBC-0001]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ARC-SBC-0001, DES-SBC-0001, TST-SBC-0001, TM-SBC-0001, RES-SBC-0004]
 ---
 
 # PRD-SBC-0001: os-sbc 1.0: SBC for an on-prem PBX behind OPNsense
@@ -144,7 +144,7 @@ requirements:
   - {id: FR-SBC-TRK-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Inbound calls from a trunk go to the PBX; outbound calls from the PBX go to the chosen trunk"}
   - {id: FR-SBC-TRK-0003, priority: must, milestone: 1.0.0-alpha.1, status: draft,
-     title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T), including media that moves between servers during a call (183 early media, 200 OK, re-INVITE); optional per-trunk media networks"}
+     title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T), including media that moves between servers during a call (183 early media, 200 OK, re-INVITE); media follows the carrier's SDP (RES-SBC-0004)"}
   - {id: FR-SBC-REG-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
      title: "Remote phones register through the SBC to the PBX, which stays the registrar; the SBC rewrites their Contacts so the PBX reaches them only through the SBC"}
   - {id: FR-SBC-REG-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
@@ -180,7 +180,7 @@ requirements:
   - {id: FR-SBC-SEC-0008, priority: should, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0011],
      title: "Limit concurrent dialogs per WAN source"}
   - {id: FR-SBC-SEC-0009, priority: must, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0010],
-     title: "Media latching locked to the negotiated peer where the engine supports it; documented otherwise"}
+     title: "Media latching locked to the negotiated peer where the engine supports it; documented otherwise. Optional per-trunk media networks, so carriers whose RTP comes from a host other than their SDP's are accepted without symmetric latching (RES-SBC-0004)"}
   - {id: FR-SBC-SEC-0010, priority: should, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0016, THR-SBC-0017],
      title: "Read-only ACL for the live-call page"}
   - {id: FR-SBC-SEC-0011, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0026],
