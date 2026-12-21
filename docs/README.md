@@ -11,7 +11,7 @@
 |---|---|---|---|
 | [PRD](prd/PRD-SBC-0001-os-sbc-1.0.md) | What 1.0 must do, for whom, and how we know it worked | PRD-SBC-0001 | Draft |
 | [Architecture overview](architecture.md) | How the pieces fit, ports, data flows | ARC-SBC-0001 | Draft |
-| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0013 | 0001, 0002, 0004–0013 Accepted; 0003 Proposed |
+| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0014 | 0001, 0002, 0004–0013 Accepted; 0003 Proposed; 0014 Draft |
 | [Kamailio routing design](design/DES-SBC-0001-kamailio-routing.md) | How each SIP message is routed and media relayed | DES-SBC-0001 | Draft |
 | [Test lab design](design/DES-SBC-0002-test-lab.md) | The Proxmox lab: VMs, networks, addresses | DES-SBC-0002 | Draft |
 | [Test plan](testing/test-plan.md) | What is tested, where, and which requirement each test proves | TST-SBC-0001 | Draft |
@@ -21,6 +21,7 @@
 | [Lab OPNsense first boot](runbooks/RB-SBC-0003-lab-opnsense-first-boot.md) | Setting up the lab firewall by hand, once | RB-SBC-0003 | Draft |
 | [Routing lab spike](research/RES-SBC-0001-kamailio-routing-lab-spike.md) | What the lab proved about the routing design, and what it changed | RES-SBC-0001 | Concluded |
 | [Contact rewrite spike](research/RES-SBC-0002-contact-rewrite-lab-spike.md) | How the PBX reaches remote phones without Path | RES-SBC-0002 | Concluded |
+| [Editions research](research/RES-SBC-0003-free-and-paid-editions.md) | Free and paid editions: how others do it, what limits us | RES-SBC-0003 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 
