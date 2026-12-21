@@ -5,8 +5,8 @@ Used by the CI service test (I-SVC-1 smoke) and from the lab SIP host:
 standard library only. The source address is the one the OS would use to
 reach --host (127.0.0.1 for loopback targets), or --bind ADDR[:PORT].
 --contact replaces the default Contact (repeat it for several headers;
-'*' is allowed), --show prints the named reply headers, --tcp sends over
-TCP. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
+'*' is allowed), --header adds any other header (repeatable), --show prints
+the named reply headers, --tcp sends over TCP. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
 code equals --expect, or if --expect none and nothing answers; 1 otherwise.
 """
 
@@ -46,6 +46,8 @@ def main() -> int:
     ap.add_argument("--timeout", type=float, default=5)
     ap.add_argument("--contact", action="append", metavar="VALUE",
                     help="Contact header value; repeat for several; default: the probe's own")
+    ap.add_argument("--header", action="append", default=[], metavar="'NAME: VALUE'",
+                    help="extra request header, such as Authorization; repeatable")
     ap.add_argument("--show", action="append", default=[], metavar="HEADER",
                     help="print this header from the final reply; repeatable")
     ap.add_argument("--tcp", action="store_true", help="send over TCP instead of UDP")
@@ -71,6 +73,7 @@ def main() -> int:
         f"Call-ID: {call_id}\r\n"
         f"CSeq: 1 {args.method}\r\n"
         + "".join(f"Contact: {c}\r\n" for c in contacts)
+        + "".join(f"{h}\r\n" for h in args.header)
         + "Content-Length: 0\r\n\r\n"
     )
     if args.tcp:

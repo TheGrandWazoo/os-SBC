@@ -1,12 +1,14 @@
 #!/bin/sh
 #
-# Template tests T-CFG-1 and T-SVC-1 (TST-SBC-0001), run on FreeBSD after
+# Template tests T-CFG-1, T-CFG-6 and T-SVC-1 (TST-SBC-0001), run on FreeBSD after
 # build-plugin.sh, which leaves opnsense/core in work/core and Kamailio
 # installed (it is a package dependency).
 #
 # For each fixture config: render the OPNsense/SBC templates with OPNsense's
-# own engine and check the result; for the enabled fixture, also run
-# `kamailio -c` on the rendered configuration.
+# own engine and check the result; for the enabled and hostile fixtures, also
+# run `kamailio -c` on the rendered configuration. The hostile-* fixtures put
+# the marker PWNED in every field (NFR-SBC-0007): it must not reach any
+# generated file, and sourcing their sbc.conf must not run anything.
 
 set -eu
 
@@ -40,13 +42,14 @@ done
 
 echo ">>> Checking rendered values"
 E="${OUT}/enabled/usr/local/etc/sbc/sbc.conf"
-for EXPECT in 'SBC_ENABLED="1"' 'SBC_EXT_IF="vtnet0"' 'SBC_INT_IF="vtnet1"' \
-    'SBC_SIP_PORT="5070"' 'SBC_RTP_MIN="30000"' 'SBC_RTP_MAX="31000"' \
-    'SBC_EXT_ADV="203.0.113.10"'; do
+# Values are shell-quoted (shlex_quote), which leaves plain words unquoted.
+for EXPECT in 'SBC_ENABLED=1' 'SBC_EXT_IF=vtnet0' 'SBC_INT_IF=vtnet1' \
+    'SBC_SIP_PORT=5070' 'SBC_RTP_MIN=30000' 'SBC_RTP_MAX=31000' \
+    'SBC_EXT_ADV=203.0.113.10'; do
     grep -qxF "${EXPECT}" "${E}" || fail "enabled sbc.conf lacks ${EXPECT}"
 done
-grep -qxF 'SBC_ENABLED="0"' "${OUT}/disabled/usr/local/etc/sbc/sbc.conf" ||
-    fail "disabled sbc.conf is not SBC_ENABLED=\"0\""
+grep -qxF 'SBC_ENABLED=0' "${OUT}/disabled/usr/local/etc/sbc/sbc.conf" ||
+    fail "disabled sbc.conf is not SBC_ENABLED=0"
 K="${OUT}/enabled/usr/local/etc/kamailio/kamailio.cfg"
 grep -q '^listen=udp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external listener"
 grep -q '^alias=SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg alias for the advertised address"
@@ -67,6 +70,40 @@ grep -q 'rtpproxy_manage("eir");' "${K}" || fail "kamailio.cfg does not trust tr
 if grep -qE 'rtpproxy_manage\("[^"]*w' "${K}"; then
     fail "kamailio.cfg uses symmetric latching (w)"
 fi
+# FR-SBC-SEC-0006 (DES-SBC-0001 4.1.1): the fixture allows 3 failures in 5
+# minutes and bans for 30.
+grep -qF 'modparam("htable", "htable", "authfail=>size=8;autoexpire=300;updateexpire=0;")' "${K}" ||
+    fail "kamailio.cfg authfail table"
+grep -qF 'modparam("htable", "htable", "ipban=>size=8;autoexpire=1800;")' "${K}" || fail "kamailio.cfg ipban table"
+grep -qF 'if ($var(fails) >= 3) {' "${K}" || fail "kamailio.cfg ban threshold"
+grep -qF 'if ($Ri != "SBC_INT_IP" && $sht(ipban=>$si) != $null) {' "${K}" || fail "kamailio.cfg ban check"
+
+echo ">>> Hostile input (T-CFG-6)"
+if grep -rn PWNED "${OUT}"/hostile-*; then
+    fail "a hostile value reached a generated file"
+fi
+rm -f /tmp/os-sbc-PWNED
+for C in "${OUT}"/hostile-*/usr/local/etc/sbc/sbc.conf; do
+    sh -n "${C}" || fail "${C} is not valid sh"
+    # shellcheck source=/dev/null
+    ( set -eu; . "${C}"; [ "${SBC_ENABLED}" = 1 ] ) || fail "${C} does not source cleanly"
+done
+[ ! -e /tmp/os-sbc-PWNED ] || fail "sourcing a hostile sbc.conf ran a command"
+G="${OUT}/hostile-general/usr/local/etc/sbc/sbc.conf"
+for EXPECT in "SBC_EXT_IF=''" "SBC_INT_IF=''" "SBC_EXT_ADV=''" 'SBC_SIP_PORT=5060' \
+    'SBC_RTP_MIN=10000' 'SBC_RTP_MAX=20000'; do
+    grep -qxF "${EXPECT}" "${G}" || fail "hostile-general sbc.conf lacks ${EXPECT}"
+done
+HG="${OUT}/hostile-general/usr/local/etc/kamailio/kamailio.cfg"
+grep -q 'no PBX address is configured' "${HG}" || fail "an invalid PBX address did not give the no-PBX config"
+grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did not fall back to 5060"
+grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
+HT="${OUT}/hostile-trunks/usr/local/etc/kamailio/kamailio.cfg"
+grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
+grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"
+if grep -qF '10.0.0.0/8' "${HT}" || grep -qF '198.51.100.0/24' "${HT}" || grep -qF '198.51.100.5' "${HT}"; then
+    fail "kamailio.cfg includes a trunk or network with a hostile value"
+fi
 
 echo ">>> kamailio -c on the rendered configuration"
 # Two local addresses stand in for the external and internal interfaces.
@@ -77,5 +114,8 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
 #!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
-kamailio -c -f "${K}"
+for CFG in "${K}" "${HG}" "${HT}"; do
+    echo "--- kamailio -c ${CFG}"
+    kamailio -c -f "${CFG}"
+done
 echo "template tests passed"

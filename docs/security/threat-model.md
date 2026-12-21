@@ -59,6 +59,7 @@ flowchart LR
    reaches the PBX from the SBC's own address, so the PBX's fail2ban can't
    ban the real attacker. The SBC has to count failed logins per source and
    ban them itself. This should be done before anything faces the internet.
+   **Done in alpha.1** (#57, DES-SBC-0001 4.1.1).
 2. **Toll fraud through an open relay** (THR-SBC-0001). Stopped by one design
    rule: traffic from the internet only ever goes to the PBX. Its test is a
    release blocker.
@@ -109,11 +110,11 @@ threats:
     boundary: B1
     stride: [S, E]
     title: "Password guessing via REGISTER/INVITE, invisible to the PBX's own bans"
-    mitigation: "SBC counts 401/403 replies from the PBX per WAN source and bans repeat offenders."
+    mitigation: "SBC counts the PBX's 401/407 replies to requests that carried credentials (not stale nonces) and 403s to REGISTER, per WAN source, and drops a source silently for the ban time after N in M minutes; trunk sources are never banned (DES-SBC-0001 4.1.1)."
     requirements: [FR-SBC-SEC-0006]
     tests: [S-3]
-    residual: high
-    note: "High until FR-SBC-SEC-0006 ships (alpha.1); low after."
+    residual: low
+    note: "Shipped in alpha.1 (#57); S-3 runs in CI. Left: an attacker spread over many addresses stays under N per address (THR-SBC-0004, #51); bans are lost on restart; a phone with a wrong password bans every phone behind the same NAT until the ban ends or is lifted (RB-SBC-0004)."
   - id: THR-SBC-0004
     boundary: B1
     stride: [D]
@@ -227,11 +228,11 @@ threats:
     boundary: B5
     stride: [T, E]
     title: "Config injection: a field value breaks out into kamailio.cfg or sbc.conf"
-    mitigation: "Masks on every text field, typed fields for addresses and ports, quoted shell values, hostile-input template tests."
+    mitigation: "Masks on every text field, typed fields for addresses and ports; the templates check every value against a strict pattern again and drop any that fail; sbc.conf values are shell-quoted and setup.sh re-checks the ones it writes out; hostile-input template tests (DES-SBC-0001 section 2)."
     requirements: [NFR-SBC-0007]
     tests: [T-CFG-6]
     residual: low
-    note: "High without the tests."
+    note: "T-CFG-6 runs in CI since #57: two fixtures put a marker in every field, and none may reach a generated file. High without the tests."
   - id: THR-SBC-0016
     boundary: B4
     stride: [E]

@@ -57,6 +57,28 @@
     </field>
     <field>
         <type>header</type>
+        <label>Security</label>
+    </field>
+    <field>
+        <id>sbc.security.auth_fail_limit</id>
+        <label>Failed logins before a ban</label>
+        <type>text</type>
+        <help>Ban an internet address after this many wrong passwords, as reported by the PBX. The PBX only sees the SBC's address, so it cannot ban attackers itself. Your carriers are never banned. A phone's first login challenge does not count.</help>
+    </field>
+    <field>
+        <id>sbc.security.auth_fail_window</id>
+        <label>Counting window (minutes)</label>
+        <type>text</type>
+        <help>Failures are counted from the first one for this many minutes, then the count starts again.</help>
+    </field>
+    <field>
+        <id>sbc.security.ban_time</id>
+        <label>Ban time (minutes)</label>
+        <type>text</type>
+        <help>How long a banned address gets no answer at all. Bans are cleared when the SBC restarts, including on Apply.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>PBX</label>
     </field>
     <field>

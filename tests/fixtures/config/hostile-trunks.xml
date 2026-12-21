@@ -1,0 +1,49 @@
+<?xml version="1.0"?>
+<!-- Template test T-CFG-6 (NFR-SBC-0007): a valid PBX and hostile values in every
+     trunk field. Each carries the marker PWNED; none may reach a generated file.
+     Trunks with a hostile address are left out; Carrier C stays, with only its
+     valid network. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.3.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+        <sip_port>5070</sip_port>
+        <rtp_port_min>30000</rtp_port_min>
+        <rtp_port_max>31000</rtp_port_max>
+      </general>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+      </pbx>
+      <trunks>
+        <trunk uuid="aaaaaaaa-0000-0000-0000-000000000001">
+          <enabled>1</enabled>
+          <description>Carrier A"); PWNED("</description>
+          <address>sip.example.net"; PWNED; "</address>
+          <port>5060</port>
+          <inbound_networks>198.51.100.0/24</inbound_networks>
+        </trunk>
+        <trunk uuid="aaaaaaaa-0000-0000-0000-000000000002">
+          <enabled>1</enabled>
+          <description>Carrier B&#10;#!define PWNED</description>
+          <address>198.51.100.5&#10;#!define PWNED</address>
+          <port>5060</port>
+        </trunk>
+        <trunk uuid="aaaaaaaa-0000-0000-0000-000000000003">
+          <enabled>1</enabled>
+          <description>Carrier C</description>
+          <address>198.51.100.7</address>
+          <port>5060;PWNED</port>
+          <inbound_networks>198.51.100.7,10.0.0.0/8") || PWNED("</inbound_networks>
+        </trunk>
+      </trunks>
+    </SBC>
+  </OPNsense>
+</opnsense>

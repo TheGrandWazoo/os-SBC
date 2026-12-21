@@ -32,14 +32,14 @@ def responder() -> Iterator[int]:
     proc.wait(5)
 
 
-def ask(port: int, method: str, extra: str = "") -> tuple[str, int, str]:
+def ask(port: int, method: str, extra: str = "", to: str = "sip:x@example.com") -> tuple[str, int, str]:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.bind(("127.0.0.1", 0))
         s.settimeout(3)
         lport = s.getsockname()[1]
         s.sendto((f"{method} sip:x@127.0.0.1:{port} SIP/2.0\r\n"
                   f"Via: SIP/2.0/UDP 127.0.0.1:{lport};branch=z9hG4bK1\r\n"
-                  "From: <sip:a@example.com>;tag=1\r\nTo: <sip:x@example.com>\r\n"
+                  f"From: <sip:a@example.com>;tag=1\r\nTo: <{to}>\r\n"
                   f"Call-ID: c1\r\nCSeq: 1 {method}\r\n{extra}Content-Length: 0\r\n\r\n").encode(),
                  ("127.0.0.1", port))
         return s.recv(4096).decode(), lport, method
@@ -70,3 +70,36 @@ def test_register_reply_lists_the_contacts(responder: int) -> None:
 def test_options_reply_has_no_contacts(responder: int) -> None:
     reply, _, _ = ask(responder, "OPTIONS", "Contact: <sip:x@192.0.2.1>\r\n")
     assert "Contact:" not in reply
+
+
+AUTH = 'Authorization: Digest username="1001", realm="ci", nonce="n1", response="bad"\r\n'
+
+
+@pytest.mark.parametrize("method", ["REGISTER", "INVITE"])
+def test_credentials_get_401_like_a_wrong_password(responder: int, method: str) -> None:
+    reply, lport, _ = ask(responder, method, AUTH)
+    assert reply.startswith(f"SIP/2.0 401 Unauthorized pbx from 127.0.0.1:{lport}\r\n")
+    assert 'WWW-Authenticate: Digest realm="ci", nonce="n1", algorithm=MD5\r\n' in reply
+
+
+def test_stale_username_gets_stale_true(responder: int) -> None:
+    reply, _, _ = ask(responder, "REGISTER", 'Proxy-Authorization: Digest username="stale"\r\n')
+    assert reply.startswith("SIP/2.0 401 Unauthorized stale ")
+    assert "algorithm=MD5, stale=true\r\n" in reply
+
+
+def test_register_to_challenge_gets_a_first_challenge(responder: int) -> None:
+    reply, _, _ = ask(responder, "REGISTER", to="sip:challenge@example.com")
+    assert reply.startswith("SIP/2.0 401 Unauthorized challenge ")
+    assert "WWW-Authenticate:" in reply
+
+
+def test_register_to_forbidden_gets_403(responder: int) -> None:
+    reply, _, _ = ask(responder, "REGISTER", to="sip:forbidden@example.com")
+    assert reply.startswith("SIP/2.0 403 Forbidden ")
+    assert "WWW-Authenticate:" not in reply
+
+
+def test_invite_to_challenge_is_still_busy(responder: int) -> None:
+    reply, _, _ = ask(responder, "INVITE", to="sip:challenge@example.com")
+    assert reply.startswith("SIP/2.0 486 Busy ")

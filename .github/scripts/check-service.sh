@@ -124,6 +124,55 @@ kill "${PHONE_PID}"
 cat /tmp/sip_phone.log
 grep -qF 'phone got INVITE sip:1001@10.0.0.5:5070;line=x SIP/2.0 from 127.0.0.1:5070' /tmp/sip_phone.log ||
     fail "the phone did not get its own Contact as the R-URI"
+
+echo ">>> Authentication-failure bans (S-3, FR-SBC-SEC-0006, DES-SBC-0001 4.1.1)"
+# The enabled fixture bans after 3 failures. The stand-in PBX answers any
+# credentials with 401, username "stale" with stale=true, a REGISTER to user
+# "challenge" with a first challenge and one to "forbidden" with 403.
+AUTHZ='Authorization: Digest username="1001", realm="ci", nonce="n1", uri="sip:127.0.0.1", response="bad"'
+STALE='Authorization: Digest username="stale", realm="ci", nonce="n0", uri="sip:127.0.0.1", response="old"'
+kc() { kamcmd -s unix:/var/run/kamailio/kamailio_ctl "$@"; }
+for A in 66 67 68 69; do
+    ifconfig lo0 alias "198.51.100.${A}/32"
+done
+for I in 1 2 3 4; do
+    probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.67 \
+        --uri sip:challenge@127.0.0.1:5070 --expect 401 || fail "first challenge ${I} not answered"
+    probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.67 \
+        --header "${STALE}" --expect 401 || fail "stale nonce ${I} not answered"
+    probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.5 \
+        --header "${AUTHZ}" --expect 401 || fail "trunk source ${I} not answered; trunks are never banned"
+done
+for I in 1 2 3; do
+    probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.66 \
+        --header "${AUTHZ}" --expect 401 || fail "wrong password ${I}"
+done
+probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.66 --header "${AUTHZ}" \
+    --expect none --timeout 2 || fail "a banned source's REGISTER was answered"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect none --timeout 2 ||
+    fail "a banned source's OPTIONS was answered"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "a ban affected another source"
+for I in 1 2 3; do
+    probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.68 \
+        --header "${AUTHZ}" --expect 401 || fail "INVITE with a wrong password ${I}"
+    probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.69 \
+        --uri sip:forbidden@127.0.0.1:5070 --expect 403 || fail "REGISTER refused with 403 ${I}"
+done
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.68 --expect none --timeout 2 ||
+    fail "INVITE failures did not ban"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.69 --expect none --timeout 2 ||
+    fail "403s to REGISTER did not ban"
+BANS="$(kc htable.dump ipban)"
+echo "${BANS}"
+echo "${BANS}" | grep -q '198\.51\.100\.66' || fail "kamcmd htable.dump ipban does not list the ban"
+if echo "${BANS}" | grep -qE '198\.51\.100\.(5|67)([^0-9]|$)'; then
+    fail "a trunk, a first challenge or a stale nonce led to a ban"
+fi
+kc htable.delete ipban 198.51.100.66 || fail "kamcmd htable.delete"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect 200 ||
+    fail "the ban was not lifted"
+grep -q 'os-sbc: banned 198.51.100.66 for 30 minutes' /var/log/messages ||
+    echo "note: the ban alert is not in /var/log/messages (syslog may not record local0 here)"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 cat /tmp/sip_responder.log
