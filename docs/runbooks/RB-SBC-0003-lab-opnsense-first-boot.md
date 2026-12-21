@@ -78,16 +78,18 @@ Status is Draft until it has been run once; correct the steps as you go.
    the FreePBX playbook has run.
 
    If SSH closes straight after connecting (`kex_exchange_identification:
-   Connection closed`), check `ls -l /usr/bin/ssh-keygen` at the console.
-   If it is missing, the system is damaged (see "Do not update" below):
-   rebuild or roll back to the snapshot.
+   Connection closed`), run `which ssh-keygen opnsense-update` at the
+   console. OPNsense 26.7 ships both as packages under `/usr/local`
+   (OpenSSH is `openssh-portable`; there is no `/usr/bin/ssh-keygen`). If
+   either is missing, the package set is damaged (see "Do not update"
+   below): roll back to the `first-boot` snapshot or rebuild.
 
 ## Do not update the lab firewall
 
 Do not run System > Firmware updates on VM 9200. Twice on 2026-12-21 an
-update to 26.7.11 left the nano install broken: base files such as
-`/usr/bin/ssh-keygen` and even `opnsense-update` were missing, SSH closed
-every connection and the UI was slow. The image's 26.7 is what os-sbc
+update to 26.7.11 left the nano install broken: packaged tools such as
+`ssh-keygen` (from `openssh-portable`) and `opnsense-update` were gone,
+SSH closed every connection and the UI was slow. The image's 26.7 is what os-sbc
 targets; to move the lab to a newer OPNsense, change `opnsense_image_url`
 in Terraform and rebuild.
 
