@@ -3,7 +3,7 @@
         <id>sbc.general.enabled</id>
         <label>Enable</label>
         <type>checkbox</type>
-        <help>Start Kamailio and rtpproxy, and start them at boot. In this development build Kamailio answers keepalives and refuses calls.</help>
+        <help>Start Kamailio and rtpproxy, and start them at boot. Carrier calls and calls from remote phones go to the PBX; the PBX's outbound calls go to your trunks. Remote phone registration comes in a later development build.</help>
     </field>
     <field>
         <type>header</type>
@@ -63,7 +63,7 @@
         <id>sbc.pbx.address</id>
         <label>PBX address</label>
         <type>text</type>
-        <help>IPv4 address of the PBX on the internal network. Registrations and calls from the internet are sent here; the PBX stays the registrar (ADR-SBC-0008). Needed for call routing, which comes in a later build.</help>
+        <help>IPv4 address of the PBX on the internal network. Registrations and calls from the internet are sent here, and only this address may use the SBC from the internal network; the PBX stays the registrar (ADR-SBC-0008). Required when the SBC is enabled.</help>
     </field>
     <field>
         <id>sbc.pbx.port</id>
@@ -75,6 +75,6 @@
         <id>sbc.pbx.trunk_port</id>
         <label>PBX trunk port</label>
         <type>text</type>
-        <help>Optional: a separate SIP port on the PBX for calls from your carriers, so the PBX can tell carrier calls from phone calls even though both now come from the SBC. Leave empty to use the phone port.</help>
+        <help>Optional: a separate SIP port on the PBX for calls from your carriers, so the PBX can tell carrier calls from phone calls even though both now come from the SBC. The SBC sends carrier calls from this same port on its internal address, so on the PBX match the carrier by the SBC's internal address and this port. The PBX should also send its outbound carrier calls to the SBC on this port. Leave empty to use the phone port.</help>
     </field>
 </form>

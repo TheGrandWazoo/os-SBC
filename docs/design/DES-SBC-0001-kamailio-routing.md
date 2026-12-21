@@ -11,7 +11,7 @@ related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, R
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55); remote phone registration (sections 4.3, 4.5 step 1, 6) comes with #56.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -48,9 +48,10 @@ chosen interface, or the chosen CARP VIP (beta.1).
 
 ```
 listen=udp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
-listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060   # if TCP enabled
+listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
 listen=udp:SBC_INT_IP:5060
-listen=tcp:SBC_INT_IP:5060                              # if TCP enabled
+listen=tcp:SBC_INT_IP:5060
+listen=udp:SBC_INT_IP:<trunk port>   # if a PBX trunk port is set (section 4.4)
 mhomed=1          # pick the outgoing socket by route
 auto_aliases=no
 alias=SBC_EXT_ADV # so uri==myself matches the advertised address
@@ -61,6 +62,11 @@ alias=SBC_EXT_ADV # so uri==myself matches the advertised address
 values sit inside `listen=` strings and quoted comparisons. **Confirmed for
 `listen=`** (2026-12-05, CI `kamailio -c` on the rendered config, #23) and
 for quoted comparisons (2026-12-21, RES-SBC-0001).
+
+**As built (#55):** TCP is always on, so the automatic firewall rule opens
+SIP for TCP and UDP. The trunk-port socket only exists when the PBX trunk
+port is set; the model refuses a trunk port equal to the SIP port, since
+both would bind the same socket. Only UDP is relayed to the PBX for now.
 
 ## 4. Request routing
 
@@ -148,7 +154,8 @@ when they arrive on the WAN side (open item 10).
    **source** address and port (`match=SBC_INT_IP:<trunk port>`), so the
    socket matters, not the destination port (confirmed 2026-12-21).
 3. **Not a trunk** (a remote phone): allow-list check, `$du` = PBX at the
-   phone port. The PBX challenges the INVITE.
+   phone port. The PBX challenges the INVITE. (#55 sends these to the PBX;
+   the allow-list check comes with FR-SBC-SEC-0003.)
 4. Strip any `Route` headers the caller pre-loaded. WAN requests are never
    source-routed.
 
@@ -185,6 +192,10 @@ when they arrive on the WAN side (open item 10).
    - If the R-URI host is the SBC's LAN address, use the first enabled trunk
      (the default trunk) and rewrite the host to it.
    - No trunk: 404.
+3. **As built (#55):** only the PBX's address may send on the LAN side;
+   anything else is dropped and logged (FR-SBC-SEC-0007). A REGISTER from
+   the PBX gets 403. Step 1 (TO_PHONE) comes with #56; until then, an
+   in-dialog request from the PBX that carries an alias is already handled.
 
 ### 4.6 RELAY
 
@@ -368,9 +379,13 @@ New items from spike #9:
    alias, and Path is dropped (ADR-SBC-0008 option C; lab evidence in
    RES-SBC-0002; sections 4.3, 4.5, 6).
 9. Add topology hiding (`topos`): the PBX's Contact and its management
-   address in From/P-Asserted-Identity reach the WAN side.
-10. Only answer OPTIONS for `myself` when they arrive on the WAN side. Answering
-    the PBX's qualify of a trunk makes the trunk look up when it is not.
-11. Set `modparam("tm", "reparse_on_dns_failover", 0)`. Kamailio warns about
-    it with `mhomed=1`. It is a `tm` parameter, not a core one
-    (RES-SBC-0002).
+   address in From/P-Asserted-Identity reach the WAN side. Seen again in the
+   #55 lab run: the carrier got `Contact: <sip:asterisk@192.168.202.20:5062>`
+   and sent its ACK and BYE to that R-URI; calls worked only because the
+   Record-Route set keeps the SBC in the path.
+10. ~~Only answer OPTIONS for `myself` when they arrive on the WAN side~~
+    **done** in #55: the PBX's OPTIONS to the SBC go on to the default trunk,
+    so the PBX's qualify reflects the carrier.
+11. ~~Set `modparam("tm", "reparse_on_dns_failover", 0)`~~ **done** in #55.
+    Kamailio warns about it with `mhomed=1`. It is a `tm` parameter, not a
+    core one (RES-SBC-0002).

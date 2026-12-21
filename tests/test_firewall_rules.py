@@ -42,9 +42,9 @@ def rules(settings: dict[str, str]) -> list[dict]:
 def test_sip_and_relay_rules_when_enabled() -> None:
     sip, relay = rules(ENABLED)
     common = {"interface": "wan", "direction": "in", "ipprotocol": "inet", "to": "(self)",
-              "statetype": "keep", "quick": True, "#ref": "ui/sbc", "protocol": "udp"}
-    assert sip == common | {"to_port": "5060", "descr": "os-sbc: SIP"}
-    assert relay == common | {"to_port": "10000:20000", "descr": "os-sbc: media relay"}
+              "statetype": "keep", "quick": True, "#ref": "ui/sbc"}
+    assert sip == common | {"protocol": "tcp/udp", "to_port": "5060", "descr": "os-sbc: SIP"}
+    assert relay == common | {"protocol": "udp", "to_port": "10000:20000", "descr": "os-sbc: media relay"}
 
 
 def test_follows_interface_and_ports() -> None:

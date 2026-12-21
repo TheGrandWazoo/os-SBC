@@ -51,6 +51,14 @@ K="${OUT}/enabled/usr/local/etc/kamailio/kamailio.cfg"
 grep -q '^listen=udp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external listener"
 grep -q '^alias=SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg alias for the advertised address"
 grep -q '^listen=udp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal listener"
+grep -q '^listen=tcp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external TCP listener"
+grep -q '^listen=tcp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal TCP listener"
+grep -q '^listen=udp:SBC_INT_IP:5080$' "${K}" || fail "kamailio.cfg PBX trunk-port listener"
+grep -q 'force_send_socket(udp:SBC_INT_IP:5080);' "${K}" || fail "kamailio.cfg trunk calls not sent from the trunk port"
+grep -q 'is_in_subnet("$si", "198.51.100.5/32")' "${K}" || fail "kamailio.cfg trunk A source match"
+if grep -q '198.51.100.0/24\|sip.example.net' "${K}"; then
+    fail "kamailio.cfg includes the disabled trunk B"
+fi
 
 echo ">>> kamailio -c on the rendered configuration"
 # Two local addresses stand in for the external and internal interfaces.

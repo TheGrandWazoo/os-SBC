@@ -7,7 +7,7 @@
     <lan><if>vtnet1</if></lan>
   </interfaces>
   <OPNsense>
-    <SBC version="1.1.0">
+    <SBC version="1.2.0">
       <general>
         <enabled>1</enabled>
         <external_interface>wan</external_interface>

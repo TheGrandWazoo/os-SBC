@@ -19,14 +19,14 @@ spec.loader.exec_module(sip_probe)
 
 
 class Responder:
-    """Answers one SIP request on 127.0.0.1 with a fixed status line."""
+    """Answers one SIP request on 127.0.0.1 with fixed status lines, in order."""
 
-    def __init__(self, status: str = "200 OK") -> None:
+    def __init__(self, *statuses: str) -> None:
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", 0))
         self.sock.settimeout(5)
         self.port = self.sock.getsockname()[1]
-        self.status = status
+        self.statuses = statuses or ("200 OK",)
         self.request = ""
         self.peer: tuple[str, int] | None = None
         self.thread = threading.Thread(target=self._serve, daemon=True)
@@ -38,7 +38,8 @@ class Responder:
         except TimeoutError:
             return
         self.request = data.decode()
-        self.sock.sendto(f"SIP/2.0 {self.status}\r\nContent-Length: 0\r\n\r\n".encode(), self.peer)
+        for status in self.statuses:
+            self.sock.sendto(f"SIP/2.0 {status}\r\nContent-Length: 0\r\n\r\n".encode(), self.peer)
 
     def close(self) -> None:
         self.thread.join(5)
@@ -109,3 +110,34 @@ def test_no_reply_fails() -> None:
         result = probe("--host", "127.0.0.1", "--port", str(port), "--expect", "200", "--timeout", "0.5")
     assert result.returncode == 1
     assert "no reply" in result.stdout
+
+
+def test_provisional_replies_are_skipped() -> None:
+    r = Responder("100 Trying", "180 Ringing", "486 Busy Here")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "INVITE", "--expect", "486")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "INVITE -> SIP/2.0 486 Busy Here" in result.stdout
+    assert "100" not in result.stdout
+
+
+def test_expect_provisional_takes_the_first_reply() -> None:
+    r = Responder("100 Trying", "486 Busy Here")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "INVITE", "--expect", "100")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_expect_none_passes_on_silence() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+        result = probe("--host", "127.0.0.1", "--port", str(port), "--expect", "none", "--timeout", "0.5")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_expect_none_fails_on_a_reply() -> None:
+    r = Responder("200 OK")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--expect", "none")
+    r.close()
+    assert result.returncode == 1

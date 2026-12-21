@@ -62,8 +62,7 @@ function sbc_firewall_rules(array $settings)
     ];
 
     return [
-        // UDP only until Kamailio listens on TCP (#55).
-        $base + ['protocol' => 'udp', 'to_port' => $sip, 'descr' => 'os-sbc: SIP'],
+        $base + ['protocol' => 'tcp/udp', 'to_port' => $sip, 'descr' => 'os-sbc: SIP'],
         $base + ['protocol' => 'udp', 'to_port' => $min . ':' . $max, 'descr' => 'os-sbc: media relay'],
     ];
 }

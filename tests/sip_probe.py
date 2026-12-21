@@ -4,7 +4,8 @@
 Used by the CI service test (I-SVC-1 smoke) and from the lab SIP host:
 standard library only. The source address is the one the OS would use to
 reach --host (127.0.0.1 for loopback targets), or --bind ADDR[:PORT].
-Exit 0 if the reply's status code equals --expect, 1 otherwise.
+Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
+code equals --expect, or if --expect none and nothing answers; 1 otherwise.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def main() -> int:
     ap.add_argument("--port", type=int, default=5060)
     ap.add_argument("--method", default="OPTIONS")
     ap.add_argument("--uri-host", help="host in the request URI, if not --host")
-    ap.add_argument("--expect", type=int, required=True)
+    ap.add_argument("--expect", required=True, help="final status code, or 'none' for no reply")
     ap.add_argument("--bind", type=parse_bind, metavar="ADDR[:PORT]",
                     help="source address (and port); default: the route's source address")
     ap.add_argument("--timeout", type=float, default=5)
@@ -62,14 +63,18 @@ def main() -> int:
         f"Content-Length: 0\r\n\r\n"
     )
     sock.sendto(msg.encode(), (args.host, args.port))
-    try:
-        reply = sock.recv(4096).decode(errors="replace")
-    except TimeoutError:
-        print(f"{args.method} -> no reply (sent from {laddr}:{lport})")
-        return 1
-    status = reply.split("\r\n", 1)[0]
-    print(f"{args.method} -> {status}")
-    return 0 if status.split(" ")[1] == str(args.expect) else 1
+    while True:
+        try:
+            reply = sock.recv(4096).decode(errors="replace")
+        except TimeoutError:
+            print(f"{args.method} -> no reply (sent from {laddr}:{lport})")
+            return 0 if args.expect == "none" else 1
+        status = reply.split("\r\n", 1)[0]
+        code = status.split(" ")[1] if status.startswith("SIP/2.0 ") else ""
+        if code.startswith("1") and not args.expect.startswith("1"):
+            continue
+        print(f"{args.method} -> {status}")
+        return 0 if code == args.expect else 1
 
 
 if __name__ == "__main__":
