@@ -2,8 +2,9 @@
 id: ADR-SBC-0013
 title: "Record spike and research findings as research notes"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-12-21
+decided: 2026-12-21
 deciders: [Kevin Adams]
 supersedes: []
 related: [ADR-SBC-0001, RES-SBC-0001]

@@ -42,4 +42,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0010](ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md) | Build Kamailio and rtpproxy on hosted FreeBSD VMs, against OPNsense's own packages | Accepted |
 | [ADR-SBC-0011](ADR-SBC-0011-plain-os-sbc-on-an-opt-in-devel-track.md) | Development builds ship as plain os-sbc on an opt-in devel track | Accepted |
 | [ADR-SBC-0012](ADR-SBC-0012-lab-on-proxmox-with-terraform-and-ansible.md) | Build the test lab on Proxmox with Terraform and Ansible, on isolated bridges | Accepted |
-| [ADR-SBC-0013](ADR-SBC-0013-research-notes.md) | Record spike and research findings as research notes | Proposed |
+| [ADR-SBC-0013](ADR-SBC-0013-research-notes.md) | Record spike and research findings as research notes | Accepted |
