@@ -18,7 +18,7 @@ several milestones gets an `epic` issue.
 - Labels and milestones on GitHub
 - CI `lint`, `test` and `build` jobs (ADR-SBC-0007)
 - Package repository and `os-ksa-repo` bootstrap (ADR-SBC-0006)
-- Lab: OPNsense 26.7 test VM, FreePBX VM, SIP test host on pve01-hq, Terraform + Ansible (ADR-SBC-0012, DES-SBC-0002, `deploy/lab`)
+- ~~Lab: OPNsense 26.7 test VM, FreePBX VM, SIP test host on pve01-hq, Terraform + Ansible (ADR-SBC-0012, DES-SBC-0002, `deploy/lab`)~~ done 2026-12-21 (#6)
 - Real-world test bed: the HA backup firewall plus the Flowroute test trunk
   and number (PRD-SBC-0001 "Test environment", RB-SBC-0002)
 - Shared package repo `TheGrandWazoo/opnsense-repo` (ADR-SBC-0006, ADR-SBC-0009) — live
@@ -80,3 +80,5 @@ several milestones gets an `epic` issue.
 | 2026-11-27 | Kamailio 6.1.3 and rtpproxy 3.1.1 built against OPNsense 26.7.10 on hosted FreeBSD VMs; 7 packages hosted, no MySQL | ADR-SBC-0010, #5 |
 | 2026-11-27 | First real install on OPNsense 26.7.10: bootstrap, repo and os-sbc-devel install cleanly, nothing replaced | #4 |
 | 2026-11-27 | Development builds ship as plain os-sbc on an opt-in devel track | ADR-SBC-0011, #19 |
+| 2026-12-21 | Integration lab on pve01-hq: lab OPNsense, FreePBX 17 and SIP test host, rebuildable with Terraform + Ansible, with snapshots | ADR-SBC-0012, DES-SBC-0002, RB-SBC-0003, #6 |
+| 2026-12-21 | OPNsense 26.7.11's switch to `openssl` broke updates on firewalls with os-sbc; deps rebuilt against 26.7.11, CI now checks OPNsense's OpenSSL flavour and core coexistence, weekly deps run; verified in the lab | ADR-SBC-0010, #34, #35 |

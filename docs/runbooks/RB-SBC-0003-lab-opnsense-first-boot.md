@@ -81,21 +81,28 @@ Status is Draft until it has been run once; correct the steps as you go.
    Connection closed`), run `which ssh-keygen opnsense-update` at the
    console. OPNsense 26.7 ships both as packages under `/usr/local`
    (OpenSSH is `openssh-portable`; there is no `/usr/bin/ssh-keygen`). If
-   either is missing, the package set is damaged (see "Do not update"
-   below): roll back to the `first-boot` snapshot or rebuild.
+   either is missing, the package set is damaged (see "Updating the lab
+   firewall" below): roll back to a snapshot or rebuild.
 
-## Do not update the lab firewall
+## Updating the lab firewall
 
-Do not run System > Firmware updates on VM 9200. Twice on 2026-12-21 an
-update to 26.7.11 left the nano install broken: packaged tools such as
-`ssh-keygen` (from `openssh-portable`) and `opnsense-update` were gone,
-SSH closed every connection and the UI was slow. The image's 26.7 is what os-sbc
-targets; to move the lab to a newer OPNsense, change `opnsense_image_url`
-in Terraform and rebuild.
+OPNsense updates are fine on VM 9200, but take a snapshot first. On
+2026-12-21 two updates to 26.7.11 broke it: they removed `openssh-portable`
+(SSH closed every connection) and `opnsense-update`. The cause was os-sbc's
+own dependencies, not the VM. Our Kamailio and rtpproxy needed `openssl35`,
+and 26.7.11 had moved to `openssl` (#34, fixed in #35). After the fix, the
+same update from `sbc-configured` went through cleanly; that state is the
+`updated-26-7-11` snapshot.
+
+If an update ever removes OPNsense's own packages again, compare the
+OpenSSL package os-sbc's dependencies need with the one OPNsense uses
+(`pkg info -d kamailio`, `pkg info -d opnsense-update`), and roll back
+rather than repair.
 
 ## Afterwards
 
 - Take a Proxmox snapshot of VM 9200 named `first-boot` straight away
   (Claude can do it through the API), so the lab can be reset without
-  repeating this.
+  repeating this. Snapshots on 2026-12-21: `first-boot`, `sbc-configured`
+  (Services > SBC filled in, Enable off), `updated-26-7-11`.
 - Record anything that differed from these steps in this runbook.
