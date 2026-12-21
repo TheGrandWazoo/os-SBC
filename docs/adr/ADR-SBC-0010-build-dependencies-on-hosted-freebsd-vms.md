@@ -71,5 +71,11 @@ from OPNsense; 60 MiB in total; no MySQL.
 - No builder VM to maintain; the lab is only needed for integration tests (#6).
 - Each new OPNsense release that changes library versions needs a bump of
   `OPNSENSE_RELEASE` in `deps/build.conf`; merging it rebuilds and republishes.
+  **Update 2026-12-21 (#34):** missing one is not harmless. OPNsense 26.7.11
+  moved from `openssl35` to `openssl`; our builds still needed `openssl35`,
+  and updating a firewall with os-sbc removed OpenSSH and `opnsense-update`.
+  The deps build now checks that our packages use OPNsense's OpenSSL and
+  install alongside the `opnsense` core package, and a weekly run checks
+  against OPNsense's newest packages so the next change fails CI first.
 - The `pkg` in the build VM is OPNsense's (older than FreeBSD's), matching
   what firewalls run.
