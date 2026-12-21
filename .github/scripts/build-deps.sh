@@ -143,6 +143,24 @@ for NAME in $(sort -u "${TMP}/host"); do
         echo "FAILED: ${NAME} would shadow an OPNsense package"; exit 1
     fi
 done
+
+# Our packages must use the same OpenSSL package as OPNsense itself. The two
+# flavours (openssl, openssl35) conflict, and on a firewall pkg resolved that
+# by removing OPNsense's openssl with OpenSSH and opnsense-update (#34).
+OPN_SSL="$(pkg rquery -r OPNsense '%dn' opnsense-update | grep -E '^openssl[0-9]*$' || true)"
+[ -n "${OPN_SSL}" ] || { echo "FAILED: cannot tell which OpenSSL OPNsense uses"; exit 1; }
+echo "OPNsense uses ${OPN_SSL}"
+for PKGFILE in "${OUT}"/*.pkg; do
+    for DEP in $(pkg query -F "${PKGFILE}" '%dn' | grep -E '^openssl[0-9]*$' || true); do
+        if [ "${DEP}" != "${OPN_SSL}" ]; then
+            echo "FAILED: $(basename "${PKGFILE}") needs ${DEP}, OPNsense uses ${OPN_SSL}"; exit 1
+        fi
+    done
+done
+
+# And they must install next to OPNsense's own core, not only on their own.
+# shellcheck disable=SC2046
+${VPKG} install -n -y opnsense $(for PORT in ${PORTS}; do make -C "/usr/ports/${PORT}" -V PKGBASE; done)
 rm -f "${OUT}/meta" "${OUT}/meta.conf" "${OUT}/packagesite.pkg" "${OUT}/data.pkg" "${OUT}/filesite.pkg"
 
 ABI="$(pkg query -F "$(find "${OUT}" -name '*.pkg' | head -n 1)" '%q')"
