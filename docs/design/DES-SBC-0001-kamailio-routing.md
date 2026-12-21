@@ -6,12 +6,12 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (spike #9); the open decisions left are listed in section 10.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -287,8 +287,8 @@ media with `ie` on the request and `ei` on the reply.
 
 ## 10. Open items before implementation
 
-Items 1–4, 6 and 7 were confirmed in the lab on 2026-12-21 (spike #9; config,
-scenarios and full results in `deploy/lab/spikes/9/README.md`).
+Items 1–4, 6 and 7 were confirmed in the lab on 2026-12-21. The evidence,
+versions and findings are in RES-SBC-0001 (spike #9).
 
 1. ~~`#!substdef` inside `listen=`~~ **confirmed** 2026-12-05 (#23, CI `kamailio -c`).
    ~~Inside quoted comparisons (`$Ri == "SBC_INT_IP"`)~~ **confirmed** 2026-12-21.

@@ -166,6 +166,8 @@ Controller: Kamailio for signalling, rtpproxy for media (ADR-SBC-0002).
   Branch, release and backport rules: ADR-SBC-0004 and `CONTRIBUTING.md`.
 - **Docs layout:** ADRs in `docs/adr/NNNN-*.md`, PRDs in `docs/prd/NNNN-*.md`,
   runbooks in `docs/runbooks/`, design docs in `docs/design/NNNN-*.md`,
+  research notes (spike and research findings) in `docs/research/RES-SBC-NNNN-*.md`
+  (ADR-SBC-0013),
   plus `docs/architecture.md`, `docs/testing/test-plan.md` and
   `docs/security/threat-model.md`. Map: `docs/README.md`. Every doc: front matter, "In short", human body,
   optional "Machine-readable" YAML register (ADR-SBC-0001). Run
