@@ -61,6 +61,16 @@ the plugin list. To move to `os-sbc`: opt in to the devel track (step 2),
 remove `os-sbc-devel` from the plugin page (or `pkg delete os-sbc-devel`), and
 install `os-sbc`.
 
+## Troubleshooting
+
+- **After an OPNsense update, SSH closes every connection and
+  `opnsense-update` is "not found".** os-sbc builds made against OPNsense
+  26.7.10 or earlier conflict with 26.7.11's OpenSSL package, and the update
+  removes OPNsense's own tools (#34). Before updating OPNsense, update os-sbc
+  and its dependencies from the KSA repository (**System > Firmware >
+  Updates** lists them), or remove os-sbc, kamailio, rtpproxy and openssl35
+  first. A firewall already broken this way needs a reinstall or a restore.
+
 ## Documentation
 
 Start at [docs/README.md](docs/README.md). Contributing:

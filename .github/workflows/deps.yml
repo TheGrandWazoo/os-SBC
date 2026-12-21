@@ -3,7 +3,10 @@
 # "deps" release that TheGrandWazoo/opnsense-repo puts on every track.
 #
 # Runs when the build inputs change. Pull requests build and verify only;
-# `next` (or a manual run on `next`) also publishes.
+# `next` (or a manual run on `next`) also publishes. A weekly run builds and
+# verifies against OPNsense's newest packages without publishing, so a
+# change on OPNsense's side (such as 26.7.11's OpenSSL switch, #34) fails
+# here before anyone updates a firewall.
 
 name: deps
 
@@ -15,6 +18,8 @@ on:
     branches: [next]
     paths: [deps/**, .github/scripts/build-deps.sh, .github/workflows/deps.yml]
   workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -54,7 +59,7 @@ jobs:
   publish:
     name: deps-publish
     needs: build
-    if: github.ref == 'refs/heads/next' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/next' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
