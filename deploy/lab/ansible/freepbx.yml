@@ -25,10 +25,36 @@
         checksum: "sha256:{{ freepbx_installer_sha256 }}"
         mode: "0700"
 
+    # With --opensourceonly the installer removes each commercial module in
+    # one xargs pipeline and stops at the first failure. On 2026-12-21
+    # oracle_connector's uninstall script failed, so the installer exited
+    # (rc 123) before reload, restart, enabling the freepbx service and the
+    # Apache SSL site. Run a copy that carries on, as the installer already
+    # does for the firewall module on the next line.
+    - name: Make a copy of the installer that survives one stubborn commercial module
+      ansible.builtin.copy:
+        src: /root/sng_freepbx_debian_install.sh
+        dest: /root/sng_freepbx_debian_install.lab.sh
+        remote_src: true
+        mode: "0700"
+
+    - name: Let the commercial-module removal continue past a failing module
+      ansible.builtin.replace:
+        path: /root/sng_freepbx_debian_install.lab.sh
+        regexp: '(xargs -t -I \{\} fwconsole ma -f remove \{\} >> "\$log")$'
+        replace: '\1 || true'
+
+    # Done marker written only when the installer exits 0. Its own side
+    # effects are no good as markers: fwconsole and the enabled freepbx
+    # service both appear when the freepbx17 package installs, long before
+    # the installer finishes (a rerun on 2026-12-21 skipped a half-done
+    # install that way).
     - name: Install FreePBX 17 (takes 20 to 40 minutes)
-      ansible.builtin.command: bash /root/sng_freepbx_debian_install.sh {{ freepbx_installer_args }}
+      ansible.builtin.shell: >-
+        bash /root/sng_freepbx_debian_install.lab.sh {{ freepbx_installer_args }}
+        && touch /root/.sbc-lab-freepbx-installed
       args:
-        creates: /usr/sbin/fwconsole
+        creates: /root/.sbc-lab-freepbx-installed
       async: 5400
       poll: 30
 

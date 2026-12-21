@@ -76,17 +76,44 @@ resource "proxmox_download_file" "debian" {
   overwrite    = false
 }
 
-resource "proxmox_download_file" "opnsense" {
-  node_name               = var.node_name
-  datastore_id            = var.image_datastore
-  content_type            = "import"
-  url                     = var.opnsense_image_url
-  checksum                = var.opnsense_image_sha256
-  checksum_algorithm      = "sha256"
-  decompression_algorithm = "bz2"
-  # The nano image is a raw disk; the extension tells Proxmox the format.
-  file_name = replace(basename(var.opnsense_image_url), ".img.bz2", ".raw")
-  overwrite = false
+# OPNsense publishes its nano image bzip2-compressed only, and Proxmox does
+# not decompress downloads for the "import" content type ("decompression not
+# supported for import", first apply 2026-12-08). Prepare it on the machine
+# running Terraform (as compressed qcow2, a fifth of the raw size), then
+# upload it through the API (no SSH needed).
+locals {
+  opnsense_image_file = "${pathexpand(var.image_cache_dir)}/${replace(basename(var.opnsense_image_url), ".img.bz2", ".qcow2")}"
+}
+
+resource "terraform_data" "opnsense_image" {
+  input = {
+    url    = var.opnsense_image_url
+    sha256 = var.opnsense_image_sha256
+    out    = local.opnsense_image_file
+  }
+
+  provisioner "local-exec" {
+    command = "sh ${path.module}/fetch-opnsense-image.sh"
+    environment = {
+      URL    = var.opnsense_image_url
+      SHA256 = var.opnsense_image_sha256
+      OUT    = local.opnsense_image_file
+    }
+  }
+}
+
+resource "proxmox_virtual_environment_file" "opnsense" {
+  node_name      = var.node_name
+  datastore_id   = var.image_datastore
+  content_type   = "import"
+  overwrite      = false
+  timeout_upload = 3600
+
+  source_file {
+    path = local.opnsense_image_file
+  }
+
+  depends_on = [terraform_data.opnsense_image]
 }
 
 # --- OPNsense: the firewall under test ----------------------------------------------
@@ -104,7 +131,7 @@ resource "proxmox_virtual_environment_vm" "opnsense" {
     | Image | OPNsense nano (`${basename(var.opnsense_image_url)}`) |
     | WAN (lab-WAN, `${var.lab_wan_bridge}`) | `${local.ip.opnsense_wan}` |
     | LABLAN (lab-LAN, `${var.lab_lan_bridge}`) | `${local.ip.opnsense_lablan}` |
-    | MGMT (OPNsense LAN, `${var.mgmt_bridge}` VLAN ${var.mgmt_vlan}) | `${local.ip.opnsense_mgmt}` |
+    | MGMT (OPNsense LAN, `${var.mgmt_bridge}`${var.mgmt_vlan != null ? " VLAN ${var.mgmt_vlan}" : ""}) | `${local.ip.opnsense_mgmt}` |
 
     First boot is done by hand: runbook RB-SBC-0003 in os-SBC.
     ${local.notes_footer}
@@ -130,7 +157,7 @@ resource "proxmox_virtual_environment_vm" "opnsense" {
 
   disk {
     datastore_id = var.vm_datastore
-    import_from  = proxmox_download_file.opnsense.id
+    import_from  = proxmox_virtual_environment_file.opnsense.id
     interface    = "virtio0"
     size         = 20
     discard      = "on"
@@ -200,7 +227,7 @@ resource "proxmox_virtual_environment_vm" "debian" {
   efi_disk {
     datastore_id      = var.vm_datastore
     type              = "4m"
-    pre_enrolled_keys = true
+    pre_enrolled_keys = var.secure_boot
   }
 
   cpu {
@@ -247,6 +274,11 @@ resource "proxmox_virtual_environment_vm" "debian" {
 
   initialization {
     datastore_id = var.vm_datastore
+    # Not the default ide2: on q35 that is a SATA CD-ROM, which Debian's
+    # cloud kernel does not see, so cloud-init found no datasource and the
+    # VMs came up with no address and no SSH key (2026-12-20). Virtio-SCSI
+    # is in every kernel we use.
+    interface = "scsi1"
 
     dynamic "ip_config" {
       for_each = each.value.nics
