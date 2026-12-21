@@ -144,7 +144,7 @@ requirements:
   - {id: FR-SBC-TRK-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Inbound calls from a trunk go to the PBX; outbound calls from the PBX go to the chosen trunk"}
   - {id: FR-SBC-TRK-0003, priority: must, milestone: 1.0.0-alpha.1, status: draft,
-     title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T); optional per-trunk media networks"}
+     title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T), including media that moves between servers during a call (183 early media, 200 OK, re-INVITE); optional per-trunk media networks"}
   - {id: FR-SBC-REG-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
      title: "Remote phones register through the SBC to the PBX, which stays the registrar; the SBC rewrites their Contacts so the PBX reaches them only through the SBC"}
   - {id: FR-SBC-REG-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
