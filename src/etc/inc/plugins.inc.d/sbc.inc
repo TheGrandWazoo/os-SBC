@@ -30,6 +30,61 @@
  * Kamailio and rtpproxy in System > Diagnostics > Services and the dashboard,
  * with start, stop and restart routed through configd (FR-SBC-SVC-0001).
  */
+/**
+ * Firewall rules for the SBC (FR-SBC-MEDIA-0002, DES-SBC-0001 section 8),
+ * from plain settings so the list can be tested without OPNsense.
+ *
+ * @param array $settings general settings: enabled, firewall_rules,
+ *                        external_interface, sip_port, rtp_port_min, rtp_port_max
+ * @return array rule definitions for registerFilterRule()
+ */
+function sbc_firewall_rules(array $settings)
+{
+    if (($settings['enabled'] ?? '0') !== '1' || ($settings['firewall_rules'] ?? '1') !== '1') {
+        return [];
+    }
+    $interface = $settings['external_interface'] ?? '';
+    $sip = $settings['sip_port'] ?? '';
+    $min = $settings['rtp_port_min'] ?? '';
+    $max = $settings['rtp_port_max'] ?? '';
+    if ($interface === '' || !ctype_digit($sip) || !ctype_digit($min) || !ctype_digit($max)) {
+        return [];
+    }
+
+    $base = [
+        'interface' => $interface,
+        'direction' => 'in',
+        'ipprotocol' => 'inet',
+        'to' => '(self)',
+        'statetype' => 'keep',
+        'quick' => true,
+        '#ref' => 'ui/sbc',
+    ];
+
+    return [
+        // UDP only until Kamailio listens on TCP (#55).
+        $base + ['protocol' => 'udp', 'to_port' => $sip, 'descr' => 'os-sbc: SIP'],
+        $base + ['protocol' => 'udp', 'to_port' => $min . ':' . $max, 'descr' => 'os-sbc: media relay'],
+    ];
+}
+
+/**
+ * Registered by OPNsense's filter for every plugin with a <name>_firewall().
+ * Priority 500000 sits after the admin's own interface rules, so a block
+ * rule written by hand still wins.
+ */
+function sbc_firewall(\OPNsense\Firewall\Plugin $fw)
+{
+    $general = (new \OPNsense\SBC\SBC())->general;
+    $settings = [];
+    foreach (['enabled', 'firewall_rules', 'external_interface', 'sip_port', 'rtp_port_min', 'rtp_port_max'] as $key) {
+        $settings[$key] = (string)$general->$key;
+    }
+    foreach (sbc_firewall_rules($settings) as $rule) {
+        $fw->registerFilterRule(500000, $rule);
+    }
+}
+
 function sbc_services()
 {
     $services = [];

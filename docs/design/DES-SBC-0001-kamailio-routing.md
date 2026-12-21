@@ -255,8 +255,14 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
 
 ## 8. Firewall rules (FR-SBC-MEDIA-0002)
 
-Registered through the plugin's `sbc_firewall()` hook, for each external
-interface, when automatic rules are enabled:
+Registered through the plugin's `sbc_firewall()` hook on the external
+interface, while the SBC is enabled and **Automatic firewall rules** is on
+(the default; #54). The rule list comes from `sbc_firewall_rules()`, a plain
+function of the settings, so it is tested without OPNsense (T-FW-1).
+Priority 500000 places the rules after the admin's own interface rules, the
+same as core's IPsec rules, so a block rule written by hand still wins.
+Applying the SBC settings reloads the firewall (`invokeFirewallReload()`).
+The SIP rule is UDP only until Kamailio listens on TCP (#55).
 
 - pass UDP and TCP to (self) on the SIP port, from any source or from the
   allow-list plus trunk networks;

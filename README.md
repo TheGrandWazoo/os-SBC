@@ -18,7 +18,9 @@
 
 The development package has a settings page and starts Kamailio and
 rtpproxy, but Kamailio only answers keepalives and refuses calls until call
-routing lands (milestone 1.0.0-alpha.1). No firewall rules are added. Kamailio and
+routing lands (milestone 1.0.0-alpha.1). While the SBC is enabled it adds
+firewall rules on the external interface for SIP and the media range (can be
+turned off). Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
 our builds of them, made against OPNsense's own packages
 ([ADR-SBC-0010](docs/adr/ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md)).
@@ -70,6 +72,14 @@ install `os-sbc`.
   and its dependencies from the KSA repository (**System > Firmware >
   Updates** lists them), or remove os-sbc, kamailio, rtpproxy and openssl35
   first. A firewall already broken this way needs a reinstall or a restore.
+- **No audio, or SIP from the internet never reaches the SBC.** Check that
+  **Firewall > Rules** on the external interface shows the automatic rules
+  "os-sbc: SIP" and "os-sbc: media relay". They exist only while the SBC is
+  enabled and **Automatic firewall rules** is ticked. Applying the SBC
+  settings reloads the firewall. If you turned the automatic rules off, your
+  own rules must let in UDP to the SIP port and the whole media range. A
+  block rule above them, or a floating rule, takes precedence: the
+  automatic rules come after your interface rules.
 
 ## Documentation
 

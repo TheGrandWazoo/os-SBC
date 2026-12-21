@@ -42,4 +42,13 @@ class ServiceController extends ApiMutableServiceControllerBase
     protected static $internalServiceTemplate = 'OPNsense/SBC';
     protected static $internalServiceEnabled = 'general.enabled';
     protected static $internalServiceName = 'sbc';
+
+    /**
+     * The SBC registers firewall rules (sbc_firewall()); apply them with the
+     * settings, including when the SBC is turned off.
+     */
+    protected function invokeFirewallReload()
+    {
+        return true;
+    }
 }

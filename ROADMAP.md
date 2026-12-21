@@ -27,7 +27,7 @@ several milestones gets an `epic` issue.
 - Remove the Asterisk model, forms and templates from `next`
 - Model, settings UI and API: general, interfaces, PBX, trunks
 - Kamailio and rtpproxy services, configd actions, boot setup, config check
-- Automatic pf rule for SIP and the relay range
+- ~~Automatic pf rule for SIP and the relay range~~ (#54)
 - Registration pass-through, inbound and outbound trunk calls, remote phone calls
 - Kamailio and rtpproxy built and published to the devel track
 - Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
