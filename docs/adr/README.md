@@ -37,7 +37,7 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0005](ADR-SBC-0005-versioning-and-package-channels.md) | Versioning and package channels | Accepted (`next` channel superseded by ADR-SBC-0011) |
 | [ADR-SBC-0006](ADR-SBC-0006-package-repository-and-opnsense-integration.md) | Signed package repository that OPNsense lists as plugins | Accepted (layout and publishing superseded by ADR-SBC-0009) |
 | [ADR-SBC-0007](ADR-SBC-0007-ci-pipeline.md) | CI pipeline: lint, test, build, integrate, publish | Accepted (`deps` row superseded by ADR-SBC-0010) |
-| [ADR-SBC-0008](ADR-SBC-0008-registration-pass-through-with-path.md) | Registration pass-through: the PBX stays the registrar | Proposed |
+| [ADR-SBC-0008](ADR-SBC-0008-registration-pass-through-with-path.md) | Registration pass-through: the PBX stays the registrar | Accepted |
 | [ADR-SBC-0009](ADR-SBC-0009-package-repo-layout-and-pull-publishing.md) | Package repository: OPNsense series in the path, and pull-based publishing | Accepted |
 | [ADR-SBC-0010](ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md) | Build Kamailio and rtpproxy on hosted FreeBSD VMs, against OPNsense's own packages | Accepted |
 | [ADR-SBC-0011](ADR-SBC-0011-plain-os-sbc-on-an-opt-in-devel-track.md) | Development builds ship as plain os-sbc on an opt-in devel track | Accepted |

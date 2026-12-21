@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -59,8 +59,8 @@ alias=SBC_EXT_ADV # so uri==myself matches the advertised address
 `SBC_EXT_ADV` equals `SBC_EXT_IP` unless an advertised address is set
 (FR-SBC-NET-0002, double NAT). `#!substdef` is used instead of `#!define` because the
 values sit inside `listen=` strings and quoted comparisons. **Confirmed for
-`listen=`** (2026-12-05, CI `kamailio -c` on the rendered config, #23);
-quoted comparisons are still to be confirmed with the routing config.
+`listen=`** (2026-12-05, CI `kamailio -c` on the rendered config, #23) and
+for quoted comparisons (2026-12-21, RES-SBC-0001).
 
 ## 4. Request routing
 
@@ -75,8 +75,8 @@ flowchart TD
     D -->|no| E{REGISTER?}
     E -->|yes| R[REGISTER route]
     E -->|no| F{received on LAN?}
-    F -->|yes, from PBX| G{Route header?}
-    G -->|yes: to a registered<br/>remote phone| G1[loose_route,<br/>Path received sets $du]
+    F -->|yes, from PBX| G{R-URI has<br/>our alias?}
+    G -->|yes: to a registered<br/>remote phone| G1[TO_PHONE:<br/>handle_ruri_alias,<br/>restore phone's Contact]
     G -->|no| G2[TO_TRUNK]
     F -->|no, from WAN| H{source is a trunk?}
     H -->|yes| H1[$du = PBX trunk port]
@@ -103,8 +103,9 @@ when they arrive on the WAN side (open item 10).
 
 ### 4.2 Within-dialog requests (To-tag present)
 
-- `loose_route()`. If it succeeds: `handle_ruri_alias()` (restores the NAT
-  address of a remote phone), MEDIA for INVITE/UPDATE/ACK/BYE, then RELAY.
+- `loose_route()`. If it succeeds and the request came from the LAN with an
+  `alias` in the R-URI: `handle_ruri_alias()` (sends it to the remote phone's
+  real address). Then MEDIA for INVITE/UPDATE/ACK/BYE, then RELAY.
 - ACK without a route: relay only if it matches a transaction.
 - Otherwise 404 and stop.
 
@@ -112,14 +113,26 @@ when they arrive on the WAN side (open item 10).
 
 - Only accepted on the WAN side. A REGISTER received on the LAN gets 403.
 - Optional allow-list of phone source networks (FR-SBC-SEC-0003).
-- `add_path_received()` adds `Path: <sip:SBC_INT_IP;lr;received=sip:<src>:<port>>`.
-  With `mhomed=1` the REGISTER leaves from the LAN socket by itself
-  (confirmed 2026-12-21).
-- Append `Supported: path` if the REGISTER does not already carry it.
-  Asterisk answers `420 Bad Extension` otherwise (RFC 3327), and phones rarely
-  send it.
+- **Contact rewrite** (ADR-SBC-0008, confirmed in RES-SBC-0002). Each
+  Contact becomes
+  `<sip:USER@SBC_INT_IP:PORT;alias=SRC_IP~SRC_PORT~PROTO;sbco=HOST~PORT;ORIGINAL_URI_PARAMS>;ORIGINAL_HEADER_PARAMS`:
+  - `alias` is the REGISTER's source (nathelper's format, read by
+    `handle_ruri_alias()`);
+  - `sbco` is the host and port the phone wrote, so the phone gets its own
+    Contact back.
+
+  The production code must also handle:
+  - several Contacts in one REGISTER;
+  - `Contact: *`;
+  - Contacts without a port;
+  - IPv6;
+  - TCP and TLS (the alias PROTO).
+- No Path. With `mhomed=1` the REGISTER leaves from the LAN socket by itself.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
   phone unchanged).
+- **On the 200 OK:** turn every Contact that carries our `alias` and `sbco`
+  back into the phone's original. The PBX lists every contact of the AoR, so
+  all Contact headers are rewritten.
 - The registration-failure counter from the threat model (THR-SBC-0003) hooks the
   replies here.
 
@@ -160,12 +173,14 @@ when they arrive on the WAN side (open item 10).
 
 ### 4.5 Initial requests from the LAN (the PBX)
 
-1. **Has a Route header** (a call to a registered remote phone, using the Path
-   the PBX stored): `loose_route()` consumes our own Route; the `path` module's
-   `use_received` sets `$du` to the phone's NAT address. `loose_route()`
-   returns -3 here even though it worked, so test `$du`, not the return
-   value.
-2. **No Route header:** TO_TRUNK.
+1. **R-URI carries our `alias`** (anything addressed to a Contact the PBX
+   stored: INVITE, qualify OPTIONS, NOTIFY): TO_PHONE.
+   - `handle_ruri_alias()` sets `$du` to the phone's real address and removes
+     the alias.
+   - The `sbco` value puts the phone's own host and port back in the R-URI,
+     then the parameter is removed.
+   - The request leaves from the WAN socket.
+2. **No alias:** TO_TRUNK.
    - If the R-URI host is a configured trunk address, send it there.
    - If the R-URI host is the SBC's LAN address, use the first enabled trunk
      (the default trunk) and rewrite the host to it.
@@ -210,15 +225,21 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
   `set_contact_alias()` adds the real address to the Contact, so in-dialog
   requests from the PBX reach the phone. `handle_ruri_alias()` undoes it on
   the way out (4.2).
-- Registered phones are reached through Path (4.5). Keepalive is the phone's
-  or the PBX's job in 1.0 (ADR-SBC-0008).
-- **Path alone is not enough with Asterisk** (spike #9, 2026-12-21). INVITE
-  and BYE follow it, but qualify OPTIONS are sent straight to the stored
-  Contact, and an ACK goes straight to the Contact when the 200 has no
-  Record-Route. The Contact the PBX stores must also point at the SBC (open
-  item 8).
-- Phone endpoints on the PBX need `rewrite_contact=no`; with it on, Asterisk
-  replaces the stored Contact with the SBC's address and loses the phone's.
+- **Registered phones are reached through the rewritten Contact** (4.3,
+  4.5). Everything the PBX sends to that Contact arrives at the SBC,
+  qualify OPTIONS included. So the PBX's qualify keeps the phone's NAT
+  binding open and shows whether the phone can be reached (RES-SBC-0002).
+  Path is not used. Asterisk ignored it for qualify (RES-SBC-0001), and not
+  every PBX supports it.
+- **What the PBX needs, for any PBX:**
+  - Store the Contact as given. On Asterisk that is `rewrite_contact=no` for
+    phones behind the SBC; turn off any similar "rewrite contact to the
+    source address" NAT option on other PBXes.
+  - Ring every contact of a multi-device extension. On Asterisk that is
+    `PJSIP_DIAL_CONTACTS()`; FreePBX's dialplan already does it.
+  - Replace old contacts when a phone's NAT port changes:
+    `remove_existing=yes` (FreePBX's default). The alias holds the source
+    port, so a new port is a new contact.
 - Trunk providers have public addresses, so the NAT test is false and nothing
   is rewritten.
 
@@ -267,13 +288,15 @@ sequenceDiagram
     participant S as SBC (Kamailio)
     participant X as PBX
     P->>S: REGISTER (Contact: private IP)
-    S->>X: REGISTER + Path: <sip:LAN_IP;lr;received=sip:public:port>
+    S->>X: REGISTER (Contact: LAN_IP;alias=public~port;sbco=private)
     X-->>S: 401 Unauthorized
     S-->>P: 401
     P->>S: REGISTER + Authorization
-    S->>X: REGISTER + Path
-    X-->>S: 200 OK
-    S-->>P: 200 OK
+    S->>X: REGISTER (Contact rewritten again)
+    X-->>S: 200 OK (Contact: LAN_IP;alias=...)
+    S-->>P: 200 OK (Contact: the phone's own, restored)
+    X->>S: OPTIONS (qualify) to LAN_IP;alias=...
+    S->>P: OPTIONS to the phone's public address
 ```
 
 ### 9.2 Inbound carrier call to a LAN extension
@@ -300,9 +323,14 @@ sequenceDiagram
 
 ### 9.3 PBX calls a registered remote phone
 
-The PBX sends INVITE with `Route: <sip:LAN_IP;lr;received=...>` from the stored
-Path. Kamailio consumes the Route, sends to the phone's NAT address, relays
-media with `ie` on the request and `ei` on the reply.
+The PBX sends the INVITE to the stored Contact,
+`sip:USER@LAN_IP;alias=...;sbco=...`. Kamailio:
+- sends it to the phone's public address with the phone's own Contact as the
+  R-URI;
+- record-routes it;
+- adds an alias to the phone's 200 OK Contact, so the ACK and BYE come back
+  through the SBC as well;
+- relays media with `ie` on the request and `ei` on the reply.
 
 ## 10. Open items before implementation
 
@@ -316,8 +344,8 @@ versions and findings are in RES-SBC-0001 (spike #9).
    or reply (section 5).
 3. ~~`registerFilterRule()` fields on OPNsense 26.7~~ **confirmed** 2026-12-21 (section 8).
 4. ~~`add_path_received()` uses the LAN socket with `mhomed=1`~~ **confirmed**
-   2026-12-21, without `force_send_socket`. The SBC must also add
-   `Supported: path` (section 4.3).
+   2026-12-21, without `force_send_socket`. With Path, the SBC also had to add
+   `Supported: path`; Path has since been dropped (item 8).
 5. ~~Trunk hostnames resolved at template time, or require IPs/networks~~
    **decided** 2026-12-21: hostnames are allowed for sending, and inbound trust
    comes only from the inbound networks list (section 4.4).
@@ -325,15 +353,18 @@ versions and findings are in RES-SBC-0001 (spike #9).
    separate **source** socket (section 4.4).
 7. ~~Asterisk PJSIP settings for Path~~ **confirmed** 2026-12-21:
    `support_path=yes` exists on the AoR only, and phone endpoints need
-   `rewrite_contact=no` (section 6).
+   `rewrite_contact=no` (section 6). Path is no longer used (item 8).
 
 New items from spike #9:
 
-8. Decide how the Contact the PBX stores is made to point at the SBC, because
-   Asterisk sends qualify OPTIONS (and some ACKs) straight to the Contact and
-   ignores the Path (section 6). Feeds the ADR-SBC-0008 revisit.
+8. ~~Decide how the Contact the PBX stores is made to point at the SBC~~
+   **decided and confirmed** 2026-12-21. The SBC rewrites the Contact with an
+   alias, and Path is dropped (ADR-SBC-0008 option C; lab evidence in
+   RES-SBC-0002; sections 4.3, 4.5, 6).
 9. Add topology hiding (`topos`): the PBX's Contact and its management
    address in From/P-Asserted-Identity reach the WAN side.
 10. Only answer OPTIONS for `myself` when they arrive on the WAN side. Answering
     the PBX's qualify of a trunk makes the trunk look up when it is not.
-11. Set `reparse_on_dns_failover=0` (Kamailio warns about it with `mhomed=1`).
+11. Set `modparam("tm", "reparse_on_dns_failover", 0)`. Kamailio warns about
+    it with `mhomed=1`. It is a `tm` parameter, not a core one
+    (RES-SBC-0002).

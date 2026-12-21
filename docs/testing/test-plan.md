@@ -107,7 +107,7 @@ tests:
   - {id: I-NET-2, level: integration, proves: [FR-SBC-NET-0002], title: "SDP and Via carry the advertised address"}
   - {id: I-NET-3, level: integration, proves: [FR-SBC-NET-0003], title: "register and call over UDP and over TCP"}
   - {id: I-REG-1, level: integration, proves: [FR-SBC-REG-0001], title: "phone registers through the SBC",
-     pass_when: "phone gets 401 then 200; the PBX contact shows Path with received="}
+     pass_when: "phone gets 401 then 200 with its own Contact; the PBX contact points at the SBC with alias=; qualify shows the phone reachable"}
   - {id: I-REG-2, level: integration, proves: [FR-SBC-REG-0002], title: "PBX calls a registered phone behind NAT",
      pass_when: "phone rings; RTP both ways; BYE from either side works"}
   - {id: I-REG-3, level: integration, proves: [FR-SBC-REG-0002], title: "remote phone calls a PBX extension"}

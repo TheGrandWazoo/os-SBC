@@ -99,6 +99,9 @@ address. Flowroute credentials stay out of the repo.
 1. ~~Which PBXes to document and test for Path support?~~ **Answered
    2026-11-27:** FreePBX/Asterisk (PJSIP, `support_path=yes`) for 1.0;
    others documented after 1.0 as users ask (roadmap parking lot).
+   **Changed 2026-12-21:** Path is no longer used (ADR-SBC-0008). The PBX only
+   has to store the Contact it is given, so the question became which PBX
+   settings to document (`rewrite_contact=no`, `remove_existing=yes`).
 2. ~~Is 100 concurrent calls the right capacity target?~~ **Answered
    2026-11-27:** yes, 100 concurrent G.711 calls on a 4-core box (NFR-SBC-0002).
 3. Should the PBX tell trunk traffic from phone traffic by a separate port
@@ -140,7 +143,7 @@ requirements:
   - {id: FR-SBC-TRK-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Inbound calls from a trunk go to the PBX; outbound calls from the PBX go to the chosen trunk"}
   - {id: FR-SBC-REG-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
-     title: "Remote phones register through the SBC to the PBX using Path"}
+     title: "Remote phones register through the SBC to the PBX, which stays the registrar; the SBC rewrites their Contacts so the PBX reaches them only through the SBC"}
   - {id: FR-SBC-REG-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Calls to and from registered remote phones work through NAT"}
   - {id: FR-SBC-MEDIA-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0003],
