@@ -5,13 +5,13 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, NFR-SBC-0007]
 related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). The PBX settings are in RB-SBC-0004.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -43,6 +43,27 @@ Related reading: [architecture overview](../architecture.md), [threat model](../
 Addresses are resolved at start rather than templated, because WAN addresses
 can come from DHCP or PPPoE. `setup.sh` takes the first IPv4 address of the
 chosen interface, or the chosen CARP VIP (beta.1).
+
+**Values from the model are checked again when they are written out**
+(NFR-SBC-0007, THR-SBC-0015, #57). The model's field types and masks are the
+first defence, but `config.xml` can also be changed by a restore, an import
+or a bug, and both generated files are trusted: Kamailio runs
+`kamailio.cfg`, and `setup.sh` sources `sbc.conf` as root. So:
+
+- `kamailio.cfg` only takes values that match a strict pattern: an IPv4
+  address, an IPv4 network, a port number or a hostname of letters, digits,
+  dots and hyphens. Anything else is left out, as if the field were empty:
+  a trunk without a valid address is skipped, and an invalid PBX address
+  gives the "no PBX configured" config, which refuses every call.
+- `sbc.conf` values go through the same patterns, and then through
+  `shlex_quote`, so the shell never sees anything but a literal.
+- `setup.sh` checks the advertised address and the media ports again before
+  it puts them in `sbc-local.cfg` and `/etc/rc.conf.d/rtpproxy`.
+- Free text that is never written to a generated file (the trunk
+  description) is only checked by the model.
+
+Template test T-CFG-6 renders fixtures with hostile values in every field
+and checks that none of them reach a generated file.
 
 ## 3. Listeners
 
@@ -106,6 +127,54 @@ For traffic received on the WAN only:
 For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 `OPTIONS` addressed to the SBC itself with 200 (trunk keepalives), but only
 when they arrive on the WAN side (open item 10).
+
+#### 4.1.1 Authentication-failure bans (FR-SBC-SEC-0006)
+
+The PBX authenticates, but it only ever sees the SBC's address, so its own
+bans (fail2ban, Asterisk's ACLs) cannot tell attackers apart (THR-SBC-0003).
+The SBC counts the PBX's authentication failures per WAN source instead.
+
+- **Where it is counted:** every request from the WAN arms the failure
+  route, which runs when the PBX's final reply is 300 or higher. There `$si`
+  is still the WAN source, and `$T_reply_code` is the PBX's reply.
+- **What counts as a failure:**
+  - a 401 or 407 to a request that **carried credentials**
+    (`Authorization` or `Proxy-Authorization`). The first challenge of
+    digest authentication is a 401 to a request without them, and every
+    phone gets one, so it never counts;
+  - except when the challenge says `stale=true`: the password was right
+    but the nonce had expired;
+  - a 403 to a REGISTER.
+- **Trunks are never banned.** A source that matches a trunk is logged and
+  left alone: banning a carrier would stop inbound calls, and trunks do not
+  usually authenticate.
+- **Phones behind one NAT share a ban.** One phone with a wrong password
+  bans the whole office's address. Allow-listed phone networks
+  (FR-SBC-SEC-0003, beta.1) are the place to exempt a known office.
+- **Counting:** `htable` `authfail`, keyed by source address. Its
+  `autoexpire` is the window (M minutes) and `updateexpire=0`, so the
+  window starts at the first failure and is not extended by later ones.
+  Each failure is logged at notice level with the method, code and count.
+- **Banning:** at the Nth failure the source goes into `htable` `ipban`,
+  whose `autoexpire` is the ban time, and its count is cleared. The ban is
+  logged once at alert level, for the alerts of FR-SBC-SEC-0013.
+- **Effect:** REGISTER, INVITE or anything else from a banned WAN source is
+  dropped silently in REQINIT, so neither the attacker nor the PBX sees it.
+  Requests already in progress finish.
+- **Settings:** Services > SBC > General > Security: failures allowed
+  (N, default 5), window (M, default 10 minutes), ban time (default 60
+  minutes). The defaults are fail2ban's, with a longer ban.
+- **Admin view:** `kamcmd htable.dump ipban` lists bans;
+  `kamcmd htable.delete ipban <address>` lifts one. Bans live in memory, so a
+  restart or Apply clears them. A page for bans comes with the live view
+  (alpha.2).
+- **Why not CrowdSec:** os-crowdsec would need a Kamailio parser and
+  scenario that the CrowdSec hub does not have (it has Asterisk ones), and
+  a second plugin. Feeding these log lines to CrowdSec, or bans into a pf
+  table, stays possible later (roadmap parking lot).
+- **Tested** in CI (`check-service.sh`, test S-3): the stand-in PBX answers
+  wrong passwords with 401, stale nonces with `stale=true` and a first
+  REGISTER for user `challenge` with a 401 challenge.
 
 ### 4.2 Within-dialog requests (To-tag present)
 
