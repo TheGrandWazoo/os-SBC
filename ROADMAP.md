@@ -84,3 +84,4 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | OPNsense 26.7.11's switch to `openssl` broke updates on firewalls with os-sbc; deps rebuilt against 26.7.11, CI now checks OPNsense's OpenSSL flavour and core coexistence, weekly deps run; verified in the lab | ADR-SBC-0010, #34, #35 |
 | 2026-12-21 | DES-SBC-0001 [verify] items confirmed in the lab with a full carrier → PBX → remote phone call; Asterisk ignores Path for qualify and some ACKs, so ADR-SBC-0008 needs Contact rewriting too | DES-SBC-0001, ADR-SBC-0008, #9 |
 | 2026-12-21 | Research notes added as a doc kind with checker support; spike #9 findings moved into RES-SBC-0001 | ADR-SBC-0013, RES-SBC-0001, #38 |
+| 2026-12-21 | Trunk hostnames: allowed for sending (resolved by Kamailio at send time); inbound trust only from each trunk's inbound networks, never DNS | DES-SBC-0001, #9 |

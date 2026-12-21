@@ -125,10 +125,10 @@ when they arrive on the WAN side (open item 10).
 
 ### 4.4 Initial requests from the WAN
 
-1. **Trunk check:** the source IP matches an enabled trunk's address or one of
-   its inbound networks (`ipops` `is_in_subnet`). Trunks given as hostnames
-   need inbound networks, because `$si` is an IP. Open item 5: whether to
-   resolve hostnames at template time instead.
+1. **Trunk check:** the source IP matches one of an enabled trunk's inbound
+   networks, or its address when that address is an IP (`ipops`
+   `is_in_subnet`). Trunks given as hostnames must list their inbound
+   networks; see "Trunk hostnames" below.
 2. **From a trunk:** `$du` = PBX at the trunk port (ADR-SBC-0008), sent from a
    second LAN socket (`force_send_socket(udp:SBC_INT_IP:<trunk port>)`), so
    the PBX can tell carrier calls from phone calls. Asterisk identifies by
@@ -138,6 +138,25 @@ when they arrive on the WAN side (open item 10).
    phone port. The PBX challenges the INVITE.
 4. Strip any `Route` headers the caller pre-loaded. WAN requests are never
    source-routed.
+
+**Trunk hostnames** (decided 2026-12-21, open item 5):
+- **Outbound:** a trunk's address may be a hostname. Kamailio resolves it
+  when it sends (SRV and A records, normal DNS TTLs), so a carrier's DNS
+  changes are picked up without a re-render.
+- **Inbound:** trust comes only from the trunk's **inbound networks**, never
+  from DNS.
+  - If the address is an IP and the list is empty, that IP is the list.
+  - If the address is a hostname, the GUI refuses to save the trunk until at
+    least one inbound network is given.
+  - The GUI may offer a "fill from DNS" button that resolves the hostname
+    once and pre-fills the list for the user to check.
+- **Why not resolve at template time:**
+  - the addresses go stale silently when the carrier changes DNS, and calls
+    fail with nothing in the logs that points at DNS;
+  - it lets whoever controls the DNS answer decide which sources reach the
+    PBX's trunk port (THR-SBC-0002).
+
+  Carriers publish their signalling ranges for exactly this purpose.
 
 ### 4.5 Initial requests from the LAN (the PBX)
 
@@ -299,8 +318,9 @@ versions and findings are in RES-SBC-0001 (spike #9).
 4. ~~`add_path_received()` uses the LAN socket with `mhomed=1`~~ **confirmed**
    2026-12-21, without `force_send_socket`. The SBC must also add
    `Supported: path` (section 4.3).
-5. Decide: trunk hostnames resolved at template time, or require IPs/networks.
-   Not tested in the spike.
+5. ~~Trunk hostnames resolved at template time, or require IPs/networks~~
+   **decided** 2026-12-21: hostnames are allowed for sending, and inbound trust
+   comes only from the inbound networks list (section 4.4).
 6. ~~Separate PBX port for trunk traffic~~ **confirmed** 2026-12-21, as a
    separate **source** socket (section 4.4).
 7. ~~Asterisk PJSIP settings for Path~~ **confirmed** 2026-12-21:
