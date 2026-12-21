@@ -97,7 +97,7 @@ probe --host 127.0.0.1 --port 5070 --method REGISTER --expect 503 || fail "REGIS
 probe --host 127.0.0.3 --port 5070 --method REGISTER --bind 192.0.2.20 --expect 403 || fail "REGISTER from the PBX"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
-cat /tmp/sip_responder.log"
+cat /tmp/sip_responder.log
 
 echo ">>> Advertised external address (FR-SBC-NET-0002)"
 SOCKETS="$(kamcmd -s unix:/var/run/kamailio/kamailio_ctl corex.list_sockets 2>&1 || true)"
