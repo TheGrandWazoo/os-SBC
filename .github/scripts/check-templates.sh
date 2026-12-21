@@ -59,6 +59,14 @@ grep -q 'is_in_subnet("$si", "198.51.100.5/32")' "${K}" || fail "kamailio.cfg tr
 if grep -q '198.51.100.0/24\|sip.example.net' "${K}"; then
     fail "kamailio.cfg includes the disabled trunk B"
 fi
+# FR-SBC-TRK-0003 (RES-SBC-0004): trunk SDP addresses are used as given, in
+# requests and replies, and nothing turns on symmetric latching ("w"), which
+# let an early attacker take a call's audio in the lab.
+grep -q 'rtpproxy_manage("eir");' "${K}" || fail "kamailio.cfg does not trust trunk SDP addresses"
+[ "$(grep -c 'route(WAN_MEDIA);' "${K}")" -eq 2 ] || fail "kamailio.cfg WAN requests and replies do not both use WAN_MEDIA"
+if grep -qE 'rtpproxy_manage\("[^"]*w' "${K}"; then
+    fail "kamailio.cfg uses symmetric latching (w)"
+fi
 
 echo ">>> kamailio -c on the rendered configuration"
 # Two local addresses stand in for the external and internal interfaces.

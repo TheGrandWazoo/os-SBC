@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-21
 owners: [Kevin Adams]
-related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
 ---
 
 # RB-SBC-0004: Set up the PBX behind os-sbc
@@ -137,6 +137,17 @@ SBC is on the LAN and does the NAT work.
   in os-sbc matches the PBX's trunk transport.
 - **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
   `sips:` (TLS), which comes with FR-SBC-SEC-0005.
+- **Carrier calls connect but have no audio, or audio stops after answer:**
+  check that the carrier's signalling source is in the trunk's inbound
+  networks (or is the trunk address). Media from a trunk follows the
+  carrier's SDP only when the SBC knows the message came from that trunk;
+  otherwise it's treated like a phone's, and RTP from the carrier's media
+  servers is dropped. A carrier whose RTP comes from a different host than
+  its own SDP names isn't supported until beta.1 (RES-SBC-0004, FR-SBC-SEC-0009).
+  To see what the relay did, run rtpproxy in the foreground with `-d DBUG`
+  as in RES-SBC-0004's method: the address after `pre-filling callee's RTP
+  address` must be the carrier's SDP address, and `ignored` counts the
+  packets it dropped.
 
 ## Afterwards
 

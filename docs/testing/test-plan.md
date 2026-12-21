@@ -5,7 +5,7 @@ kind: test-plan
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, TM-SBC-0001, RB-SBC-0002, DES-SBC-0002]
+related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, TM-SBC-0001, RB-SBC-0002, DES-SBC-0002, RES-SBC-0004]
 ---
 
 # TST-SBC-0001: os-sbc 1.0 test plan
@@ -61,6 +61,12 @@ sender dropped), the Contact rewrite of I-REG-1 (several Contacts,
 `Contact: *`, no user or port, TCP, `sips:` refused) and the routing of
 I-REG-2 (the PBX reaches a registered phone with the phone's own URI).
 Media and calls with SIPp stay in the lab.
+
+**Carrier media tests** (I-TRK-4 to I-TRK-6, S-5) use the carrier simulator
+in `deploy/lab/carriers/` (DES-SBC-0002). Its legs check that every RTP
+packet comes back through the relay, so a run passes or fails without
+anyone listening. CI can't run it: the service test's rtpproxy advertises a
+documentation address that no RTP can reach.
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
@@ -128,11 +134,11 @@ tests:
   - {id: I-TRK-3, level: integration, proves: [FR-SBC-TRK-0002], title: "PBX dials out through the default trunk",
      pass_when: "reaches the default trunk; SDP to the carrier carries the SBC WAN address"}
   - {id: I-TRK-4, level: integration, proves: [FR-SBC-TRK-0003], title: "carrier signals from one address while its SDP and RTP use another",
-     pass_when: "two-way audio, inbound and outbound; also with RTP arriving from an address other than the SDP's, per the FR-SBC-SEC-0009 decision"}
+     pass_when: "two-way audio, inbound and outbound (carrier_sim.py, split-media profile; passed 2026-12-21, RES-SBC-0004)"}
   - {id: I-TRK-5, level: integration, proves: [FR-SBC-TRK-0003], title: "outbound call whose carrier media moves: 183 early media from one server, 200 OK from another, then a re-INVITE to a third",
-     pass_when: "early media heard; after answer two-way audio from the 200 OK's server; after the re-INVITE audio follows the new server; no one-way audio at any step"}
-  - {id: I-TRK-6, level: integration, proves: [FR-SBC-TRK-0003], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
-     pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step"}
+     pass_when: "early media heard; after answer two-way audio from the 200 OK's server; after the re-INVITE audio follows the new server; no one-way audio at any step (passed 2026-12-21, RES-SBC-0004)"}
+  - {id: I-TRK-6, level: integration, proves: [FR-SBC-SEC-0009], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
+     pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. beta.1: alpha.1 trusts the SDP and drops RTP from another host (RES-SBC-0004 F-4); only the re-INVITE half passes there"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}
@@ -175,7 +181,8 @@ tests:
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
      pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
-  - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)"}
+  - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
+     pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
 
   # Carrier (manual, HA backup firewall + Flowroute; prepare with RB-SBC-0002)
   - {id: C-1, level: carrier, proves: [FR-SBC-TRK-0002], title: "mobile calls the Flowroute number, answered on a LAN phone, 2 minutes two-way audio, hang up from each side"}

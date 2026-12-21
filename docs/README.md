@@ -23,6 +23,7 @@
 | [Routing lab spike](research/RES-SBC-0001-kamailio-routing-lab-spike.md) | What the lab proved about the routing design, and what it changed | RES-SBC-0001 | Concluded |
 | [Contact rewrite spike](research/RES-SBC-0002-contact-rewrite-lab-spike.md) | How the PBX reaches remote phones without Path | RES-SBC-0002 | Concluded |
 | [Editions research](research/RES-SBC-0003-free-and-paid-editions.md) | Free and paid editions: how others do it, what limits us | RES-SBC-0003 | Concluded |
+| [Carrier media and latching](research/RES-SBC-0004-carrier-media-and-latching.md) | Carriers with separate media servers, and whether an attacker can take a call's audio | RES-SBC-0004 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 

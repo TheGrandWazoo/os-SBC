@@ -31,7 +31,8 @@ several milestones gets an `epic` issue.
 - ~~Inbound and outbound trunk calls with media relay~~ (#55); ~~remote phone registration and calls~~ (#56)
 - Kamailio and rtpproxy built and published to the devel track
 - Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
-- Carriers with separate media servers (AT&T style): media follows the SDP, optional media networks per trunk (#48)
+- ~~Carriers with separate media servers (AT&T style): media follows the SDP, including media that moves at 183, 200 and re-INVITE~~ (#48, RES-SBC-0004)
+- ~~Spike: rtpproxy latching and RTP bleed~~ (#10, RES-SBC-0004)
 - FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007
 
 ### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
@@ -46,6 +47,7 @@ several milestones gets an `epic` issue.
 - Remote rtpengine option
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
+- Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
 - Outbound kill switch; time-of-day outbound policy (#49)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
@@ -92,3 +94,4 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | Research notes added as a doc kind with checker support; spike #9 findings moved into RES-SBC-0001 | ADR-SBC-0013, RES-SBC-0001, #38 |
 | 2026-12-21 | Trunk hostnames: allowed for sending (resolved by Kamailio at send time); inbound trust only from each trunk's inbound networks, never DNS | DES-SBC-0001, #9 |
 | 2026-12-21 | Remote phones reached by Contact rewrite instead of Path: works with any PBX that stores the Contact it is given; qualify, calls and multi-device confirmed in the lab | ADR-SBC-0008, RES-SBC-0002, #44 |
+| 2026-12-21 | Carrier media follows the carrier's SDP (trunk flag `r`), so separate and moving media servers work; no symmetric latching, which let an early attacker take a call's audio; carriers whose RTP doesn't match their SDP move to beta.1 | RES-SBC-0004, #48, #10 |

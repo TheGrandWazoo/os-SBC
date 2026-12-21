@@ -5,13 +5,13 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). The PBX settings are in RB-SBC-0004.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). The PBX settings are in RB-SBC-0004.
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -225,8 +225,27 @@ direction of the message being handled, in replies as well as requests
 
 | Message received on | Sent towards | rtpproxy flags | rtpengine (remote) flags |
 |---|---|---|---|
-| WAN | LAN | `ei` | `direction=external direction=internal` |
+| WAN, from a trunk | LAN | `eir` | `direction=external direction=internal` |
+| WAN, anything else (remote phones) | LAN | `ei` | `direction=external direction=internal` |
 | LAN | WAN | `ie` | `direction=internal direction=external` |
+
+**Trunk SDP is trusted (`r`, FR-SBC-TRK-0003).** A carrier's media servers
+need not be its signalling server, and media can move at the 183, the 200
+and a re-INVITE. Without `r`, Kamailio gives rtpproxy the SIP source address
+in place of the SDP's, and calls from such carriers have no audio
+(RES-SBC-0004). `route[WAN_MEDIA]` picks the flags. It is used by WAN requests
+and WAN replies, and it finds the trunk with `route[TRUNK_SOURCE]` (section
+4.4).
+
+**No symmetric latching.** In bridge mode rtpproxy is asymmetric unless it is
+told otherwise:
+- it sends to the address in the latest SDP;
+- it accepts RTP only from that host.
+
+The `w` flag (symmetric) would also accept a carrier whose RTP doesn't match
+its SDP. But in the lab it let an attacker who reached the port first take
+the call's audio (RES-SBC-0004 F-5). Such carriers wait for FR-SBC-SEC-0009
+in beta.1. CI fails if a `w` flag appears.
 
 Where it is called:
 

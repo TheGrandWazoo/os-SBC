@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 method: STRIDE per trust boundary
-related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, TST-SBC-0001, RB-SBC-0002]
+related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
 ---
 
 # TM-SBC-0001: os-sbc threat model
@@ -171,11 +171,11 @@ threats:
     boundary: B2
     stride: [I, T]
     title: "RTP injection or RTP bleed: the relay learns an attacker's address"
-    mitigation: "Ports exist only during calls (ADR-SBC-0003); lock latching to the negotiated peer if the engine supports it."
+    mitigation: "Ports exist only during calls (ADR-SBC-0003); rtpproxy runs asymmetric with trunk SDP trusted, so it sends only to the SDP address and accepts RTP only from that host; no symmetric latching (CI-checked)."
     requirements: [FR-SBC-SEC-0009]
     tests: [S-5]
-    residual: unknown
-    note: "Known class of SBC bug; needs a lab test before beta.1."
+    residual: low
+    note: "Lab, 2026-12-21 (RES-SBC-0004): with eir an attacker spraying the WAN relay port got nothing, before or during the call; with symmetric latching (w) one that arrived first took the call's audio. Residual would be high if w were ever turned on. Untested: the LAN side, and an attacker spoofing the carrier's media address."
   - id: THR-SBC-0011
     boundary: B2
     stride: [D]
