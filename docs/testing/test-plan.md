@@ -71,6 +71,12 @@ every field. The marker must not reach any generated file, each rendered
 config must pass `kamailio -c`, and sourcing `sbc.conf` must not run
 anything.
 
+**Source for hosted packages** (B-2): after packaging, `build-deps.sh`
+collects the source of every package it hosts into
+`os-sbc-deps-source.tar` and fails if a package has no distfiles. The
+`deps` workflow uploads the tarball with the packages. See
+[SOURCE.md](../../SOURCE.md).
+
 **Carrier media tests** (I-TRK-4 to I-TRK-6, S-5) use the carrier simulator
 in `deploy/lab/carriers/` (DES-SBC-0002). Its legs check that every RTP
 packet comes back through the relay, so a run passes or fails without
@@ -123,6 +129,7 @@ tests:
   - {id: T-FW-1, level: template, proves: [FR-SBC-MEDIA-0002], title: "automatic pf rule fields for SIP and the relay range"}
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
+  - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
 
   # Integration (lab)
   - {id: I-SVC-1, level: integration, proves: [FR-SBC-SVC-0001], title: "start, stop, restart and status from the API",
