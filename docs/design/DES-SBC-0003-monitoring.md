@@ -11,7 +11,7 @@ related: [DES-SBC-0001, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, R
 
 # DES-SBC-0003: Monitoring
 
-> **In short:** This design adds a live calls page, load figures, a dashboard widget and SIP and media logs in the OPNsense log viewer. It also adds a read-only view for people who should watch calls but not change anything (#90). A small helper run by configd asks Kamailio and rtpproxy for their current state and returns JSON. The helper sends a fixed set of commands, and nothing from the browser reaches Kamailio or rtpproxy. Nothing is stored: there is no call history and no per-call log line in 1.0. Everything a caller can put in a SIP header is treated as hostile on its way to the browser. The lab confirmed the design on 2026-12-22, with changes to the reply socket, failed-call counting, ban times and rtpproxy logging (RES-SBC-0006).
+> **In short:** This design adds a live calls page, load figures, a dashboard widget and SIP and media logs in the OPNsense log viewer. It also adds a read-only view for people who should watch calls but not change anything (#90). A small helper run by configd asks Kamailio and rtpproxy for their current state and returns JSON. The helper sends a fixed set of commands, and nothing from the browser reaches Kamailio or rtpproxy. Nothing is stored: there is no call history and no per-call log line in 1.0. Everything a caller can put in a SIP header is treated as hostile on its way to the browser. The lab confirmed the design on 2026-12-22, with changes to failed-call counting, ban times and rtpproxy logging (RES-SBC-0006). Building it then showed that FreeBSD caps a Unix datagram at 8 KB, so Kamailio's JSON-RPC runs over a FIFO instead (RES-SBC-0006, update). Implemented in #90.
 
 Related reading: [DES-SBC-0001 section 7](DES-SBC-0001-kamailio-routing.md) (the Kamailio side),
 [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
@@ -39,45 +39,57 @@ Related reading: [DES-SBC-0001 section 7](DES-SBC-0001-kamailio-routing.md) (the
 flowchart LR
     B[Browser: live page or widget] -- "GET /api/sbc/live/*" --> C[LiveController]
     C -- "configd: sbc live calls|stats|bans" --> H[live.py helper]
-    H -- "JSON-RPC, Unix datagram socket" --> K[Kamailio]
+    H -- "JSON-RPC, FIFO" --> K[Kamailio]
     H -- "UDP 127.0.0.1:7722, command I" --> R[rtpproxy]
 ```
 
 1. The page polls the API every 5 seconds while it is visible (it pauses
    when the browser tab is hidden).
-2. `LiveController` runs a configd action. The action takes a single word
-   (`calls`, `stats` or `bans`), and configd matches it against the action
-   list, so nothing else can reach the helper.
+2. `LiveController` runs one of three configd actions, `sbc live calls`,
+   `sbc live stats` or `sbc live bans`. None takes a parameter, so nothing
+   from the request reaches the helper. They have no `message`, so the
+   5-second polling doesn't fill configd's log.
 3. `live.py` (Python 3.13, standard library only) sends the commands for
-   that word, trims the replies and prints JSON.
-4. The controller decodes the JSON and keeps only the fields it expects. It
-   then maps trunk IDs to trunk names from the model and returns the result.
+   that word, trims the replies, maps trunk UUIDs to trunk names from
+   `/conf/config.xml`, and prints JSON with only the fields the page shows.
+4. The controller decodes the JSON and returns it. If the helper gives no
+   JSON, the controller returns an error status.
 
-### Why JSON-RPC over a datagram socket
+### Why JSON-RPC over a FIFO
 
 | Option | Verdict |
 |---|---|
 | `ctl` binrpc socket (already loaded, used by `kamcmd`) | Binary protocol; `kamcmd`'s output is text meant for people, so it would be parsed by hand. Kept for the runbooks. |
-| `jsonrpcs` over a FIFO | Needs a reply FIFO per request, and a timeout can leave the FIFO behind. |
-| **`jsonrpcs` over a Unix datagram socket** | **Chosen.** JSON in and out, one socket, no network port. `kamcli` uses the same transport. |
+| **`jsonrpcs` over a FIFO** | **Chosen.** JSON in and out, no network port, and a reply of any size: 114 KB (1,000 items) came back in 5 ms (RES-SBC-0006, update). Needs a reply FIFO per request; the helper removes it even on timeout. |
+| `jsonrpcs` over a Unix datagram socket | The first choice. FreeBSD caps a Unix datagram at 8 KB (`net.local.dgram.maxdgram`), so Kamailio fails to send any longer reply ("Message too long"). That is about 11 calls of `dlg.list`. Rejected. |
 | `jsonrpcs` over HTTP (`xhttp`) | Opens a TCP listener on the firewall. Rejected. |
 
 Kamailio side (DES-SBC-0001 section 7):
 
 ```
 loadmodule "jsonrpcs.so"
-modparam("jsonrpcs", "transport", 4)        # datagram only (RES-SBC-0006 F-1)
-modparam("jsonrpcs", "dgram_socket", "/var/run/kamailio/kamailio_rpc.sock")
-modparam("jsonrpcs", "dgram_mode", 0600)
+modparam("jsonrpcs", "transport", 2)        # FIFO only
+modparam("jsonrpcs", "fifo_name", "/var/run/kamailio/kamailio_rpc.fifo")
+modparam("jsonrpcs", "fifo_reply_dir", "/var/run/kamailio/")
+modparam("jsonrpcs", "fifo_mode", 0600)
 ```
 
 `/var/run/kamailio` is already `kamailio:kamailio 0750` (`setup.sh`).
-Kamailio creates the socket as `root:kamailio 0600`. The helper runs as
-root under configd. It binds its reply socket in a fresh `mkdtemp()`
-directory under `/var/run/kamailio`, and hands both to `kamailio`
-(directory 0700, socket 0600). Kamailio's workers run as `kamailio` and
-can't answer a reply socket only root can reach (RES-SBC-0006 F-2). The
-helper removes the directory when it finishes, even on timeout. Each RPC has a 2-second timeout. If Kamailio does not answer, the
+Kamailio creates the FIFO with mode 0600: `kamailio:kamailio` when its rc
+script starts it, `root:kamailio` when root starts it with `-u`. Either way
+only Kamailio itself and root can send it a command, and the directory
+keeps everyone else out. The helper runs as root under configd. For each request it:
+- makes a reply FIFO in `/var/run/kamailio`, named `sbc_live_` plus 16 random
+  hex digits (jsonrpcs takes only letters, digits and `_` in a reply name);
+- hands it to `kamailio` (mode 0600), because Kamailio's workers run as
+  `kamailio` and can't write to a FIFO only root can reach (RES-SBC-0006
+  F-2);
+- opens it for reading before sending the request, because Kamailio opens
+  it without blocking;
+- reads until Kamailio closes it, and removes it, even on timeout.
+
+The directory itself keeps every other user out. Each RPC has a 2-second
+timeout, and a reply is cut off at 8 MiB. If Kamailio does not answer, the
 helper reports `"kamailio": "not responding"`, and the page shows that
 instead of an empty list.
 
@@ -104,10 +116,12 @@ DES-SBC-0001's routes add two dialog variables when they call
 | `$dlg_var(sbc_dir)` | `trunk-in`, `trunk-out`, `phone-in` (phone to PBX), `phone-out` (PBX to phone) | 4.4, 4.5 |
 | `$dlg_var(sbc_trunk)` | The trunk's model UUID, or empty for phone calls | 4.4, 4.5 |
 
+| `$dlg_var(sbc_peer)` | For phone calls, the phone's address: the source of its INVITE, or where the PBX's INVITE goes after `handle_ruri_alias()` (`$dd`) | 4.4, 4.5 |
+
 The template writes the UUID, not the trunk's name. Names are free text,
 and free text never goes into `kamailio.cfg` (THR-SBC-0015). A UUID passes
-the template's strict patterns. The controller maps it to the trunk's
-description.
+the template's strict patterns, and one that doesn't is left out. The
+helper maps it to the trunk's description from `/conf/config.xml`.
 
 The same routes will later put outbound trunk calls in a dialog profile per
 trunk. That profile is where #49's concurrent-call limit comes from. It is
@@ -121,7 +135,7 @@ part of #49, not this design.
 | Trunk or phone | `sbc_trunk` mapped to the trunk name; "Phone" plus the phone's address for phone calls | |
 | Caller | User part of the From URI | Hostile input: see below |
 | Callee | User part of the To URI (R-URI user for outbound) | Hostile input |
-| State | `state`: 1 and 2 ringing, 3 and 4 answered, 5 ending | 2, 4 and 5 seen in the lab; 5 stays about 4 to 6 seconds after the BYE (RES-SBC-0006 F-3, F-4) |
+| State | `state`: 1 and 2 ringing, 3 and 4 answered, 5 ending | 2, 4 and 5 seen in the lab; 5 stays about 4 to 6 seconds after the BYE (RES-SBC-0006 F-3, F-4). A dialog in state 5 that was never answered is left out: it is a failed or challenged setup, not a call ending, and Kamailio lists it for a few seconds with no labels |
 | Duration | `duration` once answered (`start_ts` is 0 until then); ring time is now minus `init_ts` | Confirmed (F-3) |
 
 Dialog variables come back as a list of one-key objects
@@ -135,11 +149,16 @@ personal data.
 
 - `live.py` keeps the URI's user part only, cuts it at 64 characters and
   replaces anything outside printable ASCII with `?`.
-- The controller returns it as a JSON string. The page writes it with
-  `textContent` (or bootgrid with an escaping formatter), never with
-  `innerHTML` or the default bootgrid formatter.
-- T-MON-2 feeds a recorded `dlg.list` with `<script>`, quotes, long strings
-  and control characters, and checks the helper's output.
+- The controller returns it as a JSON string. The page writes every value
+  with jQuery's `.text()`, never as HTML; a test fails if `live.volt` uses
+  `.html(` or `innerHTML`.
+- Kamailio's `variables` are checked too: a direction must be one of the
+  four words, a phone address must parse as an IP address, and an unknown
+  trunk UUID gives no name.
+- The helper returns only the fields in the table above. The Call-ID,
+  Contacts and tags never leave it.
+- T-MON-2 feeds the helper `<script>`, line breaks, Unicode, control
+  characters, over-long strings and odd types, and checks its output.
 
 ### Limits
 
@@ -195,14 +214,16 @@ POST.
 
 | URL | Method | Returns | ACL |
 |---|---|---|---|
-| `/api/sbc/live/calls` | GET | `{"total": N, "calls": [...]}` | admin, read-only |
-| `/api/sbc/live/stats` | GET | `{"kamailio": ..., "rtpproxy": ..., "stats": {...}}` | admin, read-only |
-| `/api/sbc/live/bans` | GET | `{"bans": [{"address", "expires"}]}` | admin, read-only |
-| `/api/sbc/service/status` | GET | Existing | admin, read-only (for the widget) |
+| `/api/sbc/live/calls` | GET | `{"status": "ok", "total": N, "calls": [...]}` | admin, read-only |
+| `/api/sbc/live/stats` | GET | `{"status": "ok", "kamailio": "running", "rtpproxy": "running", "stats": {...}}` | admin, read-only |
+| `/api/sbc/live/bans` | GET | `{"status": "ok", "ban_minutes": N, "total": N, "bans": [{"address", "since", "until"}]}` | admin, read-only |
 | `/ui/sbc/live` | | Live calls, load and bans on one page | admin, read-only |
 
-`LiveController` extends `ApiControllerBase` and has GET actions only.
-The menu gets **Services > SBC > Live calls** next to **Settings**.
+`status` is `"ok"`, or says what didn't answer (`"kamailio not
+responding"`). In `stats`, each daemon is `"running"` or
+`"not responding"`. `LiveController` extends `ApiControllerBase` and has
+read-only actions only. The menu gets **Services > SBC > Live calls** and
+**Log File** next to **Settings**.
 
 This replaces the `/api/sbc/service/calls` URL in the architecture overview.
 Under `service/` the read-only ACL would have to name single actions next
@@ -216,9 +237,11 @@ A widget for OPNsense's dashboard (the JavaScript widgets used since 24.7):
   `src/opnsense/www/js/widgets/Metadata/SBC.xml`.
 - It shows active calls, active relay sessions, banned sources, and whether
   Kamailio and rtpproxy are running. It links to the live page.
-- Endpoints: `/api/sbc/live/stats`, `/api/sbc/service/status`. OPNsense
-  hides a widget from users who cannot reach its endpoints, so the widget
-  follows the same two ACLs.
+- Endpoint: `/api/sbc/live/stats` only, which already says whether each
+  daemon answers. OPNsense hides a widget from users who cannot reach its
+  endpoints, so the widget follows the same two ACLs.
+- `BaseTableWidget` inserts cell values as HTML, so the widget shows only
+  numbers and its own translated words, never text from SIP.
 - It refreshes on the dashboard's own tick.
 
 Confirmed against 26.7's `DashboardController` (RES-SBC-0006 F-14): the
@@ -253,9 +276,11 @@ can't open is blanked. The default tick is 10 seconds.
   `/ui/diagnostics/log/core/sbc`. The admin ACL gets
   `ui/diagnostics/log/core/sbc/*` and `api/diagnostics/log/core/sbc/*`,
   the form core uses for its own logs.
-- Install and upgrade reload syslog-ng
-  (`configctl template reload OPNsense/Syslog`, `configctl syslog restart`),
-  so the filter applies without a reboot.
+- On install and upgrade, the plugin framework's own script renders
+  `OPNsense/Syslog`, because the plugin ships a file there.
+  `+POST_INSTALL.post` then restarts syslog-ng, so the filter applies
+  without a reboot. `+POST_DEINSTALL.post` renders and restarts again
+  without the filter.
 
 **What is logged stays as it is:** start-up, config errors, refusals, bans
 and warnings, which are the `xlog` lines DES-SBC-0001 already has. No line
@@ -272,26 +297,33 @@ another name (THR-SBC-0017). #49 adds its alert lines to the same log.
     <description>View live calls, load and bans. No settings, no service control.</description>
     <patterns>
         <pattern>ui/sbc/live</pattern>
+        <pattern>ui/sbc/live/*</pattern>
         <pattern>api/sbc/live/*</pattern>
-        <pattern>api/sbc/service/status</pattern>
     </patterns>
 </page-services-sbc-live>
 ```
 
 - The existing `page-services-sbc` keeps `ui/sbc/*` and `api/sbc/*`, so
-  admins see everything, the live page included.
+  admins see everything, the live page included. It also gets the SBC log's
+  patterns.
+- The widget needs only `/api/sbc/live/stats`, so the read-only ACL doesn't
+  include `api/sbc/service/status`.
 - The read-only ACL does not include the log viewer: logs carry addresses
   and refusal details that the live page does not.
-- T-MON-3 parses `ACL.xml` in CI and fails if the read-only entry matches
-  anything outside the three patterns above (settings, `service/start`,
-  `service/reconfigure`, ...). I-MON-4 checks it on a real firewall.
+- T-MON-3 parses `ACL.xml` in CI. It fails if the read-only entry has any
+  pattern but the three above, or matches settings, service control
+  (`service/start`, `service/reconfigure`, even `service/status`) or the
+  log. It also checks that the widget's endpoint and link are within the
+  read-only patterns. I-MON-4 checks the ACL on a real firewall.
 
 ## Open items before implementation
 
 Items 1 to 5 were checked in the lab on 2026-12-22 (#92, RES-SBC-0006).
 
-1. ~~`jsonrpcs` datagram transport~~ **confirmed**, with a change: the
-   reply socket belongs to `kamailio` (F-1, F-2; section 1).
+1. ~~`jsonrpcs` datagram transport~~ **confirmed** in the spike, with a
+   change: the reply socket belongs to `kamailio` (F-1, F-2). Then
+   **replaced** by the FIFO transport during implementation, because
+   replies over 8 KB fail (RES-SBC-0006, update; section 1).
 2. ~~`dlg.list` fields and states~~ **confirmed** (F-3 to F-5; section 3).
    New: challenged INVITEs count as failed dialogs (F-6; section 4), and
    bans store their start time (F-7; section 5).
@@ -315,11 +347,14 @@ api:
 helper:
   path: src/opnsense/scripts/OPNsense/SBC/live.py
   rpc_allow_list: [dlg.list, stats.get_statistics, htable.stats, htable.dump]
-  reply_socket: {dir: /var/run/kamailio, owner: kamailio, dir_mode: "0700", socket_mode: "0600"}
+  transport: {kamailio: "jsonrpcs FIFO /var/run/kamailio/kamailio_rpc.fifo (mode 0600, owned by kamailio)", reply: "FIFO sbc_live_<16 hex> in /var/run/kamailio, kamailio 0600"}
+  reply_max_bytes: 8388608
   rtpproxy_commands: [I]
   max_calls: 500
   field_max_chars: 64
   rpc_timeout_s: 2
+  config: /conf/config.xml (trunk names, ban time)
+configd_actions: [live.calls, live.stats, live.bans]
 stores_call_data: false
 tests: [T-MON-1, T-MON-2, T-MON-3, I-MON-1, I-MON-2, I-MON-3, I-MON-4, I-MON-5]
 ```

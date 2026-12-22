@@ -1,10 +1,23 @@
 <acl>
     <page-services-sbc>
         <name>Services: SBC</name>
-        <description>Allow access to the Session Border Controller settings.</description>
+        <description>Allow access to the Session Border Controller settings, live view and log.</description>
         <patterns>
             <pattern>ui/sbc/*</pattern>
             <pattern>api/sbc/*</pattern>
+            <pattern>ui/diagnostics/log/core/sbc/*</pattern>
+            <pattern>api/diagnostics/log/core/sbc/*</pattern>
         </patterns>
     </page-services-sbc>
+    <!-- FR-SBC-SEC-0010 (DES-SBC-0003 section 9): watch calls, load and bans;
+         no settings, no service control, no log. T-MON-3 checks these patterns. -->
+    <page-services-sbc-live>
+        <name>Services: SBC: Live calls (read-only)</name>
+        <description>View live calls, load and bans. No settings, no service control.</description>
+        <patterns>
+            <pattern>ui/sbc/live</pattern>
+            <pattern>ui/sbc/live/*</pattern>
+            <pattern>api/sbc/live/*</pattern>
+        </patterns>
+    </page-services-sbc-live>
 </acl>

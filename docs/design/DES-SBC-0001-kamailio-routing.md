@@ -382,13 +382,17 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
 
 - `dlg_manage()` on initial INVITE. The dialog module counts active calls and
   exposes `dlg.list`.
-- Initial INVITEs set two dialog variables: `$dlg_var(sbc_dir)`
-  (`trunk-in`, `trunk-out`, `phone-in`, `phone-out`) and `$dlg_var(sbc_trunk)`
-  (the trunk's model UUID, never its free-text name; THR-SBC-0015).
-- `jsonrpcs` on a Unix datagram socket, `/var/run/kamailio/kamailio_rpc.sock`
-  (mode 0600). A small Python helper run by configd sends a fixed list of
-  read-only commands and adds rtpproxy's session counts from its control
-  socket. The `ctl` binrpc socket stays for `kamcmd`.
+- Initial INVITEs go through `route(DLG_START)`, which calls `dlg_manage()`
+  and sets `$dlg_var(sbc_dir)` (`trunk-in`, `trunk-out`, `phone-in`,
+  `phone-out`), `$dlg_var(sbc_trunk)` (the trunk's model UUID, never its
+  free-text name; THR-SBC-0015) and, for phones, `$dlg_var(sbc_peer)` (the
+  phone's address). It runs after `t_check_trans()`, so a retransmitted
+  INVITE never makes a second dialog.
+- `jsonrpcs` on a FIFO only, `/var/run/kamailio/kamailio_rpc.fifo`
+  (mode 0600, in the kamailio-only directory). A Unix datagram socket can't carry a call list on
+  FreeBSD (RES-SBC-0006, update). A small Python helper run by configd sends
+  a fixed list of read-only commands and adds rtpproxy's session counts from
+  its control socket. The `ctl` binrpc socket stays for `kamcmd`.
 - The helper, API, pages, widget, logs and read-only ACL are in
   [DES-SBC-0003](DES-SBC-0003-monitoring.md) (#90).
 - Dialog default timeout: 6 hours, so a call that never sees a BYE does not

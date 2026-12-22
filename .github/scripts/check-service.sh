@@ -30,8 +30,8 @@ probe() { "${PY}" "${SRC}/tests/sip_probe.py" "$@"; }
 
 echo ">>> Installing scripts and rendered configuration"
 mkdir -p "${SCRIPTS}" /usr/local/etc/sbc /usr/local/etc/kamailio
-cp "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.sh "${SCRIPTS}/"
-chmod 755 "${SCRIPTS}"/*.sh
+cp "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.sh "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.py "${SCRIPTS}/"
+chmod 755 "${SCRIPTS}"/*.sh "${SCRIPTS}"/*.py
 cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
 ifconfig lo1 create 2>/dev/null || true
 ifconfig lo1 inet 127.0.0.3/32 up
@@ -168,6 +168,32 @@ echo "${BANS}" | grep -q '198\.51\.100\.66' || fail "kamcmd htable.dump ipban do
 if echo "${BANS}" | grep -qE '198\.51\.100\.(5|67)([^0-9]|$)'; then
     fail "a trunk, a first challenge or a stale nonce led to a ban"
 fi
+echo ">>> Live view helper against this Kamailio (T-MON-1, DES-SBC-0003)"
+live() { "${PY}" "${SCRIPTS}/live.py" "$@" --config "${SRC}/tests/fixtures/config/enabled.xml"; }
+LIVE_BANS="$(live bans)" || fail "live.py bans"
+LIVE_STATS="$(live stats)" || fail "live.py stats"
+LIVE_CALLS="$(live calls)" || fail "live.py calls"
+echo "${LIVE_BANS}"; echo "${LIVE_STATS}"; echo "${LIVE_CALLS}"
+"${PY}" - "${LIVE_BANS}" "${LIVE_STATS}" "${LIVE_CALLS}" <<'CHECK' || fail "live view output"
+import json, sys, time
+bans, stats, calls = (json.loads(a) for a in sys.argv[1:4])
+banned = {b["address"]: b for b in bans["bans"]}
+assert bans["status"] == "ok" and bans["ban_minutes"] == 30, bans
+assert {"198.51.100.66", "198.51.100.68", "198.51.100.69"} <= set(banned), banned
+for ban in banned.values():
+    assert abs(ban["since"] - time.time()) < 600 and ban["until"] == ban["since"] + 1800, ban
+assert stats["kamailio"] == "running" and stats["rtpproxy"] == "running", stats
+s = stats["stats"]
+assert s["banned_sources"] >= 3 and s["active_calls"] == 0 and s["sip_requests"] > 0, s
+# Three INVITEs failed (486) and three were challenged (401), which are not failures.
+assert s["failed_calls"] == 3, s
+assert calls == {"status": "ok", "total": 0, "calls": []}, calls
+CHECK
+ls /var/run/kamailio
+if ls /var/run/kamailio | grep -q '^sbc_live_'; then
+    fail "live.py left a reply FIFO behind"
+fi
+ls -l /var/run/kamailio/kamailio_rpc.fifo | grep -q '^prw-------' || fail "the JSON-RPC FIFO is not 0600"
 kc htable.delete ipban 198.51.100.66 || fail "kamcmd htable.delete"
 probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect 200 ||
     fail "the ban was not lifted"

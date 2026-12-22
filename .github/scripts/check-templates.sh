@@ -77,6 +77,15 @@ grep -qF 'modparam("htable", "htable", "authfail=>size=8;autoexpire=300;updateex
 grep -qF 'modparam("htable", "htable", "ipban=>size=8;autoexpire=1800;")' "${K}" || fail "kamailio.cfg ipban table"
 grep -qF 'if ($var(fails) >= 3) {' "${K}" || fail "kamailio.cfg ban threshold"
 grep -qF 'if ($Ri != "SBC_INT_IP" && $sht(ipban=>$si) != $null) {' "${K}" || fail "kamailio.cfg ban check"
+# Live view (DES-SBC-0003): JSON-RPC on a FIFO only, dialogs labelled with the
+# trunk's model UUID, challenged INVITEs counted, bans holding their start.
+grep -qF 'modparam("jsonrpcs", "transport", 2)' "${K}" || fail "kamailio.cfg jsonrpcs is not FIFO only"
+grep -qF 'modparam("jsonrpcs", "fifo_name", "/var/run/kamailio/kamailio_rpc.fifo")' "${K}" || fail "kamailio.cfg jsonrpcs FIFO"
+grep -qF 'modparam("jsonrpcs", "fifo_mode", 0600)' "${K}" || fail "kamailio.cfg jsonrpcs FIFO mode"
+[ "$(grep -c 'route(DLG_START);' "${K}")" -eq 3 ] || fail "kamailio.cfg does not label calls from the WAN, to phones and to trunks"
+grep -qF '$var(trunk_uuid) = "11111111-2222-3333-4444-555555555555";' "${K}" || fail "kamailio.cfg trunk A UUID"
+grep -qF 'update_stat("sbc:challenged_invites", "+1");' "${K}" || fail "kamailio.cfg challenged INVITE counter"
+grep -qF '$sht(ipban=>$si) = $Ts;' "${K}" || fail "kamailio.cfg bans do not store their start time"
 
 echo ">>> Hostile input (T-CFG-6)"
 if grep -rn PWNED "${OUT}"/hostile-*; then
@@ -101,6 +110,9 @@ grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "inva
 HT="${OUT}/hostile-trunks/usr/local/etc/kamailio/kamailio.cfg"
 grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
 grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"
+if grep -qE 'trunk_uuid\) = "[^"]' "${HT}"; then
+    fail "kamailio.cfg uses a trunk UUID that is not a UUID"
+fi
 if grep -qF '10.0.0.0/8' "${HT}" || grep -qF '198.51.100.0/24' "${HT}" || grep -qF '198.51.100.5' "${HT}"; then
     fail "kamailio.cfg includes a trunk or network with a hostile value"
 fi

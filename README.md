@@ -25,7 +25,12 @@ few settings for that, in
 [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md). While the SBC is enabled it adds
 firewall rules on the external interface for SIP and the media range (can be
 turned off). Internet addresses that keep failing the PBX's logins are
-banned for a while (settings under General > Security). Kamailio and
+banned for a while (settings under General > Security). **Services > SBC >
+Live calls** shows the calls in progress, the load and the banned addresses,
+and the dashboard has an SBC widget. **Services > SBC > Log File** has
+Kamailio's and rtpproxy's messages. A read-only access level, "Services:
+SBC: Live calls (read-only)", lets staff watch calls without reaching any
+setting ([DES-SBC-0003](docs/design/DES-SBC-0003-monitoring.md)). Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
 our builds of them, made against OPNsense's own packages
 ([ADR-SBC-0010](docs/adr/ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md)).
@@ -102,8 +107,21 @@ install `os-sbc`.
 - **The PBX's outbound calls get 404 "No trunk for this destination".**
   Point the PBX's trunk at the SBC's LAN address (the first enabled trunk is
   used), or at a configured trunk's own address. Requests on the LAN side
-  from any address but the PBX's are dropped without a reply; the system log
-  shows "os-sbc: dropped ... not the PBX".
+  from any address but the PBX's are dropped without a reply; **Services >
+  SBC > Log File** shows "os-sbc: dropped ... not the PBX".
+- **Services > SBC > Live calls says "kamailio not responding"** while
+  calls work, often right after an upgrade. The running Kamailio was started
+  with a config from before the live view. Press **Apply** on Services >
+  SBC > Settings, which restarts it. If it still says so, check
+  **Services > SBC > Log File** for Kamailio's start-up errors.
+- **Services > SBC > Log File is empty, and SBC messages are still in
+  System > Log Files > General.** syslog-ng hasn't picked up the SBC's
+  filter. Installing or upgrading os-sbc restarts it; to do it by hand,
+  apply **System > Settings > Logging**, or run `configctl syslog restart`.
+- **A staff member with the read-only access level sees no SBC widget.**
+  The dashboard shows only widgets whose data the user can reach. Give the
+  user's group "Services: SBC: Live calls (read-only)" under **System >
+  Access > Groups**.
 
 ## Documentation
 

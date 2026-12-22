@@ -2,6 +2,8 @@
     <Services>
         <SBC VisibleName="SBC" cssClass="fa fa-phone fa-fw">
             <Settings order="10" url="/ui/sbc"/>
+            <Live order="20" VisibleName="Live calls" url="/ui/sbc/live"/>
+            <LogFile order="30" VisibleName="Log File" url="/ui/diagnostics/log/core/sbc"/>
         </SBC>
     </Services>
 </menu>

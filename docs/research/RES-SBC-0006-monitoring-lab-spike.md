@@ -148,6 +148,43 @@ exactly one, and the ban fired at five. The first batch is unexplained.
   They contain only lab extensions, documentation addresses and the
   fictional number 15550100.
 
+## Update 2026-12-22: the datagram transport can't carry a call list
+
+While implementing #90, a test with a growing table showed that Kamailio
+can't send a JSON-RPC reply bigger than about 8 KB over the Unix datagram
+socket. The reply for 10 items (1 KB) arrived. For 100 items (about 10 KB)
+and more, the helper timed out, and Kamailio logged `failed to send the
+response ... err: 40 - Message too long`. FreeBSD caps a Unix datagram at
+`net.local.dgram.maxdgram`, 8192 bytes by default. One `dlg.list` entry is
+about 690 bytes, so that is about 11 calls (F-16). F-1 still holds, but the
+transport doesn't fit the job.
+
+The same test over jsonrpcs's **FIFO** transport (`transport 2`, FIFO
+mode 0600, replies in `/var/run/kamailio`) returned every size
+whole, up to 114 KB for 1,000 items, in 5 ms or less (F-17). Two details:
+- jsonrpcs refuses a reply name with `-` or `.` ("Forbidden reply fifo
+  filename"); `sbc_live_` plus hex digits works (F-18);
+- a reader that opens the reply FIFO in blocking mode hangs when Kamailio
+  refuses the name, so the helper opens it without blocking and keeps a
+  deadline.
+
+The recorded phone call also showed that the INVITE the PBX challenged is
+listed for a few seconds as state 5, with `start_ts` 0 and no dialog
+variables (F-19). The helper leaves such entries out: they are failed call
+setups, not calls ending.
+
+The FIFO is `root:kamailio` when root starts Kamailio with `-u`, as in the
+spike, and `kamailio:kamailio` when the rc script starts it. With the
+implementation installed by hand on the lab firewall, `configctl sbc live
+calls` showed an outbound trunk call with its trunk's name, ringing then
+answered, and a remote phone's call with the phone's address. `failed_calls`
+stayed 0 although the phone's INVITE was challenged, and no reply FIFO was
+left behind.
+
+DES-SBC-0003 now uses the FIFO. The probe is
+`deploy/lab/spikes/92/fifo_probe.py`. The lab was restored afterwards, and
+the probe's files were removed.
+
 ## Machine-readable
 
 ```yaml
@@ -219,4 +256,24 @@ findings:
     result: partial
     note: "Later runs counted one each and banned at five; an earlier batch of six counted two, unexplained"
     affects: [FR-SBC-SEC-0006]
+  - id: F-16
+    claim: "jsonrpcs over a Unix datagram socket carries a dlg.list reply for 100 calls on FreeBSD 15.1"
+    result: refuted
+    note: "Added 2026-12-22. Replies over net.local.dgram.maxdgram (8192 bytes) fail with EMSGSIZE; about 11 calls"
+    affects: [DES-SBC-0003, FR-SBC-MON-0001]
+  - id: F-17
+    claim: "jsonrpcs over a FIFO returns replies of any size to a root reader, with the reply FIFO in /var/run/kamailio owned by kamailio"
+    result: confirmed
+    note: "Added 2026-12-22. Up to 114 KB (1,000 items) in 5 ms; nothing left behind"
+    affects: [DES-SBC-0003, THR-SBC-0018]
+  - id: F-18
+    claim: "jsonrpcs accepts any file name as a reply FIFO"
+    result: refuted
+    note: "Added 2026-12-22. '-' and '.' are refused; letters, digits and '_' work"
+    affects: [DES-SBC-0003]
+  - id: F-19
+    claim: "dlg.list lists only calls that were set up"
+    result: refuted
+    note: "Added 2026-12-22. A challenged INVITE's dialog shows for seconds as state 5 with start_ts 0 and no variables"
+    affects: [FR-SBC-MON-0001, DES-SBC-0003]
 ```

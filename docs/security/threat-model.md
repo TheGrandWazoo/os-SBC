@@ -264,7 +264,7 @@ threats:
     boundary: B6
     stride: [T]
     title: "Another local process controls rtpproxy or Kamailio"
-    mitigation: "rtpproxy control on 127.0.0.1 only; Kamailio JSON-RPC datagram socket 0600 in /var/run/kamailio (0750, kamailio:kamailio); the helper's reply socket sits in a private 0700 directory owned by kamailio (RES-SBC-0006 F-2), never world-writable. The live-view helper sends only a fixed list of read-only commands, and no API parameter reaches either daemon (DES-SBC-0003)."
+    mitigation: "rtpproxy control on 127.0.0.1 only; Kamailio JSON-RPC FIFO mode 0600 in /var/run/kamailio (0750, kamailio:kamailio), so only Kamailio itself and root send commands; each reply goes to a FIFO the helper makes there for kamailio (0600) and removes, never world-writable (RES-SBC-0006 F-2, F-17). The live-view helper sends only a fixed list of read-only commands, and no API parameter reaches either daemon (DES-SBC-0003)."
     requirements: []
     tests: [T-MON-2]
     residual: low

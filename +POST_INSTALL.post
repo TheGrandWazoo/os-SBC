@@ -1,3 +1,8 @@
 # Early os-sbc builds shipped an Asterisk-era template that wrote this file;
 # nothing uses it now (#11).
 rm -f /etc/rc.conf.d/asterisk
+
+# The SBC log (DES-SBC-0003 section 8): the generated script has already
+# rendered OPNsense/Syslog with the plugin's filter; restart syslog-ng so SIP
+# and media lines go to /var/log/sbc/ without a reboot.
+/usr/local/sbin/configctl syslog restart > /dev/null

@@ -36,7 +36,7 @@
           <address>198.51.100.5&#10;#!define PWNED</address>
           <port>5060</port>
         </trunk>
-        <trunk uuid="aaaaaaaa-0000-0000-0000-000000000003">
+        <trunk uuid="aaaaaaaa-0000-0000-0000-000000000003&quot;; PWNED; &quot;">
           <enabled>1</enabled>
           <description>Carrier C</description>
           <address>198.51.100.7</address>

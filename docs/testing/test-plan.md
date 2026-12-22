@@ -99,6 +99,32 @@ packet comes back through the relay, so a run passes or fails without
 anyone listening. CI can't run it: the service test's rtpproxy advertises a
 documentation address that no RTP can reach.
 
+**Live view** (T-MON-1 to T-MON-3, I-MON-1 to I-MON-5; DES-SBC-0003):
+`tests/test_live.py` feeds the helper (`live.py`) replies that Kamailio
+6.1.3 and rtpproxy 3.1.1 gave in the lab (`tests/fixtures/live/`,
+RES-SBC-0006). It also feeds it hostile From and To values, more than 500
+calls, and stand-in daemons on a FIFO and a UDP port, and it checks the
+read-only ACL's patterns. In CI, `check-service.sh` runs the helper against
+the service test's real Kamailio, after the ban tests: the bans carry their
+start time, three challenged INVITEs are not counted as failed calls, and no
+reply FIFO is left behind. In the lab:
+
+1. Place an outbound call with early media and an inbound trunk call at the
+   same time (the commands in `deploy/lab/spikes/92/README.md`). Services >
+   SBC > Live calls shows both, ringing then answered, with the trunk's
+   name, and the load table shows 2 active relay sessions (I-MON-1).
+2. Add the SBC widget to the dashboard: it shows the same counts and both
+   daemons running (I-MON-2).
+3. Services > SBC > Log File shows Kamailio's start-up lines and the
+   authentication-failure lines, and System > Log Files > General no longer
+   does (I-MON-3).
+4. Sign in as a user with only "Services: SBC: Live calls (read-only)": the
+   live page and the widget work, and Services > SBC > Settings and
+   `/api/sbc/service/reconfigure` are refused (I-MON-4).
+5. Ban a test address with wrong passwords (as in the spike): it appears in
+   the ban list with when the ban ends, and leaves it after `kamcmd
+   htable.delete ipban ADDRESS` (I-MON-5).
+
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
 restore it afterwards. Carrier calls cost money and touch production
@@ -145,7 +171,7 @@ tests:
   - {id: T-FW-1, level: template, proves: [FR-SBC-MEDIA-0002], title: "automatic pf rule fields for SIP and the relay range"}
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: T-MON-2, level: template, proves: [FR-SBC-MON-0001, NFR-SBC-0007], title: "live-view helper: hostile From/To values come out trimmed and printable, at most 500 calls; only allow-listed RPC methods can be sent (threats THR-SBC-0018, THR-SBC-0027)"}
-  - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page, its API and service status"}
+  - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page and its API"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
   - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
 

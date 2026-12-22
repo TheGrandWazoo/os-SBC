@@ -115,8 +115,8 @@ A config that fails `kamailio -c` is not started, and the UI shows the error
 
 The live-call page polls `/api/sbc/live/calls`, `/stats` and `/bans` every
 5 seconds. The API runs a configd action, which asks Kamailio over JSON-RPC
-on a local datagram socket (dialogs, statistics, bans) and rtpproxy over its
-control socket (active sessions), and returns JSON. The helper sends only a
+on a local FIFO (dialogs, statistics, bans) and rtpproxy over its control
+socket (active sessions), and returns JSON. The helper sends only a
 fixed list of read-only commands. Nothing is stored; it is a live view. A
 separate read-only ACL covers the live page, its API and the dashboard
 widget, but no settings or service control. Details:

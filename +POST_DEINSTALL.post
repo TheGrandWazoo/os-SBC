@@ -1,0 +1,4 @@
+# The plugin's syslog-ng filter is gone: render syslog-ng's config without it
+# (DES-SBC-0003 section 8).
+/usr/local/sbin/configctl template reload OPNsense/Syslog > /dev/null
+/usr/local/sbin/configctl syslog restart > /dev/null
