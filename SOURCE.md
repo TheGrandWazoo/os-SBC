@@ -11,7 +11,7 @@
 
 | Package | Licence | Where its source is |
 |---|---|---|
-| `os-sbc` (the plugin) | BSD-2-Clause | This repository, at the tag or commit in the package version |
+| `os-sbc` (the plugin) | BSD-2-Clause ([LICENSE](LICENSE)) | This repository, at the tag or commit in the package version |
 | `kamailio` | GPLv2 | `os-sbc-deps-source.tar` on the `deps` release |
 | `rtpproxy` and the other hosted libraries | Their own (BSD, MIT, LGPL and others) | `os-sbc-deps-source.tar` on the `deps` release |
 
