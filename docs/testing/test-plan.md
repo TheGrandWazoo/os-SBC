@@ -65,6 +65,20 @@ source, while first challenges, stale nonces and a trunk do not; a ban is
 listed and lifted with `kamcmd`. Ban expiry is left to the lab, since the
 shortest ban is a minute. Media and calls with SIPp stay in the lab.
 
+**S-3 in the lab** (2026-12-22, os-sbc 1.0.0_117, FreePBX 17). Digest
+REGISTERs for extension 1001 went through the SBC from lab-WAN phone
+addresses:
+- eight REGISTERs without credentials from .12 each got a 401 and no ban;
+- wrong passwords from .11 got 401s up to the fifth, then no reply, and
+  `os-sbc: banned 198.51.100.11` was logged at alert level;
+- .12 was still answered while .11 was banned;
+- Asterisk logged exactly five failed logins, all from the SBC's address.
+  Nothing after the ban reached it.
+
+With the ban time at one minute, the ban lifted by itself after 60 to 65
+seconds. The PBX's own fail2ban must exempt the SBC (RB-SBC-0004 step 3,
+#79); the lab sets that with Ansible.
+
 **Hostile input** (T-CFG-6): `check-templates.sh` renders
 `tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
 every field. The marker must not reach any generated file, each rendered
@@ -197,7 +211,7 @@ tests:
   - {id: S-1, level: security, proves: [FR-SBC-SEC-0001], title: "flood from one source is banned; other sources unaffected"}
   - {id: S-2, level: security, proves: [FR-SBC-SEC-0002], title: "scanner user agents get no response"}
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
-     pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh)"}
+     pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh; lab: all including expiry, against FreePBX 17, passed 2026-12-22)"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
   - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
      pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
