@@ -165,6 +165,13 @@ SBC is on the LAN and does the NAT work.
 
   Fix the phone's password first, or it is banned again after the next
   few tries. A phone's first login challenge and a stale nonce never count.
+- **A remote phone registers and calls connect, but it hears nothing
+  (often on mobile data, or behind a particular firewall):** its NAT changes
+  the RTP port, and os-sbc sends audio to the port in the phone's SDP
+  (DES-SBC-0001 section 6). This is a known limit in 1.0, tracked in #84.
+  Workarounds: put the phone on a network whose NAT keeps ports, such as
+  most home and office routers, or turn off any port randomisation on the
+  phone's own firewall.
 - **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
   `sips:` (TLS), which comes with FR-SBC-SEC-0005.
 - **Carrier calls connect but have no audio, or audio stops after answer:**

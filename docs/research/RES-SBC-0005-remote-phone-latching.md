@@ -6,7 +6,7 @@ status: concluded
 date: 2026-12-22
 owners: [Kevin Adams]
 issue: 67
-informs: []
+informs: [DES-SBC-0001]
 environment: {opnsense: 26.7.11, os-sbc: 1.0.0_117, kamailio: 6.1.3, rtpproxy: 3.1.1, freepbx: 17}
 artifacts: "deploy/lab/carriers/remote-phone-nat/"
 related: [RES-SBC-0004, DES-SBC-0001, DES-SBC-0002, THR-SBC-0010, FR-SBC-REG-0002, FR-SBC-MEDIA-0003]
@@ -84,8 +84,13 @@ be the remote engine (FR-SBC-MEDIA-0003, a separate Linux machine).
 
 ## What changes
 
-Nothing yet: this note is the evidence for Kevin's decision on #67. The
-options it leaves:
+**Decided with Kevin, 2026-12-22: options 1 and 4.** Remote-phone media
+stays asymmetric (`ei`), and the limit is documented in DES-SBC-0001
+section 6 and RB-SBC-0004. We filed sippy/rtpproxy#216 asking for latching
+restricted to the signalled host, and os-SBC #84 adopts it when it ships.
+THR-SBC-0010 is unchanged, because nothing is latched.
+
+The options considered:
 
 1. **Ask rtpproxy upstream for host-restricted latching:** symmetric, but
    latch only to packets from the host the signalling named. In
@@ -98,11 +103,9 @@ options it leaves:
 3. **Symmetric latching for phones now.** It works today but brings back
    THR-SBC-0010 for every remote-phone call. This note measured the
    hijack.
-4. **Keep asymmetric and document the limit:** remote phones need a NAT that
+4. **Keep asymmetric and document the limit** (chosen, with 1): remote phones need a NAT that
    keeps ports. Phones on mobile data break.
 
-Whichever is chosen goes into DES-SBC-0001 section 6, with its threat in
-TM-SBC-0001.
 
 ## Machine-readable
 
