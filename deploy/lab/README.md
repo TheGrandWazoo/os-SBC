@@ -72,12 +72,20 @@ ansible-playbook siptools.yml -e '{"phone_nat_sources": ["PHONE_ADDRESS"], "phon
 Running `siptools.yml` or `site.yml` again without `phone_nat_sources` turns
 it off.
 
-The phone needs a route to lab-WAN through the SIP host. On Windows, from an
-administrator prompt (drop it with `route delete 198.51.100.0`):
+The phone needs a route to lab-WAN (198.51.100.0/24) through the SIP host's
+management address, 192.168.70.42:
 
-```bat
-route add 198.51.100.0 mask 255.255.255.0 192.168.70.42
-```
+- **Phone on another subnet** (the usual case): add the route on the router
+  between that subnet and 192.168.70.0/24. The phone can't hold it, because a
+  next hop must be on its own subnet. If that router is a firewall, it also
+  needs a rule passing the phone to 198.51.100.0/24. Replies go back through
+  the SIP host's default gateway, so they cross the same router.
+- **Phone on 192.168.70.0/24 itself:** a route on the phone works. On Windows,
+  from an administrator prompt (drop it with `route delete 198.51.100.0`):
+
+  ```bat
+  route add 198.51.100.0 mask 255.255.255.0 192.168.70.42
+  ```
 
 Then register the phone to `198.51.100.1` (UDP 5060) as a PBX extension,
 and dial `*43` for FreePBX's echo test. The SBC sees the phone as

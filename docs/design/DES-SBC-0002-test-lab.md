@@ -164,11 +164,12 @@ happens. The lab-WAN is a sealed bridge, so they need a way in. Built
   carrier-grade NAT and some firewalls. The same phone can then be tested
   both ways.
 - **The phones need a route** to 198.51.100.0/24 through the SIP host's
-  management address. On a PC that is a static route. A desk phone can't
-  hold one, so it needs either a route on its gateway or the SIP host as its
-  gateway.
+  management address (192.168.70.42). Phones on another subnet, such as
+  Kevin's PC, need it on the router between that subnet and the management
+  network. Only a device on the management network itself can hold it.
 - **Ansible** (`siptools.yml`, template `siptools-nftables.conf.j2`) carries
-  it. It is off unless `phone_nat_sources` lists addresses, which are passed
+  it. Sources may be on any subnet that reaches the SIP host. It is off
+  unless `phone_nat_sources` lists addresses, which are passed
   at run time so they stay out of the repo. Forwarding is then on, and the
   forward chain drops everything else. Checked with a SIP OPTIONS from a
   management address: the SBC answered and saw it from 198.51.100.16 with
