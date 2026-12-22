@@ -5,15 +5,35 @@ kind: runbook
 status: active
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [ADR-SBC-0004, ADR-SBC-0005, ADR-SBC-0009, ADR-SBC-0011]
+related: [ADR-SBC-0004, ADR-SBC-0005, ADR-SBC-0009, ADR-SBC-0011, ADR-SBC-0015]
 ---
 
 # RB-SBC-0001: Cut a release
 
-> **In short:** Step by step: cut a release branch, ship release candidates and final releases, patch an existing line, and rebuild for a new OPNsense series.
+> **In short:** Step by step: tag an alpha or beta milestone, cut a release branch, ship release candidates and final releases, patch an existing line, and rebuild for a new OPNsense series.
 
 Applies ADR-SBC-0004 (branches) and ADR-SBC-0005 (versions and channels). Docs and
 issue closures happen **before** the tag, as in freenas-proxmox RUNBOOK-002.
+
+## 0. Alpha or beta milestone (ADR-SBC-0015)
+
+1. Every issue in the milestone (for example `1.0.0-alpha.1`) is closed or
+   moved, and `next` is green.
+2. The ROADMAP marks the milestone's items as done, and the docs are current.
+3. Tag `next` with a signed tag and push it:
+   ```bash
+   git fetch origin
+   git tag -s v1.0.0-alpha.1 origin/next -m "os-sbc 1.0.0-alpha.1"
+   git push origin v1.0.0-alpha.1
+   ```
+4. CI builds the tag and creates a GitHub **pre-release** whose package keeps
+   its revision (`os-sbc-1.0.0_N.pkg`). No track picks it up: firewalls on
+   the devel track already have the same build.
+5. Replace the generated notes: what the milestone delivered, what was
+   tested in the lab and on which OPNsense, Kamailio and rtpproxy versions,
+   the known limits, and how to install it from the devel track.
+   `gh release edit v1.0.0-alpha.1 --notes-file notes.md`
+6. Close the milestone and move its line in `ROADMAP.md` to **Resolved**.
 
 ## A. New major: cut `release/N.x` (first time for N.0.0)
 

@@ -19,6 +19,9 @@ related: [ADR-SBC-0004, ADR-SBC-0006, ADR-SBC-0011]
 > `-devel` plugins. The channel row for `next` and the `PLUGIN_DEVEL`
 > consequence below are historical. The rest of this ADR stands.
 
+> **Extended by ADR-SBC-0015 (2026-12-22):** alpha and beta milestones are
+> signed pre-release tags on `next`, whose packages stay on the devel track.
+
 ## Context
 
 The 2019 Makefile says `PLUGIN_VERSION=0.1` and was never released. OPNsense
