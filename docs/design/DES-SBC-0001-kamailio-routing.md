@@ -380,7 +380,10 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   allow-list plus trunk networks;
 - pass UDP to (self) on the relay range, from any source.
 
-No rules for the LAN side; OPNsense's LAN defaults already allow it.
+No rules for the PBX side. OPNsense's original LAN interface allows the
+PBX by default, but an extra interface (OPT1, a VLAN) starts with no pass
+rules, so a PBX there needs one written by hand (RB-SBC-0004, #74). Only the
+PBX is answered from that side anyway: Kamailio checks it (#64).
 
 Fields confirmed on OPNsense 26.7 (2026-12-21), for the relay range:
 
