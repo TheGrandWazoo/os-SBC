@@ -1,0 +1,15 @@
+# Cases for run_profile.py (DES-SBC-0002). Addresses: README.md.
+name = "ip-auth-basic"
+imitates = "a simple IP-authenticated trunk: signalling and media from the same address"
+
+[[case]]
+id = "I-TRK-1"
+title = "inbound to a DID, media from the trunk's own address"
+carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.100.1:5060",
+           "--sdp", "198.51.100.10"]
+
+[[case]]
+id = "I-TRK-3"
+title = "outbound through the default trunk, media from the trunk's own address"
+carrier = ["carrier-answer", "--listen", "198.51.100.10:5060", "--answer", "198.51.100.10"]
+pbx = ["pbx-call", "--listen", "192.168.202.20:5090", "--sbc", "192.168.202.1:5060"]

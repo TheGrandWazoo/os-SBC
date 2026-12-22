@@ -77,8 +77,10 @@ collects the source of every package it hosts into
 `deps` workflow uploads the tarball with the packages. See
 [SOURCE.md](../../SOURCE.md).
 
-**Carrier media tests** (I-TRK-4 to I-TRK-6, S-5) use the carrier simulator
-in `deploy/lab/carriers/` (DES-SBC-0002). Its legs check that every RTP
+**Carrier media tests** (I-TRK-1, I-TRK-3 to I-TRK-6, S-5) use the carrier
+simulator in `deploy/lab/carriers/` (DES-SBC-0002), through carrier
+profiles that `run_profile.py` runs and judges: `ip-auth-basic` (the
+baseline) and `split-media`. Its legs check that every RTP
 packet comes back through the relay, so a run passes or fails without
 anyone listening. CI can't run it: the service test's rtpproxy advertises a
 documentation address that no RTP can reach.
