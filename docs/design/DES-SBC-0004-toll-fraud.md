@@ -6,7 +6,7 @@ status: draft
 date: 2026-12-22
 owners: [Kevin Adams]
 delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016]
-related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001]
+related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007]
 ---
 
 # DES-SBC-0004: Toll-fraud controls
@@ -21,7 +21,8 @@ related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, P
 > (REFER and redirects). Every refusal is logged, and alerts go out as
 > syslog lines that OPNsense's Monit or remote syslog can pass on. We use
 > Kamailio's own modules (`dialog` profiles, `htable`, `mtree`), not code of
-> our own. Items marked **[verify]** need a lab spike before implementation.
+> our own. The lab confirmed the design on 2026-12-22 (#97, RES-SBC-0007),
+> with changes to the number rules, the policy files and alert delivery.
 
 Related reading: [DES-SBC-0001](DES-SBC-0001-kamailio-routing.md) (routing),
 [DES-SBC-0003](DES-SBC-0003-monitoring.md) (live view and logs),
@@ -80,8 +81,8 @@ flowchart TD
 ## 2. The dialled number
 
 The number is the Request-URI user part (`$rU`). Carriers route on the
-Request-URI, not on To. **[verify]** that Flowroute ignores a To header
-that differs from the Request-URI.
+Request-URI, not on To (RFC 3261 8.1.1.1). Flowroute's specification
+confirms it; it doesn't say whether To is ever read (RES-SBC-0007 F-15).
 
 1. **Scheme:** the Request-URI must be `sip:` or `sips:`. A `tel:` URI is
    refused.
@@ -102,13 +103,21 @@ that differs from the Request-URI.
 | North American (NANP), the default | `NXXNXXXXXX` (10 digits) | `+1NXXNXXXXXX` |
 | | `1NXXNXXXXXX` | `+1NXXNXXXXXX` |
 | | `011` + number | `+` + number |
+| | 11 to 15 digits not starting with `1` (country code and number, the form Flowroute expects) | `+` + number |
 | | `+` + number | unchanged |
 | | 3 digits (`N11`), `0`, `00`, `01…` other than 011 | unchanged; class "service" (section 3) |
 | Other | anything | separators removed only; no classes, allow-list only (section 3) |
 
 The normalised number is used only for checking. The Request-URI goes to
 the carrier exactly as the PBX sent it, because carriers want different
-formats.
+formats. Flowroute, for example, wants `1NPANXXXXXX` and international
+numbers as country code and number, with neither `+` nor `011`
+(RES-SBC-0007 F-16).
+
+A bare number of 11 to 15 digits is not otherwise valid in NANP dialling,
+so reading it as international is unambiguous. Without this rule, every
+allowed international call to such a carrier would be "unknown" and
+refused.
 
 ## 3. Destination policy (FR-SBC-SEC-0012)
 
@@ -165,10 +174,23 @@ high-risk countries and satellite ranges.
 
 - Each tree's values are `allow` or `deny` for the per-trunk lists, and a
   class name for the plan tree.
-- **[verify]** `mtree` with `db_text` on FreeBSD:
-  - the file layout;
-  - that `+` is accepted in `char_list`;
-  - `mt_match` mode 0 returns the longest match.
+- **Confirmed in the lab** (RES-SBC-0007 F-1 to F-7):
+  - `char_list` is `0123456789+`, and `mt_match` mode 0 returns the longest
+    match;
+  - the `db_text` columns must be `id(int,auto) tprefix(string)
+    tvalue(string)`. `str` makes `mtree` refuse to start;
+  - the files sit in a directory under `/usr/local/etc/kamailio/` that the
+    `kamailio` user can read, with a `version` table beside them;
+  - `db_text` runs in `db_mode` 1, so `mtree.reload` picks up a changed
+    file.
+- **Errors show only at start-up.** `kamailio -c` doesn't load the tables,
+  and `mtree.reload` answers `Ok` even for a broken or missing file. A
+  missing file stops Kamailio starting, which fails closed. So:
+  - the template renders only lines it has validated;
+  - T-FRAUD-2 parses every rendered file;
+  - Apply restarts Kamailio rather than relying on a reload, so a bad file
+    shows as a failed start in the UI instead of being skipped
+    silently.
 
 ## 4. Limits (FR-SBC-SEC-0011)
 
@@ -182,8 +204,9 @@ Per-trunk settings:
 
 - **Concurrent:** a `dialog` profile with a value, `trunk_out` keyed by the
   trunk's UUID. `get_profile_size()` before `set_dlg_profile()`. Ringing
-  calls count. **[verify]** that an early dialog is in the profile, and that
-  a CANCEL or a failed call leaves it.
+  calls count. Confirmed: the call counts from `set_dlg_profile()` in the
+  request route, and leaves the profile after a BYE, CANCEL, 4xx or timeout
+  (RES-SBC-0007 F-8).
 - **Per hour:** a sliding window of twelve 5-minute buckets in an `htable`
   (`fraud`, autoexpire 65 minutes). The key is
   `out:<trunk uuid>:<$Ts / 300>`, and the sum of the last twelve buckets is
@@ -214,8 +237,13 @@ to place a call itself (THR-SBC-0028):
   carriers follow it and place the call. The failure route replaces a 3xx
   from the PBX on a `trunk-in` call with **480**. FreePBX forwards calls by
   placing a new outbound call, which goes through the policy.
-- **[verify]** that `t_reply()` in `failure_route` replaces a 3xx before it
-  is sent upstream.
+- **Confirmed** (RES-SBC-0007 F-9, F-10):
+  - the carrier gets only the 480, without the redirect's Contact;
+  - a REFER from the PBX has the trunk's address as its next hop after
+    `loose_route()`, so the check is `$nh(d)` against the trunk addresses;
+  - refusing the REFER keeps the call up;
+  - Flowroute doesn't support REFER anyway (F-17), but other carriers
+    may.
 
 ## 6. Kill switch (FR-SBC-SEC-0014, beta.1)
 
@@ -271,11 +299,20 @@ os-sbc ALERT <kind>: <details>
   - **Email:** a Monit service of type **File** on
     `/var/log/sbc/latest.log` with a **FileContent** test,
     `content = "os-sbc ALERT"`, action **Alert**. A new runbook will give
-    the steps. **[verify]** that Monit follows `latest.log` when it moves to
-    the next day's file.
+    the steps.
+    - Monit raises one alert per check cycle for all the new alert lines,
+      and follows `latest.log` to the next day's file.
+    - OPNsense moves `latest.log` only when `log_archive` runs, at one
+      minute past every hour. So an alert early in a new day can reach
+      Monit up to about an hour late. It is never lost, and the log viewer
+      shows it at once (RES-SBC-0007 F-11, F-12). This is accepted for
+      1.0, and the runbook and the README say so.
   - **Remote syslog:** a System > Settings > Logging destination.
-    **[verify]** that the `sbc` local application can be picked, or that
-    level `alert` with program `kamailio` works.
+    - **The hook:** os-sbc adds `sbc_syslog()`, returning the facilities
+      `kamailio` and `rtpproxy`. Without it the SBC isn't offered in the
+      destination's Applications list (F-13).
+    - **Alerts only:** pick "sbc (kamailio)" and level `alert`. Kamailio's
+      `L_ALERT` lines arrive as severity Alert (F-14).
 - The existing ban line (`os-sbc: banned ...`, already `L_ALERT`) keeps its
   wording. The alert lines are additional.
 
@@ -323,15 +360,13 @@ kill switch is on.
 
 ## Open items before implementation
 
-1. **[verify]** in a lab spike (as #92 did for monitoring):
-   - `mtree` with `db_text` (section 3);
-   - dialog profiles with early dialogs (section 4);
-   - `t_reply()` over a 3xx (section 5);
-   - Monit following `latest.log`, and the remote syslog selection
-     (section 7);
-   - Flowroute routing on the Request-URI (section 2).
-2. Kevin to confirm the defaults: 10 concurrent and 60 per hour per trunk,
-   warn at 80%, ban burst 5, authentication burst 20.
+1. ~~Lab spike for the [verify] items~~ **done** 2026-12-22 (#97,
+   RES-SBC-0007). Changes:
+   - bare international numbers (section 2);
+   - policy file format and error handling (section 3);
+   - Monit's late alerts and the `sbc_syslog()` hook (section 7).
+2. ~~Defaults~~ **confirmed** by Kevin 2026-12-22: 10 concurrent and 60 per
+   hour per trunk, warn at 80%, ban burst 5, authentication burst 20.
 3. Decide later: a button to end the active outbound calls on a trunk
    (`dlg.end_dlg`), with the kill switch or on its own.
 4. Decide later: whether to raise an alert for every emergency call, as
@@ -357,8 +392,11 @@ number:
   plain_number_regex: '^\+?[0-9]{1,15}$'
   normalised_to: E.164 with leading +
   numbering_plans: [nanp, other]
+  nanp_bare_international: "11 to 15 digits not starting with 1 -> +digits"
 policy:
   module: mtree (db_text files rendered from config.xml)
+  files: {dir: "/usr/local/etc/kamailio/ (kamailio-readable subdirectory)", header: "id(int,auto) tprefix(string) tvalue(string)", db_mode: 1, char_list: "0123456789+", version_table: true}
+  errors: "seen only at start-up; Apply restarts Kamailio; T-FRAUD-2 parses every rendered file"
   fallback: regex in kamailio.cfg
   nanp_classes: {domestic: allow, toll-free: allow, international: deny, premium: deny, service: deny, unknown: deny}
   per_trunk: [allow_international, allow_premium, allowed_prefixes, denied_prefixes]
@@ -374,6 +412,8 @@ alerts:
   kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch]
   suppression_s: 300
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
+  syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"
+  monit_delay_after_midnight: "up to about 1 hour (latest.log moved by log_archive at minute 1)"
 kill_switch: {setting: general.outbound_block, runtime: "htable sbcctl=>outbound_block via htable.seti", acl: page-services-sbc, milestone: 1.0.0-beta.1}
 build_conf_modules_added: [mtree, db_text]
 tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]

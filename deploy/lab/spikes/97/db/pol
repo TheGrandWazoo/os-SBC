@@ -1,0 +1,6 @@
+id(int,auto) tprefix(string) tvalue(string)
+1:+1:domestic
+2:+1876:deny
+3:+44:allow
+4:+1900:premium
+5:+33:deny

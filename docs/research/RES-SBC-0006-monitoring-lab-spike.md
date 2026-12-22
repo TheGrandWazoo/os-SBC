@@ -9,7 +9,7 @@ issue: 92
 informs: [DES-SBC-0003, DES-SBC-0001, TM-SBC-0001]
 environment: {opnsense: 26.7.11p3, freebsd: 15.1-RELEASE-p8, os-sbc: 1.0.0_117, kamailio: 6.1.3, rtpproxy: 3.1.1, python: 3.13.18, freepbx: 17}
 artifacts: "deploy/lab/spikes/92/"
-related: [DES-SBC-0003, DES-SBC-0002, THR-SBC-0017, THR-SBC-0018, FR-SBC-MON-0001, FR-SBC-MON-0002, FR-SBC-MON-0003, FR-SBC-MON-0004, FR-SBC-SEC-0006]
+related: [DES-SBC-0003, DES-SBC-0002, RES-SBC-0007, THR-SBC-0017, THR-SBC-0018, FR-SBC-MON-0001, FR-SBC-MON-0002, FR-SBC-MON-0003, FR-SBC-MON-0004, FR-SBC-SEC-0006]
 ---
 
 # RES-SBC-0006: Monitoring design checked in the lab
@@ -185,6 +185,19 @@ DES-SBC-0003 now uses the FIFO. The probe is
 `deploy/lab/spikes/92/fifo_probe.py`. The lab was restored afterwards, and
 the probe's files were removed.
 
+## Update 2026-12-22: F-15 was the simulator
+
+The toll-fraud spike (#97, RES-SBC-0007) reproduced F-15: six back-to-back
+bad-password runs counted two failures. A capture on the LAN side showed
+that in the uncounted runs the simulator never sent its INVITE with
+credentials. It took a retransmitted copy of the first 401, still queued,
+as the reply to the retry, and gave up. The SBC counted every failure that
+reached it.
+
+`carrier_sim.py` now matches replies by CSeq, and four back-to-back runs
+count four failures. `tests/test_carrier_sim.py` has a regression test
+(RES-SBC-0007 F-18). F-15 stays as recorded; F-20 below closes it.
+
 ## Machine-readable
 
 ```yaml
@@ -276,4 +289,9 @@ findings:
     result: refuted
     note: "Added 2026-12-22. A challenged INVITE's dialog shows for seconds as state 5 with start_ts 0 and no variables"
     affects: [FR-SBC-MON-0001, DES-SBC-0003]
+  - id: F-20
+    claim: "The F-15 undercount is in the SBC's authentication-failure counting"
+    result: refuted
+    note: "Added 2026-12-22 from RES-SBC-0007 F-18: the lab simulator never sent its retry with credentials; fixed in carrier_sim.py"
+    affects: [FR-SBC-SEC-0006]
 ```
