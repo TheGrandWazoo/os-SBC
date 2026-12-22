@@ -13,7 +13,10 @@
 # 5. Prove it: on an empty pkg database with only OPNsense and our output as
 #    repositories, `pkg install -n` must resolve every package.
 #
-# Output: work/deps/*.pkg and work/deps/manifest.json.
+# 6. Collect the complete source of every package we host (GPL, #61).
+#
+# Output: work/deps/*.pkg, work/deps/manifest.json and
+# work/deps/os-sbc-deps-source.tar.
 
 set -eu
 
@@ -163,6 +166,49 @@ done
 ${VPKG} install -n -y opnsense $(for PORT in ${PORTS}; do make -C "/usr/ports/${PORT}" -V PKGBASE; done)
 rm -f "${OUT}/meta" "${OUT}/meta.conf" "${OUT}/packagesite.pkg" "${OUT}/data.pkg" "${OUT}/filesite.pkg"
 
+# Kamailio is GPLv2: whoever distributes the binaries must offer the source
+# from the same place (#61, NFR-SBC-0010, SOURCE.md). Collect it from this
+# build's own ports tree and settings, so it cannot drift from the packages.
+echo ">>> Source for every package we host"
+SRCNAME=os-sbc-deps-source
+SRCTREE="${TMP}/${SRCNAME}"
+DISTDIR="$(make -C /usr/ports/net/kamailio -V DISTDIR)"
+mkdir -p "${SRCTREE}/distfiles" "${SRCTREE}/ports"
+{
+    echo "Source for the packages os-SBC hosts in the KSA package repository."
+    echo "See https://github.com/TheGrandWazoo/os-SBC/blob/next/SOURCE.md"
+    echo
+    echo "OPNsense release: ${OPNSENSE_RELEASE}"
+    echo "Ports tree: https://github.com/opnsense/ports tag ${OPNSENSE_RELEASE}, commit $(git -C /usr/ports rev-parse HEAD)"
+    echo "Built on: $(uname -sr)"
+    echo
+    echo "package version | port origin | distfiles"
+} > "${SRCTREE}/SOURCE.txt"
+# make in the current package's port, with its flavour if it has one.
+pmake() { make -C "/usr/ports/${ORIGIN}" ${FLAVOR:+"FLAVOR=${FLAVOR}"} "$@"; }
+for NAME in $(sort -u "${TMP}/host"); do
+    ORIGIN="$(pkg query '%o' "${NAME}")"
+    FLAVOR="$(pkg annotate --show --quiet "${NAME}" flavor 2> /dev/null || true)"
+    # Fetches anything missing and checks every file against distinfo.
+    pmake checksum
+    SUB="$(pmake -V DIST_SUBDIR)"
+    FILES="$(pmake -V ALLFILES)"
+    [ -n "${FILES}" ] || { echo "FAILED: ${NAME} (${ORIGIN}) has no distfiles to publish"; exit 1; }
+    mkdir -p "${SRCTREE}/distfiles/${SUB}"
+    for F in ${FILES}; do
+        mkdir -p "$(dirname "${SRCTREE}/distfiles/${SUB}/${F}")"
+        cp "${DISTDIR}/${SUB}/${F}" "${SRCTREE}/distfiles/${SUB}/${F}"
+    done
+    tar -C /usr/ports --exclude work --exclude 'work-*' -cf - "${ORIGIN}" | tar -C "${SRCTREE}/ports" -xf -
+    echo "${NAME} $(pkg query '%v' "${NAME}") | ${ORIGIN}${FLAVOR:+@${FLAVOR}} | ${FILES}" >> "${SRCTREE}/SOURCE.txt"
+done
+tar -C /usr/ports -cf - Mk Keywords | tar -C "${SRCTREE}/ports" -xf -
+cp /etc/make.conf "${SRCTREE}/make.conf"
+cp "${SRC}/deps/build.conf" "${SRC}/deps/make.conf.local" "${SRC}/.github/scripts/build-deps.sh" "${SRCTREE}/"
+tar -C "${TMP}" -cf "${OUT}/${SRCNAME}.tar" "${SRCNAME}"
+cat "${SRCTREE}/SOURCE.txt"
+ls -l "${OUT}/${SRCNAME}.tar"
+
 ABI="$(pkg query -F "$(find "${OUT}" -name '*.pkg' | head -n 1)" '%q')"
 {
     printf '{"series": "%s", "abi": "%s", "opnsense_release": "%s", "packages": [' \
@@ -172,7 +218,7 @@ ABI="$(pkg query -F "$(find "${OUT}" -name '*.pkg' | head -n 1)" '%q')"
         printf '%s"%s"' "${SEP}" "${P}"
         SEP=", "
     done
-    printf ']}\n'
+    printf '], "source": "%s.tar"}\n' "${SRCNAME}"
 } > "${OUT}/manifest.json"
 cat "${OUT}/manifest.json"
 rm -rf "${TMP}"
