@@ -1,0 +1,20 @@
+{
+ "jsonrpc": "2.0",
+ "result": [
+  {
+   "name": "ipban",
+   "slots": 256,
+   "all": 1,
+   "min": 0,
+   "max": 1
+  },
+  {
+   "name": "authfail",
+   "slots": 256,
+   "all": 0,
+   "min": 0,
+   "max": 0
+  }
+ ],
+ "id": 1
+}

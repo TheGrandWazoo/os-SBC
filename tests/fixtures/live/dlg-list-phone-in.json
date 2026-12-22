@@ -1,0 +1,78 @@
+{
+ "jsonrpc": "2.0",
+ "result": [
+  {
+   "h_entry": 2533,
+   "h_id": 9897,
+   "ref": 1,
+   "call-id": "81084e77bb4753f9@sim",
+   "from_uri": "sip:1001@198.51.100.1",
+   "to_uri": "sip:*43@198.51.100.1",
+   "state": 5,
+   "start_ts": 0,
+   "init_ts": 1797958959,
+   "end_ts": 1797958959,
+   "duration": 1797958959,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 640,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "798d960c",
+    "contact": "sip:carrier@198.51.100.11:5070",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:198.51.100.1:5060"
+   },
+   "callee": {
+    "tag": null,
+    "contact": null,
+    "cseq": null,
+    "route_set": null,
+    "socket": null
+   },
+   "profiles": [],
+   "variables": []
+  },
+  {
+   "h_entry": 2533,
+   "h_id": 9898,
+   "ref": 2,
+   "call-id": "81084e77bb4753f9@sim",
+   "from_uri": "sip:1001@198.51.100.1",
+   "to_uri": "sip:*43@198.51.100.1",
+   "state": 4,
+   "start_ts": 1797958960,
+   "init_ts": 1797958960,
+   "end_ts": 0,
+   "duration": 1,
+   "timeout": 1797980560,
+   "lifetime": 21600,
+   "dflags": 643,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "798d960c",
+    "contact": "sip:carrier@198.51.100.11:5070",
+    "cseq": "2",
+    "route_set": "",
+    "socket": "udp:198.51.100.1:5060"
+   },
+   "callee": {
+    "tag": "86559589-8ffa-44c4-8c68-288b54e7aa12",
+    "contact": "sip:192.168.202.20:5060",
+    "cseq": "0",
+    "route_set": "",
+    "socket": "udp:192.168.202.1:5060"
+   },
+   "profiles": [],
+   "variables": [
+    {
+     "sbc_dir": "phone-in"
+    }
+   ]
+  }
+ ],
+ "id": 1
+}

@@ -1,0 +1,81 @@
+{
+ "jsonrpc": "2.0",
+ "result": [
+  {
+   "h_entry": 105,
+   "h_id": 11073,
+   "ref": 2,
+   "call-id": "5736fa1a9eee5c5e@sim",
+   "from_uri": "sip:carrier@198.51.100.10:5070",
+   "to_uri": "sip:7000@198.51.100.1",
+   "state": 4,
+   "start_ts": 1797958897,
+   "init_ts": 1797958897,
+   "end_ts": 0,
+   "duration": 4,
+   "timeout": 1797980498,
+   "lifetime": 21600,
+   "dflags": 643,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "2e4e42fe",
+    "contact": "sip:carrier@198.51.100.10:5070",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:198.51.100.1:5060"
+   },
+   "callee": {
+    "tag": "1f0f3420-52ab-40b8-b57f-7ec9ecb742a4",
+    "contact": "sip:192.168.202.20:5062",
+    "cseq": "0",
+    "route_set": "",
+    "socket": "udp:192.168.202.1:5062"
+   },
+   "profiles": [],
+   "variables": [
+    {
+     "sbc_trunk": "e468a94a-b9b3-4049-adbf-85f00b6927ac"
+    },
+    {
+     "sbc_dir": "trunk-in"
+    }
+   ]
+  },
+  {
+   "h_entry": 3875,
+   "h_id": 4784,
+   "ref": 1,
+   "call-id": "10f631d1da8300f0@pbx",
+   "from_uri": "sip:pbx@192.168.202.20",
+   "to_uri": "sip:15550100@192.168.202.1",
+   "state": 5,
+   "start_ts": 1797958893,
+   "init_ts": 1797958887,
+   "end_ts": 1797958900,
+   "duration": 7,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 647,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "f702badc",
+    "contact": "sip:pbx@192.168.202.20:5090",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:192.168.202.1:5060"
+   },
+   "callee": {
+    "tag": "200be6cb",
+    "contact": "sip:carrier@198.51.100.10:5060;alias=198.51.100.10~5060~1",
+    "cseq": "0",
+    "route_set": "",
+    "socket": "udp:198.51.100.1:5060"
+   },
+   "profiles": [],
+   "variables": []
+  }
+ ],
+ "id": 1
+}

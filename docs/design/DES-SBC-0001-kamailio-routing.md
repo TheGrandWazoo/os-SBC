@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -160,7 +160,10 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   Each failure is logged at notice level with the method, code and count.
 - **Banning:** at the Nth failure the source goes into `htable` `ipban`,
   whose `autoexpire` is the ban time, and its count is cleared. The ban is
-  logged once at alert level, for the alerts of FR-SBC-SEC-0013.
+  logged once at alert level, for the alerts of FR-SBC-SEC-0013. From
+  alpha.2 the ban's value is its start time (`$Ts`), not `1`, so the live
+  view can show when it ends: `htable.dump` has no expiry
+  (RES-SBC-0006 F-7, #90).
 - **Effect:** REGISTER, INVITE or anything else from a banned WAN source is
   dropped silently in REQINIT, so neither the attacker nor the PBX sees it.
   Requests already in progress finish.
@@ -390,6 +393,11 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
   [DES-SBC-0003](DES-SBC-0003-monitoring.md) (#90).
 - Dialog default timeout: 6 hours, so a call that never sees a BYE does not
   stay in the live view forever.
+- The PBX's 401 or 407 to an INVITE ends a dialog, which `dialog` counts as
+  failed even when the retried call succeeds. The failure route counts these
+  with `update_stat("sbc:challenged_invites", "+1")` (`statistics` module,
+  reported as `script:sbc:challenged_invites`), so the live view can leave
+  them out of failed calls (RES-SBC-0006 F-6).
 
 ## 8. Firewall rules (FR-SBC-MEDIA-0002)
 

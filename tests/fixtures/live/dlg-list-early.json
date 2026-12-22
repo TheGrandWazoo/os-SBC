@@ -1,0 +1,47 @@
+{
+ "jsonrpc": "2.0",
+ "result": [
+  {
+   "h_entry": 3875,
+   "h_id": 4784,
+   "ref": 1,
+   "call-id": "10f631d1da8300f0@pbx",
+   "from_uri": "sip:pbx@192.168.202.20",
+   "to_uri": "sip:15550100@192.168.202.1",
+   "state": 2,
+   "start_ts": 0,
+   "init_ts": 1797958887,
+   "end_ts": 0,
+   "duration": 0,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 640,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "f702badc",
+    "contact": "sip:pbx@192.168.202.20:5090",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:192.168.202.1:5060"
+   },
+   "callee": {
+    "tag": null,
+    "contact": null,
+    "cseq": null,
+    "route_set": null,
+    "socket": null
+   },
+   "profiles": [],
+   "variables": [
+    {
+     "sbc_trunk": "e468a94a-b9b3-4049-adbf-85f00b6927ac"
+    },
+    {
+     "sbc_dir": "trunk-out"
+    }
+   ]
+  }
+ ],
+ "id": 1
+}

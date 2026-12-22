@@ -1,0 +1,5 @@
+sbc3232 sessions created: 12
+active sessions: 2
+active streams: 4
+packets received: 11317
+packets transmitted: 11317
