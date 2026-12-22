@@ -154,6 +154,15 @@ def test_contacts_and_show() -> None:
     assert "Server" not in result.stdout
 
 
+def test_extra_headers() -> None:
+    r = Responder("401 Unauthorized")
+    result = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "REGISTER", "--expect", "401",
+                   "--header", 'Authorization: Digest username="1001", response="x"', "--header", "X-Test: 1")
+    r.close()
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert 'Authorization: Digest username="1001", response="x"\r\nX-Test: 1\r\n' in r.request
+
+
 def test_tcp_reads_several_replies_in_one_segment() -> None:
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))

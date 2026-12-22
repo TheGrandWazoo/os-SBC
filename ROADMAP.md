@@ -30,7 +30,7 @@ several milestones gets an `epic` issue.
 - ~~Automatic pf rule for SIP and the relay range~~ (#54)
 - ~~Inbound and outbound trunk calls with media relay~~ (#55); ~~remote phone registration and calls~~ (#56)
 - Kamailio and rtpproxy built and published to the devel track
-- Ban password guessers the PBX can't see; only the PBX may talk to the SBC from the LAN; hostile-input template tests
+- ~~Ban password guessers the PBX can't see~~ (#57); ~~only the PBX may talk to the SBC from the LAN~~ (#64); ~~hostile-input template tests~~ (#57)
 - ~~Carriers with separate media servers (AT&T style): media follows the SDP, including media that moves at 183, 200 and re-INVITE~~ (#48, RES-SBC-0004)
 - ~~Spike: rtpproxy latching and RTP bleed~~ (#10, RES-SBC-0004)
 - FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007
@@ -64,7 +64,7 @@ several milestones gets an `epic` issue.
 - Per-trunk statistics and health checks (OPTIONS pings), trunk failover
 - Prometheus exporter / OPNsense monitoring integration
 - "Report a problem" widget in the GUI: gathers what the #63 issue form requires (os-sbc, OPNsense, Kamailio and rtpproxy versions, HA state, a short SIP trace with credentials and numbers removed) so a report never lands as `needs-info` (low priority, Kevin 2026-12-21)
-- Auto-ban attackers into a pf table (fail2ban style)
+- Auto-ban attackers into a pf table (fail2ban style), fed by the SBC's own auth-failure bans (#57)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)
@@ -94,4 +94,5 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | Research notes added as a doc kind with checker support; spike #9 findings moved into RES-SBC-0001 | ADR-SBC-0013, RES-SBC-0001, #38 |
 | 2026-12-21 | Trunk hostnames: allowed for sending (resolved by Kamailio at send time); inbound trust only from each trunk's inbound networks, never DNS | DES-SBC-0001, #9 |
 | 2026-12-21 | Remote phones reached by Contact rewrite instead of Path: works with any PBX that stores the Contact it is given; qualify, calls and multi-device confirmed in the lab | ADR-SBC-0008, RES-SBC-0002, #44 |
+| 2026-12-21 | WAN sources that keep failing the PBX's authentication are banned in Kamailio (first challenges, stale nonces and trunks never count; CrowdSec has no Kamailio parser); every templated value is checked again and sbc.conf is shell-quoted, proven by hostile-input fixtures in CI | DES-SBC-0001, #57 |
 | 2026-12-21 | Carrier media follows the carrier's SDP (trunk flag `r`), so separate and moving media servers work; no symmetric latching, which let an early attacker take a call's audio; carriers whose RTP doesn't match their SDP move to beta.1 | RES-SBC-0004, #48, #10 |

@@ -1,13 +1,13 @@
 <?xml version="1.0"?>
 <!-- Minimal OPNsense config for template tests: SBC enabled, WAN vtnet0, LAN vtnet1,
-     double NAT (advertised address), a PBX and two trunks. Documentation addresses only. -->
+     double NAT (advertised address), ban settings, a PBX and two trunks. Documentation addresses only. -->
 <opnsense>
   <interfaces>
     <wan><if>vtnet0</if></wan>
     <lan><if>vtnet1</if></lan>
   </interfaces>
   <OPNsense>
-    <SBC version="1.2.0">
+    <SBC version="1.3.0">
       <general>
         <enabled>1</enabled>
         <external_interface>wan</external_interface>
@@ -17,6 +17,11 @@
         <rtp_port_max>31000</rtp_port_max>
         <advertised_address>203.0.113.10</advertised_address>
       </general>
+      <security>
+        <auth_fail_limit>3</auth_fail_limit>
+        <auth_fail_window>5</auth_fail_window>
+        <ban_time>30</ban_time>
+      </security>
       <pbx>
         <address>192.0.2.20</address>
         <port>5060</port>

@@ -63,6 +63,35 @@ if [ "${SBC_ENABLED}" != "1" ]; then
     exit 0
 fi
 
+# The template already checks and quotes every value; check again before
+# they go into sbc-local.cfg and rc.conf.d (NFR-SBC-0007, DES-SBC-0001 2).
+is_port()
+{
+    case "${1}" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    [ "${1}" -ge 1 ] && [ "${1}" -le 65535 ]
+}
+
+is_ipv4()
+{
+    case "${1}" in
+        *[!0-9.]*|.*|*.|*..*) return 1 ;;
+    esac
+    [ "$(echo "${1}" | tr -cd . | wc -c | tr -d ' ')" -eq 3 ]
+}
+
+if ! is_port "${SBC_RTP_MIN:-}" || ! is_port "${SBC_RTP_MAX:-}"; then
+    echo "os-sbc: invalid media port range in ${CONF}; not starting" >&2
+    disable
+    exit 1
+fi
+if [ -n "${SBC_EXT_ADV}" ] && ! is_ipv4 "${SBC_EXT_ADV}"; then
+    echo "os-sbc: invalid advertised address in ${CONF}; not starting" >&2
+    disable
+    exit 1
+fi
+
 # First IPv4 address of an interface (IPv6 is on the roadmap).
 ipv4()
 {

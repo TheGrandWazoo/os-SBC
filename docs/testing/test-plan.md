@@ -60,7 +60,16 @@ trunk), I-NEG-2 (REGISTER from the PBX gets 403), I-SEC-4 (non-PBX LAN
 sender dropped), the Contact rewrite of I-REG-1 (several Contacts,
 `Contact: *`, no user or port, TCP, `sips:` refused) and the routing of
 I-REG-2 (the PBX reaches a registered phone with the phone's own URI).
-Media and calls with SIPp stay in the lab.
+Since #57 it also runs S-3: wrong passwords, INVITE failures and 403s ban a
+source, while first challenges, stale nonces and a trunk do not; a ban is
+listed and lifted with `kamcmd`. Ban expiry is left to the lab, since the
+shortest ban is a minute. Media and calls with SIPp stay in the lab.
+
+**Hostile input** (T-CFG-6): `check-templates.sh` renders
+`tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
+every field. The marker must not reach any generated file, each rendered
+config must pass `kamailio -c`, and sourcing `sbc.conf` must not run
+anything.
 
 **Carrier media tests** (I-TRK-4 to I-TRK-6, S-5) use the carrier simulator
 in `deploy/lab/carriers/` (DES-SBC-0002). Its legs check that every RTP
@@ -179,7 +188,7 @@ tests:
   - {id: S-1, level: security, proves: [FR-SBC-SEC-0001], title: "flood from one source is banned; other sources unaffected"}
   - {id: S-2, level: security, proves: [FR-SBC-SEC-0002], title: "scanner user agents get no response"}
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
-     pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires"}
+     pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh)"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
   - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
      pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
