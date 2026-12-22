@@ -109,6 +109,42 @@ outbound ones. The first profile is `split-media` (AT&T style, #48,
 RES-SBC-0004). The phone addresses .11 to .19 are shared with these legs;
 don't run phone tests at the same time.
 
+**Shape (#58).** Carriers are addresses on the one SIP host, not a VM
+each. The host already has .10 to .19 on lab-WAN, which is enough for
+several carriers at once, and the simulator needs nothing but Python. A
+carrier gets its own small VM (Terraform `for_each`, 1 vCPU, 512 MB, Debian)
+only when a profile needs what a shared host can't give it: its own TLS
+certificate and name, its own OS or SIP stack, or more addresses than are
+spare.
+
+**Profiles.** Each profile is a folder with a `README.md` (what it imitates,
+and where that came from: a capture with private details removed, or the
+carrier's interop guide) and a `profile.toml` that lists its cases. A case
+names the test it serves, the simulator arguments for the carrier side, the
+PBX stub's arguments when the call is outbound, and what to expect:
+
+- `expect = "pass"`: every phase passes;
+- `expect = "fail"` with `fail = [phases]`: exactly those phases fail, for
+  a gap the plan already knows about (I-TRK-6 until beta.1);
+- `no_bleed = true`: the attacker leg received nothing (S-5).
+
+**Runner.** `deploy/lab/carriers/run_profile.py` runs on the machine that
+runs Ansible. It copies the simulator to the SIP host and FreePBX over SSH,
+runs each case (carrier side first, then the PBX stub), and prints one line
+per case: whether the result matched what the profile expects. It exits 0
+only when every case matched, so a profile is a regression test. It is
+Python rather than an Ansible tag because each case has to start one side,
+wait, start the other, and compare output. Its logic is tested in CI with
+a fake SSH layer; the calls themselves only run in the lab.
+
+**Profiles so far:** `split-media` (AT&T style, #48) and `ip-auth-basic`,
+the baseline: an IP-authenticated trunk whose signalling and media come
+from the same address, as on a simple Flowroute-style trunk. Further
+carriers are added as problems are reported. Carrier habits the simulator
+can't play yet (DTMF by SIP INFO, session timers, PAI and Diversion, TCP
+and TLS, digest authentication towards the carrier) are added to it with
+the first profile that needs them.
+
 ## Open items
 
 1. ~~Proxmox decompresses bz2 for the `import` content type~~ **answered: no**
