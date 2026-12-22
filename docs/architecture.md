@@ -122,14 +122,17 @@ separate read-only ACL covers the live page, its API and the dashboard
 widget, but no settings or service control. Details:
 [DES-SBC-0003](design/DES-SBC-0003-monitoring.md).
 
-## Toll-fraud controls (alpha.2, planned)
+## Toll-fraud controls (alpha.2)
 
 Every call the PBX sends to a carrier passes one Kamailio route, where the
 SBC checks it before it becomes a dialog:
 1. Emergency numbers always pass.
-2. The kill switch blocks everything else.
+2. The kill switch blocks everything else (beta.1).
 3. The dialled number must be a plain number that the trunk's destination
-   policy allows (`mtree` prefix trees rendered from the settings).
+   policy allows. The policy is two `mtree` prefix trees, rendered from the
+   settings into `db_text` files in `/usr/local/etc/kamailio/sbc-policy/`:
+   the numbering plan's classes, and every trunk's allowed and denied
+   prefixes.
 4. The trunk's concurrent and hourly limits must have room (`dialog`
    profiles, `htable` counters).
 

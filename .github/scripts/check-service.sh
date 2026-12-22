@@ -33,6 +33,14 @@ mkdir -p "${SCRIPTS}" /usr/local/etc/sbc /usr/local/etc/kamailio
 cp "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.sh "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.py "${SCRIPTS}/"
 chmod 755 "${SCRIPTS}"/*.sh "${SCRIPTS}"/*.py
 cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+rm -rf /usr/local/etc/kamailio/sbc-policy
+cp -R "${SRC}/work/render/enabled/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
+# Kamailio logs to local0; keep its lines in a file of their own, so the
+# toll-fraud alerts can be checked (DES-SBC-0004 section 7).
+ALERT_LOG=/var/log/sbc-ci.log
+: > "${ALERT_LOG}"
+grep -q "${ALERT_LOG}" /etc/syslog.conf || printf 'local0.*\t\t\t\t\t\t%s\n' "${ALERT_LOG}" >> /etc/syslog.conf
+service syslogd restart || service syslogd onestart || echo "note: syslogd not restarted; alert lines are not checked"
 ifconfig lo1 create 2>/dev/null || true
 ifconfig lo1 inet 127.0.0.3/32 up
 ifconfig lo1 alias 192.0.2.20/32
@@ -132,7 +140,7 @@ echo ">>> Authentication-failure bans (S-3, FR-SBC-SEC-0006, DES-SBC-0001 4.1.1)
 AUTHZ='Authorization: Digest username="1001", realm="ci", nonce="n1", uri="sip:127.0.0.1", response="bad"'
 STALE='Authorization: Digest username="stale", realm="ci", nonce="n0", uri="sip:127.0.0.1", response="old"'
 kc() { kamcmd -s unix:/var/run/kamailio/kamailio_ctl "$@"; }
-for A in 66 67 68 69; do
+for A in 66 67 68 69 80 81; do
     ifconfig lo0 alias "198.51.100.${A}/32"
 done
 for I in 1 2 3 4; do
@@ -194,6 +202,22 @@ for LEFT in /var/run/kamailio/sbc_live_*; do
     [ ! -e "${LEFT}" ] || fail "live.py left a reply FIFO behind: ${LEFT}"
 done
 [ "$(stat -f %Sp /var/run/kamailio/kamailio_rpc.fifo)" = "prw-------" ] || fail "the JSON-RPC FIFO is not 0600"
+echo ">>> Toll fraud (I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-10; DES-SBC-0004)"
+# After the live view's counts above: these calls add failed dialogs.
+SBC_LAN=127.0.0.3 SBC_WAN=127.0.0.1 SBC_PORT=5070 PBX=192.0.2.20 TRUNK=198.51.100.5 \
+    BAN_SOURCES="198.51.100.80 198.51.100.81" ALERT_LOG="${ALERT_LOG}" sh "${SRC}/tests/check_fraud.sh" ||
+    fail "toll-fraud checks"
+LIVE_TRUNKS="$(live trunks)" || fail "live.py trunks"
+echo "${LIVE_TRUNKS}"
+"${PY}" - "${LIVE_TRUNKS}" <<'CHECK' || fail "live view Trunks table"
+import json, sys
+out = json.loads(sys.argv[1])
+assert out["status"] == "ok", out
+(trunk,) = out["trunks"]
+# 8 calls let through and 18 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
+assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, "last_hour": 8,
+                 "hourly_limit": 8, "refused_last_hour": 18}, trunk
+CHECK
 kc htable.delete ipban 198.51.100.66 || fail "kamcmd htable.delete"
 probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect 200 ||
     fail "the ban was not lifted"

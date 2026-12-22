@@ -10,7 +10,7 @@
     <lan><if>vtnet1</if></lan>
   </interfaces>
   <OPNsense>
-    <SBC version="1.3.0">
+    <SBC version="1.4.0">
       <general>
         <enabled>1</enabled>
         <external_interface>wan$(touch /tmp/os-sbc-PWNED)</external_interface>
@@ -19,11 +19,15 @@
         <rtp_port_min>30000"; touch /tmp/os-sbc-PWNED; "</rtp_port_min>
         <rtp_port_max>31000'; touch /tmp/os-sbc-PWNED; '</rtp_port_max>
         <advertised_address>203.0.113.10&#10;touch /tmp/os-sbc-PWNED</advertised_address>
+        <numbering_plan>nanp" PWNED</numbering_plan>
+        <emergency_numbers>911,112") || PWNED("</emergency_numbers>
       </general>
       <security>
         <auth_fail_limit>3;autoexpire=0 PWNED</auth_fail_limit>
         <auth_fail_window>5") PWNED</auth_fail_window>
         <ban_time>30&#10;#!define PWNED</ban_time>
+        <ban_burst>5;PWNED</ban_burst>
+        <auth_burst>20&#10;PWNED</auth_burst>
       </security>
       <pbx>
         <address>192.0.2.20"); exit; #PWNED</address>

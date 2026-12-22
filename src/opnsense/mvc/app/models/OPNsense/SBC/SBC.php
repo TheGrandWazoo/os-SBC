@@ -130,6 +130,22 @@ class SBC extends BaseModel
                     $trunk->inbound_networks->__reference
                 ));
             }
+
+            // Longest prefix wins between the two lists, so the same prefix
+            // in both has no defined meaning (DES-SBC-0004 section 3).
+            $split = function ($value) {
+                return array_filter(array_map('trim', explode(',', (string)$value)), 'strlen');
+            };
+            $both = array_intersect($split($trunk->allowed_prefixes), $split($trunk->denied_prefixes));
+            if (!empty($both)) {
+                $messages->appendMessage(new Message(
+                    sprintf(
+                        gettext('%s is in both the allowed and the denied prefixes; keep it in one.'),
+                        implode(', ', $both)
+                    ),
+                    $trunk->denied_prefixes->__reference
+                ));
+            }
         }
 
         return $messages;

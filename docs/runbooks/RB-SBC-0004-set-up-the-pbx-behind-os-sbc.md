@@ -160,6 +160,35 @@ Other PBXes: exempt `SBC_LAN` wherever the PBX blocks failed logins.
 3. Call the phone from another extension, and from the carrier. Then call
    out from the phone.
 
+### 5. Outbound calls and the toll-fraud checks
+
+From 1.0.0-alpha.2, every call the PBX sends to a carrier is checked before
+it leaves (DES-SBC-0004). The PBX's own controls still come first: os-sbc
+is the last check before the carrier, not the only one.
+
+- **Number format.** Send the number in the Request-URI as the carrier
+  wants it. os-sbc reads 10 digits, `1` + 10 digits, `011` + number, `+` +
+  number, and country code + number with no prefix (Flowroute's form), and
+  passes the Request-URI on unchanged.
+- **Caller-ID privacy.** Don't prefix numbers with `*67` or `#31#`: os-sbc
+  refuses anything that isn't a plain number. Send privacy as a header
+  instead. On FreePBX, set the outbound route's or trunk's CallerID
+  privacy, which sends `Privacy: id`.
+- **Transfers to outside numbers.** Let the PBX place the second call
+  itself. os-sbc refuses a REFER towards a carrier with 403, so the carrier
+  never dials for you (FR-SBC-SEC-0016). Asterisk and FreePBX carry out a
+  phone's transfer themselves, so this normally changes nothing. A
+  dialplan `Transfer()` on the carrier's channel sends a REFER, and it fails.
+- **Call forwarding.** Forward by placing a new outbound call (FreePBX's
+  normal Follow Me and Call Forward do this), not with a 302 to the
+  carrier. os-sbc turns a 302 on a carrier call into 480.
+- **Limits.** Each trunk allows 10 concurrent outbound calls and 60 new
+  ones an hour by default. A busy site raises them per trunk (**Services >
+  SBC > Trunks**) after an upgrade from alpha.1. With a second outbound
+  route on the PBX, a call refused with 503 by one trunk can try the other.
+- **Alerts.** To get an email when calls are refused, follow
+  [RB-SBC-0005](RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md).
+
 ## If something goes wrong
 
 - **Every trunk call and remote phone stops at once, after failed logins
@@ -205,6 +234,28 @@ Other PBXes: exempt `SBC_LAN` wherever the PBX blocks failed logins.
   most home and office routers, or turn off any port randomisation on the
   phone's own firewall. For phones on mobile data, a VPN to the firewall
   (WireGuard or OpenVPN) avoids the NAT altogether (#85).
+- **Outbound calls get 403 "Destination not allowed":** the trunk's
+  destination policy refused the number. **Services > SBC > Log File**,
+  searched for `destination-denied`, shows the number as os-sbc read it and
+  its class:
+  - `international` or `premium`: tick **Allow international** or **Allow
+    premium rate** on the trunk, or add the prefix (such as `+44`) to
+    **Allowed prefixes**;
+  - `not-a-number`: the PBX sent letters, `*`, `#` or `%`, often a `*67`
+    privacy prefix (step 5);
+  - `unknown`: a North American number with a bad area code or too few
+    digits; check the PBX's dial pattern;
+  - `service`: a short number such as `411`, refused unless allowed by
+    prefix;
+  - `none`: the numbering plan is **Other**, and only allowed prefixes pass.
+- **Outbound calls get 503 "Outbound call limit reached":** the trunk's
+  concurrent or hourly limit is used up (`limit-concurrent` or
+  `limit-hourly` in the log). **Services > SBC > Live calls** shows each
+  trunk's calls against its limits. If this is real traffic, raise the
+  limit on the trunk. If it isn't, find the extension in the log's `from`
+  field: a stolen phone password is the usual cause.
+- **Blind transfers to outside numbers fail:** the PBX sent the carrier a
+  REFER, which os-sbc refuses (`refer-refused` in the log). See step 5.
 - **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
   `sips:` (TLS), which comes with FR-SBC-SEC-0005.
 - **Carrier calls connect but have no audio, or audio stops after answer:**

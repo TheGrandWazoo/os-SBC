@@ -16,6 +16,11 @@ Authorization or Proxy-Authorization gets 401, as a wrong password would,
 with stale=true when the username is "stale". A REGISTER to user
 "challenge" without credentials gets a first 401 challenge, and one to user
 "forbidden" gets 403.
+
+Toll fraud (DES-SBC-0004): an INVITE to a user starting "ring" gets 180
+Ringing, and 486 only RING_SECONDS later, so the call holds a place in the
+SBC's concurrent limit for a while; one to user "redirect" gets 302 with a
+Contact.
 Standard library only. Runs until killed.
 
     sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
@@ -26,11 +31,14 @@ from __future__ import annotations
 import selectors
 import socket
 import sys
+import time
 
 COPY = ("via", "v", "from", "f", "to", "t", "call-id", "i", "cseq")
 CONTACT = ("contact", "m")
 AUTH = ("authorization", "proxy-authorization")
 CHALLENGE = 'WWW-Authenticate: Digest realm="ci", nonce="n1", algorithm=MD5'
+REDIRECT = "Contact: <sip:+18765550100@203.0.113.9>"
+RING_SECONDS = 4.0
 
 
 def headers(request: str, names: tuple[str, ...]) -> list[str]:
@@ -78,6 +86,10 @@ def answer(request: str, src: str) -> tuple[str, tuple[str, ...]]:
         return f"401 Unauthorized challenge {src}", (CHALLENGE,)
     if method == "REGISTER" and to_user(request) == "forbidden":
         return f"403 Forbidden {src}", ()
+    if method == "INVITE" and to_user(request).startswith("ring"):
+        return f"180 Ringing {src}", ()
+    if method == "INVITE" and to_user(request) == "redirect":
+        return f"302 Moved {src}", (REDIRECT,)
     return (f"486 Busy {src}" if method == "INVITE" else f"200 OK {src}"), ()
 
 
@@ -90,8 +102,14 @@ def main() -> int:
         sock.bind((host, int(port)))
         sel.register(sock, selectors.EVENT_READ, name)
         print(f"{name} listening on {host}:{port}", flush=True)
+    later: list[tuple[float, socket.socket, str, tuple]] = []
     while True:
-        for key, _ in sel.select():
+        now = time.monotonic()
+        for item in [i for i in later if i[0] <= now]:
+            later.remove(item)
+            item[1].sendto(item[2].encode(), item[3])
+        wait = min((i[0] for i in later), default=now + 1.0) - now
+        for key, _ in sel.select(max(0.0, wait)):
             sock, name = key.fileobj, key.data
             data, peer = sock.recvfrom(65535)
             msg = data.decode(errors="replace")
@@ -104,6 +122,9 @@ def main() -> int:
                 continue
             status, extra = answer(msg, f"{name} from {peer[0]}:{peer[1]}")
             sock.sendto(reply(msg, status, extra).encode(), peer)
+            if status.startswith("180 "):
+                final = reply(msg, f"486 Busy {name} from {peer[0]}:{peer[1]}")
+                later.append((time.monotonic() + RING_SECONDS, sock, final, peer))
 
 
 if __name__ == "__main__":

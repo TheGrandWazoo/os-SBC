@@ -23,6 +23,10 @@ related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, P
 > Kamailio's own modules (`dialog` profiles, `htable`, `mtree`), not code of
 > our own. The lab confirmed the design on 2026-12-22 (#97, RES-SBC-0007),
 > with changes to the number rules, the policy files and alert delivery.
+> Sections 1 to 5, 7 and 8 were built in alpha.2 (#49). The kill switch
+> (section 6) and the time-of-day policy (section 9) come in beta.1. Where
+> the build differs from the first plan, the section says so under
+> **As built**.
 
 Related reading: [DES-SBC-0001](DES-SBC-0001-kamailio-routing.md) (routing),
 [DES-SBC-0003](DES-SBC-0003-monitoring.md) (live view and logs),
@@ -95,6 +99,8 @@ confirms it; it doesn't say whether To is ever read (RES-SBC-0007 F-15).
    is refused, including `*67` and `#31#` caller-ID prefixes: they would let
    `*6701144...` slip past a prefix rule. The PBX should send caller-ID
    privacy as a Privacy header instead.
+   **As built:** `011` followed by up to 15 digits is also a plain number,
+   because E.164's 15 digits don't count the `011`.
 4. **Normalise** to E.164 with a leading `+`, according to the **Numbering
    plan** setting:
 
@@ -191,6 +197,19 @@ high-risk countries and satellite ranges.
   - Apply restarts Kamailio rather than relying on a reload, so a bad file
     shows as a failed start in the UI instead of being skipped
     silently.
+- **As built:** a configd template writes exactly one file, so there is not
+  a file per trunk. `sbc-policy/` holds three files, each from its own
+  template:
+  - `plan`: the numbering plan's classes, with the NANP data and its
+    sources in the template's comment (checked against NANPA 2026-12-22);
+  - `trunks`: every trunk's allowed and denied prefixes in one tree. Each
+    key is the trunk's three-digit number in `kamailio.cfg` followed by the
+    prefix, such as `002+44`. A lookup of `002` + the number finds only
+    trunk 2's entries, and the longest one wins;
+  - `version`: the `db_text` version table.
+
+  `tests/check_policy.py` parses every rendered file in CI (T-FRAUD-2). A
+  prefix in both lists is written as deny only.
 
 ## 4. Limits (FR-SBC-SEC-0011)
 
@@ -217,6 +236,12 @@ Per-trunk settings:
   pipe. An hourly budget per trunk doesn't fit.
 - Two INVITEs arriving at the same moment can both pass the last free slot.
   An overshoot of one call is accepted.
+- **As built:**
+  - when the carrier challenges the PBX's INVITE (401 or 407), the failure
+    route takes the call off its hourly bucket again. The PBX's retry with
+    credentials is the same call and counts once;
+  - an emergency call joins the concurrent profile, so the live view counts
+    it, but it is never refused and doesn't count towards the hourly limit.
 - **Upgrades:** existing trunks get the defaults. A site running more than
   10 concurrent outbound calls must raise the limit after upgrading. This
   goes in the release notes and the README.
@@ -244,6 +269,11 @@ to place a call itself (THR-SBC-0028):
   - refusing the REFER keeps the call up;
   - Flowroute doesn't support REFER anyway (F-17), but other carriers
     may.
+- **As built:** a REFER from the PBX is refused when its dialog is a
+  carrier call (`$dlg_var(sbc_dir)` is `trunk-in` or `trunk-out`), or when
+  its next hop is a trunk's address or inside a trunk's inbound networks.
+  A carrier's Contact is often not the trunk's own address, so the dialog
+  check catches what the address check would miss.
 
 ## 6. Kill switch (FR-SBC-SEC-0014, beta.1)
 
@@ -315,6 +345,23 @@ os-sbc ALERT <kind>: <details>
       `L_ALERT` lines arrive as severity Alert (F-14).
 - The existing ban line (`os-sbc: banned ...`, already `L_ALERT`) keeps its
   wording. The alert lines are additional.
+- **As built**, the lines read (`tests/check_fraud.sh` against Kamailio, with CI's addresses; the PBX's caller is `probe`):
+
+  ```
+  os-sbc ALERT destination-denied: trunk 198.51.100.5, INVITE to +442071234567, class international, from probe
+  os-sbc ALERT limit-concurrent: trunk 198.51.100.5, concurrent calls 2, limit 2
+  os-sbc ALERT limit-hourly: trunk 198.51.100.5, calls in the last hour 8, limit 8
+  os-sbc ALERT outbound-warning: trunk 198.51.100.5, concurrent calls 1, limit 2
+  os-sbc ALERT refer-refused: transfer to 18765550100 through the carrier refused
+  os-sbc ALERT redirect-refused: trunk 198.51.100.5, the PBX's redirect to +18765550100 replaced with 480
+  os-sbc ALERT ban-burst: 2 addresses banned in 10 minutes
+  os-sbc ALERT auth-burst: 6 authentication failures in 10 minutes from 2 addresses
+  os-sbc: destination-denied, alert already sent in the last 5 minutes: trunk 198.51.100.5, INVITE to +18765550100, class international, from probe
+  ```
+
+  A number that isn't a plain number is never printed: the line says "a
+  number that is not a plain number, class not-a-number". The refer and
+  redirect targets are cut to 16 characters of digits and `+`.
 
 ## 8. Live view
 
@@ -325,6 +372,10 @@ kill switch is on.
 
 - The helper adds `htable.dump fraud` to its allow-list (DES-SBC-0003
   section 2). Concurrent counts come from `dlg.list`, which it already reads.
+- **As built:** `live.py trunks`, configd `sbc live.trunks` and
+  `/api/sbc/live/trunks`, under the read-only ACL. The refused count adds up
+  `ref:<trunk uuid>:<bucket>` counters, kept beside the hourly ones. The kill
+  switch banner comes with the kill switch (beta.1).
 - `trunk-out` calls are already labelled, which meets the "outbound calls
   flagged" part of FR-SBC-MON-0001.
 
@@ -372,9 +423,8 @@ kill switch is on.
 4. Decide later: whether to raise an alert for every emergency call, as
    help for the PBX's Kari's Law notification. The PBX remains responsible
    for that notice.
-5. Build order: sections 1 to 5, 7 and 8 in alpha.2. Sections 6 and 9 stay
-   on beta.1, as the requirements say, unless the kill switch turns out as
-   small as it looks.
+5. ~~Build order~~ **done** 2026-12-22: sections 1 to 5, 7 and 8 built in
+   alpha.2 (#49). Sections 6 and 9 stay on beta.1.
 
 ## Machine-readable
 
@@ -389,13 +439,13 @@ number:
   source: $rU
   schemes_allowed: [sip, sips]
   separators_removed: ["-", ".", "(", ")", " "]
-  plain_number_regex: '^\+?[0-9]{1,15}$'
+  plain_number_regex: '^\+?[0-9]{1,15}$ or ^011[0-9]{1,15}$'
   normalised_to: E.164 with leading +
   numbering_plans: [nanp, other]
   nanp_bare_international: "11 to 15 digits not starting with 1 -> +digits"
 policy:
   module: mtree (db_text files rendered from config.xml)
-  files: {dir: "/usr/local/etc/kamailio/ (kamailio-readable subdirectory)", header: "id(int,auto) tprefix(string) tvalue(string)", db_mode: 1, char_list: "0123456789+", version_table: true}
+  files: {dir: /usr/local/etc/kamailio/sbc-policy, tables: [plan, trunks, version], trunk_key: "three-digit trunk number + prefix", header: "id(int,auto) tprefix(string) tvalue(string)", db_mode: 1, char_list: "0123456789+", version_table: true, checked_by: tests/check_policy.py}
   errors: "seen only at start-up; Apply restarts Kamailio; T-FRAUD-2 parses every rendered file"
   fallback: regex in kamailio.cfg
   nanp_classes: {domestic: allow, toll-free: allow, international: deny, premium: deny, service: deny, unknown: deny}
@@ -405,6 +455,8 @@ limits:
   concurrent: {module: dialog profile trunk_out (with value), default: 10}
   hourly: {module: htable fraud, window: "12 x 5 min buckets", default: 60}
   warn_percent: 80
+  challenged_invite: "taken off the hourly bucket in the failure route"
+  emergency: "in the concurrent profile, never refused, not counted hourly"
 replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redirect_from_pbx_on_trunk_in: 480}
 alerts:
   form: "os-sbc ALERT <kind>: <details>"

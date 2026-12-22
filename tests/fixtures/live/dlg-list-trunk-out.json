@@ -1,0 +1,119 @@
+{
+ "jsonrpc": "2.0",
+ "result": [
+  {
+   "h_entry": 456,
+   "h_id": 10188,
+   "ref": 1,
+   "call-id": "be448ef384eb49ea8a557227aff8158f",
+   "from_uri": "sip:probe@192.0.2.20",
+   "to_uri": "sip:ring@198.51.100.5",
+   "state": 2,
+   "start_ts": 0,
+   "init_ts": 1797978542,
+   "end_ts": 0,
+   "duration": 0,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 2688,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "7830134c",
+    "contact": "sip:probe@192.0.2.20:39236",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:192.0.2.1:5070"
+   },
+   "callee": {
+    "tag": null,
+    "contact": null,
+    "cseq": null,
+    "route_set": null,
+    "socket": null
+   },
+   "profiles": [
+    {
+     "trunk_out": "11111111-2222-3333-4444-555555555555"
+    }
+   ],
+   "variables": [
+    {
+     "sbc_trunk": "11111111-2222-3333-4444-555555555555"
+    },
+    {
+     "sbc_dir": "trunk-out"
+    }
+   ]
+  },
+  {
+   "h_entry": 1662,
+   "h_id": 9052,
+   "ref": 1,
+   "call-id": "38bfc12c4f874cd5b7cacd6516bd2cec",
+   "from_uri": "sip:probe@192.0.2.20",
+   "to_uri": "sip:2125551235@198.51.100.5:5060",
+   "state": 5,
+   "start_ts": 0,
+   "init_ts": 1797978542,
+   "end_ts": 1797978542,
+   "duration": 1797978542,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 2688,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "89cd31aa",
+    "contact": "sip:probe@192.0.2.20:44978",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:192.0.2.1:5070"
+   },
+   "callee": {
+    "tag": null,
+    "contact": null,
+    "cseq": null,
+    "route_set": null,
+    "socket": null
+   },
+   "profiles": [],
+   "variables": []
+  },
+  {
+   "h_entry": 1907,
+   "h_id": 9424,
+   "ref": 1,
+   "call-id": "909b3d9f43e24d23bd3b9871246c11a0",
+   "from_uri": "sip:probe@192.0.2.20",
+   "to_uri": "sip:2125551234@198.51.100.5:5060",
+   "state": 5,
+   "start_ts": 0,
+   "init_ts": 1797978542,
+   "end_ts": 1797978542,
+   "duration": 1797978542,
+   "timeout": 0,
+   "lifetime": 21600,
+   "dflags": 2688,
+   "sflags": 0,
+   "iflags": 0,
+   "caller": {
+    "tag": "c9011cae",
+    "contact": "sip:probe@192.0.2.20:47096",
+    "cseq": "1",
+    "route_set": "",
+    "socket": "udp:192.0.2.1:5070"
+   },
+   "callee": {
+    "tag": null,
+    "contact": null,
+    "cseq": null,
+    "route_set": null,
+    "socket": null
+   },
+   "profiles": [],
+   "variables": []
+  }
+ ],
+ "id": 1
+}

@@ -114,3 +114,15 @@ function sbc_services()
 
     return $services;
 }
+
+/**
+ * Offers the SBC under System > Settings > Logging > Remote as "sbc", so
+ * its lines, or only its alerts (level alert), can go to a remote syslog
+ * server (DES-SBC-0004 section 7, RES-SBC-0007 F-13).
+ */
+function sbc_syslog()
+{
+    $logfacilities = [];
+    $logfacilities['sbc'] = ['facility' => ['kamailio', 'rtpproxy']];
+    return $logfacilities;
+}

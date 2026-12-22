@@ -24,7 +24,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Live view of the SBC for configd: calls, stats or bans, printed as JSON.
+"""Live view of the SBC for configd: calls, stats, bans or trunks, as JSON.
 
 DES-SBC-0003. Asks Kamailio over JSON-RPC on its FIFO and rtpproxy over its control socket, using only the read-only commands in
 ALLOWED. Nothing is stored. Everything a caller can write in a SIP header is
@@ -55,6 +55,9 @@ TIMEOUT = 2.0
 
 MAX_CALLS = 500
 MAX_BANS = 500
+MAX_TRUNKS = 100
+BUCKET = 300  # the fraud table's 5-minute buckets; 12 make an hour (DES-SBC-0004 4)
+LIVE_STATES = {1, 2, 3, 4}
 FIELD_MAX = 64
 
 # The only commands this helper ever sends (THR-SBC-0018). Parameters are
@@ -64,6 +67,7 @@ ALLOWED = {
     ("stats.get_statistics", ("core:", "dialog:", "shmem:", "sl:", "script:")),
     ("htable.stats", ()),
     ("htable.dump", ("ipban",)),
+    ("htable.dump", ("fraud",)),
 }
 RTPPROXY_ALLOWED = {"I"}
 
@@ -237,6 +241,27 @@ def settings(path: str) -> tuple[dict[str, str], int]:
     return names, ban_minutes
 
 
+def trunk_settings(path: str) -> list[dict]:
+    """Enabled trunks with their outbound limits, in config order."""
+    trunks: list[dict] = []
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return trunks
+    for trunk in root.findall("OPNsense/SBC/trunks/trunk"):
+        if trunk.findtext("enabled", "0") != "1":
+            continue
+        concurrent = as_int(trunk.findtext("limit_concurrent", "10"))
+        hourly = as_int(trunk.findtext("limit_hourly", "60"))
+        trunks.append({
+            "uuid": trunk.get("uuid", ""),
+            "name": clean(trunk.findtext("description", "")),
+            "concurrent_limit": concurrent if 1 <= concurrent <= 1000 else 10,
+            "hourly_limit": hourly if 1 <= hourly <= 10000 else 60,
+        })
+    return trunks[:MAX_TRUNKS]
+
+
 # --- Parsing (T-MON-1, T-MON-2) --------------------------------------------
 
 
@@ -341,6 +366,62 @@ def parse_bans(result: object, ban_minutes: int) -> dict:
             "bans": bans[:MAX_BANS]}
 
 
+def outbound_now(result: object) -> dict[str, int]:
+    """dlg.list -> outbound calls up or ringing, by trunk UUID."""
+    counts: dict[str, int] = {}
+    for entry in result if isinstance(result, list) else []:
+        if not isinstance(entry, dict) or as_int(entry.get("state")) not in LIVE_STATES:
+            continue
+        variables: dict[str, object] = {}
+        for item in entry.get("variables") or []:
+            if isinstance(item, dict):
+                variables.update(item)
+        uuid = variables.get("sbc_trunk")
+        if variables.get("sbc_dir") == "trunk-out" and isinstance(uuid, str):
+            counts[uuid] = counts.get(uuid, 0) + 1
+    return counts
+
+
+def last_hour(result: object, now: int) -> dict[tuple[str, str], int]:
+    """htable.dump fraud -> {(kind, uuid): count} over the last 12 buckets.
+
+    Keys are "out:<uuid>:<bucket>" (calls let through) and
+    "ref:<uuid>:<bucket>" (calls refused), bucket = time / 300.
+    """
+    first = now // BUCKET - 11
+    totals: dict[tuple[str, str], int] = {}
+    for entry in result if isinstance(result, list) else []:
+        for slot in entry.get("slot", []) if isinstance(entry, dict) else []:
+            if not isinstance(slot, dict) or not isinstance(slot.get("name"), str):
+                continue
+            parts = slot["name"].split(":")
+            if len(parts) != 3 or parts[0] not in ("out", "ref") or not parts[2].isdigit():
+                continue
+            if int(parts[2]) < first:
+                continue
+            key = (parts[0], parts[1])
+            totals[key] = totals.get(key, 0) + max(0, as_int(slot.get("value")))
+    return totals
+
+
+def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int) -> dict:
+    """The live page's Trunks table (DES-SBC-0004 section 8)."""
+    up = outbound_now(dialogs)
+    hour = last_hour(fraud, now)
+    rows = []
+    for trunk in trunks:
+        uuid = trunk["uuid"]
+        rows.append({
+            "name": trunk["name"],
+            "outbound_now": up.get(uuid, 0),
+            "concurrent_limit": trunk["concurrent_limit"],
+            "last_hour": hour.get(("out", uuid), 0),
+            "hourly_limit": trunk["hourly_limit"],
+            "refused_last_hour": hour.get(("ref", uuid), 0),
+        })
+    return {"status": "ok", "trunks": rows}
+
+
 # --- Commands --------------------------------------------------------------
 
 
@@ -375,7 +456,17 @@ def bans(config: str) -> dict:
     return parse_bans(result, ban_minutes)
 
 
-COMMANDS = {"calls": calls, "stats": stats, "bans": bans}
+def trunks(config: str) -> dict:
+    settings_ = trunk_settings(config)
+    try:
+        dialogs = rpc("dlg.list")
+        fraud = rpc("htable.dump", ("fraud",))
+    except Unavailable:
+        return {"status": "kamailio not responding", "trunks": []}
+    return build_trunks(settings_, dialogs, fraud, int(time.time()))
+
+
+COMMANDS = {"calls": calls, "stats": stats, "bans": bans, "trunks": trunks}
 
 
 def main(argv: list[str] | None = None) -> int:

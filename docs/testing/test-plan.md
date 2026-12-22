@@ -127,15 +127,27 @@ reply FIFO is left behind. In the lab:
    htable.delete ipban ADDRESS` (I-MON-5).
 
 **Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-3, I-SEC-5 to I-SEC-10;
-DES-SBC-0004): `tests/test_fraud.py` renders the policy files and the
-config for trunks with and without international, premium and prefix
-lists, and runs a table of dialled numbers through the same normalisation
-and classes Kamailio uses. The table includes `*6701144...`, `9115551234`,
-`%2B44...`, `tel:` URIs, separators and Caribbean numbers. In CI,
-`check-service.sh` sends INVITEs from a stand-in PBX to the service test's
-Kamailio: allowed, denied and emergency numbers, one call over each limit,
-a REFER towards the trunk, and checks the replies and the alert lines. In
-the lab, against the carrier simulator, never a real carrier for refused
+DES-SBC-0004). The dialled numbers are checked on a running Kamailio, not on
+a copy of its rules in Python, so the test can't drift from the config:
+- **T-FRAUD-2** (`check-templates.sh`): the fixtures render the limits and
+  policy files, hostile prefixes and limits don't reach them, and
+  `tests/check_policy.py` parses every rendered file (its own unit tests are
+  `tests/test_check_policy.py`).
+- **T-FRAUD-1 and T-FRAUD-3** (`tests/check_fraud.sh`, run by
+  `check-service.sh`): a stand-in PBX sends INVITEs and MESSAGEs through
+  the service test's Kamailio to a stand-in carrier. The numbers cover
+  domestic, the 10-digit, `011`, bare and `+` forms, allowed and denied
+  prefixes, Caribbean, 900, 976 and 5XX numbers, `911`, `9115551234`,
+  `411`, `*6701144...`, `%2B44...`, letters and an N11 area code, under the
+  fixture's NANP plan. The script then fills the concurrent and hourly
+  limits, sends a REFER towards the trunk and a carrier call the PBX
+  redirects, and bans two addresses. It checks each reply, one `ALERT` line
+  per kind with its details, a repeat logged without `ALERT`, and a hostile
+  From user cleaned. `live.py trunks` must then show the trunk's counts.
+
+The same script runs by hand against any Kamailio rendered from the enabled
+fixture. The "Other" plan was checked by hand that way (2026-12-22). In the
+lab, against the carrier simulator, never a real carrier for refused
 numbers:
 
 1. With the defaults, dial a domestic number, `+44...`, `1876...` and
