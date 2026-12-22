@@ -1,0 +1,19 @@
+# Cases for run_profile.py (DES-SBC-0002). Addresses and the secret: README.md.
+name = "remote-phone-nat"
+imitates = "a remote phone calling out from behind a NAT that keeps, or changes, its RTP port (#67)"
+
+[[case]]
+id = "I-REG-3"
+title = "remote phone calls the echo test; its NAT keeps the RTP port"
+carrier = ["carrier-call", "--listen", "198.51.100.17:5070", "--sbc", "198.51.100.1:5060",
+           "--to", "*43", "--sdp", "198.51.100.17",
+           "--user", "1001", "--secret-file", "/home/debian/spike9/1001.secret"]
+
+[[case]]
+id = "I-REG-3-natport"
+title = "the same, but the NAT changes the RTP port (known gap, #67, RES-SBC-0004 F-11)"
+carrier = ["carrier-call", "--listen", "198.51.100.17:5070", "--sbc", "198.51.100.1:5060",
+           "--to", "*43", "--sdp", "198.51.100.17", "--rtp-from", "198.51.100.17:31002",
+           "--user", "1001", "--secret-file", "/home/debian/spike9/1001.secret"]
+expect = "fail"
+fail = ["answered"]

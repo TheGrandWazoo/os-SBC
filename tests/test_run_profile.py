@@ -88,7 +88,7 @@ def test_profile_arguments_are_accepted_by_the_simulator() -> None:
     sim_spec.loader.exec_module(sim)
     seen = []
     sim_main = sim.main
-    for folder in (CARRIERS / "split-media", CARRIERS / "ip-auth-basic"):
+    for folder in (p for p in CARRIERS.iterdir() if (p / "profile.toml").is_file()):
         for c in rp.load_profile(folder).cases:
             for argv in filter(None, (c.carrier, c.pbx)):
                 # Swap the role function for a recorder: parse, don't run.

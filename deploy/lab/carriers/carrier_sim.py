@@ -17,7 +17,11 @@ Roles (standard library only, UDP):
   carrier-answer  wait for the SBC's INVITE; 183 with SDP for --early, then
                   200 with SDP for --answer, then a re-INVITE to --reinvite
   carrier-call    call --to through the SBC; SDP names --sdp, RTP comes from
-                  --rtp-from, then a re-INVITE to --reinvite
+                  --rtp-from (an address, or address:port), then a re-INVITE
+                  to --reinvite. With --user and --secret-file it answers the
+                  PBX's digest challenge, so from a non-trunk address it is a
+                  remote phone calling out; --rtp-from with another port is
+                  then a NAT that changed the phone's RTP port (#67)
   pbx-call        the PBX stub: call --to through the SBC from the PBX's
                   address and echo every RTP packet it receives
 
@@ -31,6 +35,7 @@ Exit status: 0 every phase passed, 1 a phase failed, 2 the call failed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import random
 import re
 import selectors
@@ -195,6 +200,25 @@ def response(req: Msg, status: str, contact: str = "", to_tag: str = "",
     return build(f"SIP/2.0 {status}", hdrs, body)
 
 
+def digest(challenge: str, method: str, uri: str, user: str, secret: str) -> str:
+    """Authorization value answering a Digest challenge (RFC 2617, MD5)."""
+    p = dict(re.findall(r'(\w+)="?([^",]*)"?', challenge.split(None, 1)[1]))
+    ha1 = hashlib.md5(f"{user}:{p['realm']}:{secret}".encode()).hexdigest()
+    ha2 = hashlib.md5(f"{method}:{uri}".encode()).hexdigest()
+    parts = [f'username="{user}"', f'realm="{p["realm"]}"', f'nonce="{p["nonce"]}"', f'uri="{uri}"']
+    if "auth" in [q.strip() for q in p.get("qop", "").split(",")]:
+        cnonce, nc = f"{random.getrandbits(32):08x}", "00000001"
+        resp = hashlib.md5(f"{ha1}:{p['nonce']}:{nc}:{cnonce}:auth:{ha2}".encode()).hexdigest()
+        parts += [f'response="{resp}"', "qop=auth", f"nc={nc}", f'cnonce="{cnonce}"']
+    else:
+        resp = hashlib.md5(f"{ha1}:{p['nonce']}:{ha2}".encode()).hexdigest()
+        parts.append(f'response="{resp}"')
+    parts.append("algorithm=MD5")
+    if "opaque" in p:
+        parts.append(f'opaque="{p["opaque"]}"')
+    return "Digest " + ", ".join(parts)
+
+
 @dataclass
 class Dialog:
     call_id: str
@@ -211,7 +235,8 @@ class Dialog:
             return host_port(uri_of(self.route_set[0]))
         return host_port(self.remote_target)
 
-    def request(self, method: str, body: str = "", cseq: int | None = None) -> bytes:
+    def request(self, method: str, body: str = "", cseq: int | None = None,
+                extra: list[tuple[str, str]] | None = None) -> bytes:
         if cseq is None:
             self.cseq += 1
             cseq = self.cseq
@@ -220,6 +245,7 @@ class Dialog:
                 ("Call-ID", self.call_id), ("CSeq", f"{cseq} {method}")]
         hdrs += [("Route", r) for r in self.route_set]
         hdrs.append(("Contact", f"<{self.local_contact}>"))
+        hdrs += extra or []
         return build(f"{method} {self.remote_target} SIP/2.0", hdrs, body)
 
 
@@ -484,18 +510,26 @@ def carrier_call(a: argparse.Namespace) -> int:
     rec = Recorder(eng)
     contact = f"sip:carrier@{eng.listen[0]}:{eng.listen[1]}"
     sbc = addr(a.sbc)
-    rtp_from = a.rtp_from or a.sdp
-    sdp_leg = Leg(eng, f"sdp@{a.sdp}", (a.sdp, a.media_port), 0x6100)
-    rtp_leg = sdp_leg if rtp_from == a.sdp else Leg(eng, f"rtp@{rtp_from}", (rtp_from, a.media_port + 2), 0x6101)
+    sdp_addr = (a.sdp, a.media_port)
+    rtp_addr = addr(a.rtp_from, a.media_port + 2) if a.rtp_from else sdp_addr
+    sdp_leg = Leg(eng, f"sdp@{a.sdp}:{a.media_port}", sdp_addr, 0x6100)
+    rtp_leg = sdp_leg if rtp_addr == sdp_addr else \
+        Leg(eng, f"rtp@{rtp_addr[0]}:{rtp_addr[1]}", rtp_addr, 0x6101)
+    auth = None
+    if a.user:
+        with open(a.secret_file, encoding="utf-8") as f:
+            auth = (a.user, f.read().strip())
     re_leg = Leg(eng, f"reinvite@{a.reinvite}", (a.reinvite, a.media_port + 4), 0x6102) if a.reinvite else None
     attacker = Leg(eng, f"attacker@{a.attacker}", (a.attacker, a.media_port + 10), 0xBAD) if a.attacker else None
 
     tag = new_tag()
-    dlg = Dialog(f"{random.getrandbits(64):016x}@sim", f"<{contact}>;tag={tag}",
+    caller = f"<sip:{a.user}@{sbc[0]}>" if a.user else f"<{contact}>"
+    dlg = Dialog(f"{random.getrandbits(64):016x}@sim", f"{caller};tag={tag}",
                  f"<sip:{a.to}@{sbc[0]}>", contact, f"sip:{a.to}@{sbc[0]}:{sbc[1]}", [],
                  eng.listen, cseq=1)
-    invite = dlg.request("INVITE", sdp(a.sdp, a.media_port, 1), cseq=1)
-    final = place_call(eng, dlg, invite, sbc, a.timeout)
+    offer = sdp(a.sdp, a.media_port, 1)
+    invite = dlg.request("INVITE", offer, cseq=1)
+    final = place_call(eng, dlg, invite, sbc, a.timeout, auth=auth, body=offer)
     if final is None:
         return 2
     relay = sdp_media(final.body)
@@ -570,16 +604,35 @@ def pbx_call(a: argparse.Namespace) -> int:
 # --- shared steps -----------------------------------------------------------
 
 def place_call(eng: Engine, dlg: Dialog, invite: bytes, dst: Addr, timeout: float,
-               on_reply: Callable[[Msg], None] = lambda m: None) -> Msg | None:
+               on_reply: Callable[[Msg], None] = lambda m: None,
+               auth: tuple[str, str] | None = None, body: str = "") -> Msg | None:
     """Send an initial INVITE, follow its replies to the final one, ACK a 2xx
-    and fill in the dialog. Returns the 2xx, or None when the call failed."""
+    and fill in the dialog. With auth (user, secret), a 401 or 407 is ACKed
+    and the INVITE sent once more with credentials. Returns the 2xx, or None
+    when the call failed."""
     def is_reply(m: Msg) -> bool:
         return not m.is_request and m.method == "INVITE"
-    m = eng.wait(is_reply, 5, (invite, dst))  # retransmit until any reply
     end = time.monotonic() + timeout
-    while m is not None and m.status < 200:
-        on_reply(m)
-        m = eng.wait(is_reply, max(0.0, end - time.monotonic()))
+    for attempt in (1, 2):
+        m = eng.wait(is_reply, 5, (invite, dst))  # retransmit until any reply
+        while m is not None and m.status < 200:
+            on_reply(m)
+            m = eng.wait(is_reply, max(0.0, end - time.monotonic()))
+        if m is None or m.status not in (401, 407) or auth is None or attempt == 2:
+            break
+        # ACK the challenge in its own transaction (RFC 3261 17.1.1.3), then
+        # send the INVITE again with credentials and the next CSeq.
+        sent = parse(invite)
+        eng.send(build(f"ACK {sent.first.split()[1]} SIP/2.0",
+                       [("Via", sent.get("via")), ("Max-Forwards", "70"), ("From", sent.get("from")),
+                        ("To", m.get("to")), ("Call-ID", sent.get("call-id")),
+                        ("CSeq", f"{sent.get('cseq').split()[0]} ACK")]), dst)
+        name, field_ = (("WWW-Authenticate", "Authorization") if m.status == 401
+                        else ("Proxy-Authenticate", "Proxy-Authorization"))
+        dlg.cseq += 1
+        invite = dlg.request("INVITE", body, cseq=dlg.cseq,
+                             extra=[(field_, digest(m.get(name.lower()), "INVITE",
+                                                    sent.first.split()[1], *auth))])
     if m is None or m.status >= 300:
         print(f"call failed: {m.first if m else 'no final reply'}", file=sys.stderr)
         return None
@@ -587,7 +640,7 @@ def place_call(eng: Engine, dlg: Dialog, invite: bytes, dst: Addr, timeout: floa
     dlg.remote = m.get("to")
     dlg.remote_target = uri_of(m.get("contact"))
     dlg.route_set = list(reversed(m.all("record-route")))
-    eng.send(dlg.request("ACK", cseq=1), dlg.next_hop())
+    eng.send(dlg.request("ACK", cseq=dlg.cseq), dlg.next_hop())
     return m
 
 
@@ -666,7 +719,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--sbc", required=True, help="the SBC's external SIP address:port")
     s.add_argument("--to", default="7000", help="number to call (7000 echoes in the lab)")
     s.add_argument("--sdp", required=True, help="media address written in the INVITE's SDP")
-    s.add_argument("--rtp-from", help="address RTP really comes from (default: the SDP's)")
+    s.add_argument("--rtp-from", help="address or address:port RTP really comes from (default: the SDP's)")
+    s.add_argument("--user", help="answer the PBX's digest challenge as this user (a remote phone)")
+    s.add_argument("--secret-file", help="file holding --user's secret (never on the command line)")
     s.add_argument("--reinvite", help="media address for a re-INVITE after answer")
     s.add_argument("--rtp-delay", type=float, default=0, help="seconds after answer before sending RTP")
     s.add_argument("--phase", type=float, default=4, help="seconds per phase")
@@ -679,6 +734,8 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(func=pbx_call)
 
     a = p.parse_args(argv)
+    if getattr(a, "user", None) and not a.secret_file:
+        p.error("--user needs --secret-file")
     if a.media_port is None:
         a.media_port = 40000 if a.role == "pbx-call" else 30000
     return a.func(a)
