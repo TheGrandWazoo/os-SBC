@@ -60,6 +60,9 @@ several milestones gets an `epic` issue.
 
 ## Parking lot (ideas, not yet scheduled)
 
+- Remote phones behind port-changing NATs: adopt host-restricted latching once rtpproxy has it (#84, sippy/rtpproxy#216; review on 2027-03-22)
+- Runbook: connect remote phones on mobile data or CGNAT over a VPN (WireGuard or OpenVPN on OPNsense) (#85)
+- Spike: symmetric latching for phones, restricted by a pf table of registered addresses (#86)
 - Call state replication across HA peers (Kamailio `dmq` + dialog sync)
 - Restrict the relay range to active peers with a pf table (ADR-SBC-0003 follow-up)
 - CDRs (Kamailio `acc`), CSV/syslog export
@@ -100,3 +103,4 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | Carrier media follows the carrier's SDP (trunk flag `r`), so separate and moving media servers work; no symmetric latching, which let an early attacker take a call's audio; carriers whose RTP doesn't match their SDP move to beta.1 | RES-SBC-0004, #48, #10 |
 | 2026-12-21 | GPL source: every deps build publishes the distfiles, port directories, ports framework and build settings of the packages we host, from the same build, on the same release; SOURCE.md says where | NFR-SBC-0010, #61 |
 | 2026-12-21 | Lab carrier profiles: carriers stay addresses on the SIP host (a VM only when a profile needs one); each profile lists its cases with expected results, including known gaps, and `run_profile.py` runs and judges them; baseline `ip-auth-basic` added next to `split-media` | DES-SBC-0002, #58 |
+| 2026-12-22 | Remote phones behind NAT: works when the NAT keeps ports (MicroSIP, real NAT); a port-changing NAT leaves the phone without audio. Symmetric latching would fix it but lets an early attacker take the call, so phone media stays asymmetric with the limit documented, and host-restricted latching is asked of rtpproxy upstream | DES-SBC-0001, RES-SBC-0005, #67, #84 |

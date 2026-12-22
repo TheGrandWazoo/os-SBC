@@ -36,5 +36,7 @@ python3 run_profile.py remote-phone-nat
 
 - I-REG-3: every phase passes.
 - I-REG-3-natport: `answered` fails. Nothing comes back to port 31002, and
-  the audio goes to 30000 instead. Once #67 fixes this, the case reports
-  `MISMATCH`; change it to `expect = "pass"`.
+  the audio goes to 30000 instead. This is the documented 1.0 limit
+  (DES-SBC-0001 section 6). Once #84 adopts host-restricted latching
+  (sippy/rtpproxy#216), the case reports `MISMATCH`; change it to
+  `expect = "pass"`.

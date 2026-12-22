@@ -361,6 +361,19 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
     port, so a new port is a new contact.
 - Trunk providers have public addresses, so the NAT test is false and nothing
   is rewritten.
+- **Remote-phone media is asymmetric (`ei`), and that has a limit.** The
+  relay sends a phone's audio to its SIP source address and the port in its
+  SDP, and accepts audio only from that address. A NAT that changes the RTP
+  port therefore leaves the phone with no audio. Carrier-grade NAT on mobile
+  networks does this. A NAT that keeps ports works, as most home and office
+  routers do (#67, RES-SBC-0004 F-12). Symmetric latching would fix it, but
+  it let an attacker take a phone call's audio in the lab (RES-SBC-0005
+  F-4), and rtpproxy has no mode in between. **Decided 2026-12-22:** keep
+  `ei` and document the limit. We asked rtpproxy upstream for latching
+  restricted to the signalled host (sippy/rtpproxy#216), and #84 adopts it
+  when it ships (review on 2027-03-22). Meanwhile phones on mobile data
+  can use a VPN (#85). A pf-restricted symmetric latch is being spiked
+  (#86).
 
 ## 7. Dialog tracking and live data (FR-SBC-MON-0001/0002)
 
