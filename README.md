@@ -109,3 +109,10 @@ install `os-sbc`.
 
 Start at [docs/README.md](docs/README.md). Contributing:
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+os-sbc is released under the BSD 2-Clause licence: see [LICENSE](LICENSE).
+Kamailio (GPLv2), rtpproxy and the other packages the KSA repository hosts
+for it keep their own licences. Where to find their source is explained in
+[SOURCE.md](SOURCE.md).
