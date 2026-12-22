@@ -131,3 +131,10 @@ returns JSON. Nothing is stored; it is a live view.
 The plugin, Kamailio, rtpproxy and any libraries OPNsense lacks come from the
 KSA package repository (ADR-SBC-0006). The plugin package depends on `kamailio`
 and `rtpproxy`, so installing `os-sbc` from the plugin list pulls in both.
+
+Kamailio is GPLv2, so we publish the source for everything we host. Each
+`deps` build writes `os-sbc-deps-source.tar` from the same ports tree and
+settings as the packages: the upstream distfiles, the FreeBSD port
+directories with their patches, the ports framework and the exact
+`make.conf`. It goes on the same `deps` release as the packages
+(NFR-SBC-0010, #61). [SOURCE.md](../SOURCE.md) explains where to find it.

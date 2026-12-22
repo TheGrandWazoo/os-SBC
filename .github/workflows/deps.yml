@@ -7,6 +7,10 @@
 # verifies against OPNsense's newest packages without publishing, so a
 # change on OPNsense's side (such as 26.7.11's OpenSSL switch, #34) fails
 # here before anyone updates a firewall.
+#
+# The release also carries os-sbc-deps-source.tar, the complete source of
+# the packages it hosts, from the same build (Kamailio is GPLv2; #61,
+# SOURCE.md). Packages and source are replaced together.
 
 name: deps
 
@@ -53,6 +57,7 @@ jobs:
           path: |
             work/deps/*.pkg
             work/deps/manifest.json
+            work/deps/os-sbc-deps-source.tar
           if-no-files-found: error
           retention-days: 30
 
@@ -81,7 +86,7 @@ jobs:
           else
             gh api -X POST "repos/$REPO/git/refs" -f ref=refs/tags/deps -f sha="$GITHUB_SHA" > /dev/null
           fi
-          notes="Kamailio, rtpproxy and the runtime libraries OPNsense does not ship, built against OPNsense $(jq -r .opnsense_release deps/manifest.json) from ${GITHUB_SHA::7}. Published on every track of the KSA package repository; not meant for direct download."
+          notes="Kamailio, rtpproxy and the runtime libraries OPNsense does not ship, built against OPNsense $(jq -r .opnsense_release deps/manifest.json) from ${GITHUB_SHA::7}. Published on every track of the KSA package repository; not meant for direct download. os-sbc-deps-source.tar is the complete source of these packages, from the same build: see https://github.com/$REPO/blob/next/SOURCE.md"
           if ! gh release view deps -R "$REPO" > /dev/null 2>&1; then
             gh release create deps -R "$REPO" --prerelease --title "Dependencies (Kamailio, rtpproxy)" --notes "$notes"
           fi

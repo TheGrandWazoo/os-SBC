@@ -67,8 +67,9 @@ The full, authoritative list with priorities and milestones is in the
 
 Quality targets (non-functional) cover idle port exposure, capacity, apply
 time, supported OPNsense versions, safe upgrades, test coverage, hostile-input
-tests for settings, a signing-key rotation procedure, and working with any
-standards-based PBX and carrier: NFR-SBC-0001 to 0009.
+tests for settings, a signing-key rotation procedure, working with any
+standards-based PBX and carrier, and the source published for every GPL
+binary we distribute: NFR-SBC-0001 to 0010.
 
 ## How we know it worked
 
@@ -118,6 +119,7 @@ address. Flowroute credentials stay out of the repo.
 | 2026-11-26 | IDs carry the project slug. Split into human and machine-readable parts. Test environment: the second firewall is the HA backup. |
 | 2026-11-27 | Added FR-SBC-SEC-0006 to 0010 and NFR-SBC-0007, 0008 from the threat model (TM-SBC-0001), with tests (#8). |
 | 2026-11-27 | Open questions 1 and 2 answered: FreePBX/Asterisk only for 1.0; 100 concurrent calls confirmed. PRD stays Draft while ADR-SBC-0003 and 0008 wait for the lab spikes (#9, #10). |
+| 2026-12-21 | Added NFR-SBC-0010: the source for every package we host is published next to the binaries (Kamailio is GPLv2, #61). |
 
 ## Machine-readable
 
@@ -218,4 +220,7 @@ requirements:
   - {id: NFR-SBC-0009, priority: must, milestone: 1.0.0, status: draft, adr: [ADR-SBC-0008],
      title: "Works with any standards-based PBX and carrier: no optional SIP extension required of either; the PBX settings needed are documented per PBX",
      target: "FreePBX/Asterisk and FreeSWITCH in the lab; Flowroute and one more carrier in the real world, before 1.0"}
+  - {id: NFR-SBC-0010, priority: must, milestone: 1.0.0-alpha.1, status: draft,
+     title: "The complete source for every package we host is published next to the binaries, from the same build (Kamailio is GPLv2)",
+     target: "every deps release; the build fails if a hosted package has no source"}
 ```
