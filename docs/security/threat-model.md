@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 method: STRIDE per trust boundary
-related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, DES-SBC-0003, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
+related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, DES-SBC-0003, RES-SBC-0006, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
 ---
 
 # TM-SBC-0001: os-sbc threat model
@@ -245,7 +245,7 @@ threats:
     boundary: B4
     stride: [I]
     title: "Live-call page shows phone numbers to users who should not see them"
-    mitigation: "Read-only ACL; no call history stored in 1.0, and no per-call log lines (DES-SBC-0003 section 8)."
+    mitigation: "Read-only ACL; no call history stored in 1.0, and no per-call log lines: rtpproxy's per-call INFO lines are dropped by the SBC syslog filter (DES-SBC-0003 section 8, RES-SBC-0006 F-11)."
     requirements: [FR-SBC-SEC-0010]
     tests: [I-MON-4, T-MON-3]
     residual: low
@@ -264,7 +264,7 @@ threats:
     boundary: B6
     stride: [T]
     title: "Another local process controls rtpproxy or Kamailio"
-    mitigation: "rtpproxy control on 127.0.0.1 only; Kamailio JSON-RPC datagram socket 0600 in /var/run/kamailio (0750, kamailio:kamailio). The live-view helper sends only a fixed list of read-only commands, and no API parameter reaches either daemon (DES-SBC-0003)."
+    mitigation: "rtpproxy control on 127.0.0.1 only; Kamailio JSON-RPC datagram socket 0600 in /var/run/kamailio (0750, kamailio:kamailio); the helper's reply socket sits in a private 0700 directory owned by kamailio (RES-SBC-0006 F-2), never world-writable. The live-view helper sends only a fixed list of read-only commands, and no API parameter reaches either daemon (DES-SBC-0003)."
     requirements: []
     tests: [T-MON-2]
     residual: low

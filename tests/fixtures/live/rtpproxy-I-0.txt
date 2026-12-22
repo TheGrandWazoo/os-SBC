@@ -1,0 +1,5 @@
+sbc92107 sessions created: 10
+active sessions: 0
+active streams: 0
+packets received: 10019
+packets transmitted: 10019
