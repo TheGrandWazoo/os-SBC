@@ -1,0 +1,31 @@
+# Cases for run_profile.py (DES-SBC-0002). Addresses: README.md.
+name = "split-media"
+imitates = "AT&T style: media servers separate from signalling, media moving at 183, 200 and re-INVITE"
+
+[[case]]
+id = "I-TRK-5"
+title = "outbound, media moves at 183, 200 and re-INVITE"
+carrier = ["carrier-answer", "--listen", "198.51.100.10:5060",
+           "--early", "198.51.100.13", "--answer", "198.51.100.14", "--reinvite", "198.51.100.15"]
+pbx = ["pbx-call", "--listen", "192.168.202.20:5090", "--sbc", "192.168.202.1:5060"]
+
+[[case]]
+id = "I-TRK-4"
+title = "inbound, SDP and RTP from a media server, then a re-INVITE"
+carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.100.1:5060",
+           "--sdp", "198.51.100.13", "--reinvite", "198.51.100.15"]
+
+[[case]]
+id = "I-TRK-6"
+title = "inbound, RTP from a host the SDP doesn't name (known gap until beta.1, FR-SBC-SEC-0009)"
+carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.100.1:5060",
+           "--sdp", "198.51.100.13", "--rtp-from", "198.51.100.14", "--reinvite", "198.51.100.15"]
+expect = "fail"
+fail = ["answered"]
+
+[[case]]
+id = "S-5"
+title = "RTP bleed: an attacker sprays the relay port before and during the call"
+carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.100.1:5060",
+           "--sdp", "198.51.100.13", "--rtp-delay", "2", "--attacker", "198.51.100.19"]
+no_bleed = true

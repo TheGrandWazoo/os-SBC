@@ -53,9 +53,10 @@ call out. Copy the files to `/etc/asterisk/` (owner `asterisk`) and run
 the secret never goes in the repo. The `spikes/` folders keep each spike's
 own files as they were.
 
-`carriers/` holds carrier profiles and the carrier simulator, which plays a
-carrier and the PBX side and checks the media relay end to end
-([carriers/README.md](carriers/README.md), DES-SBC-0002).
+`carriers/` holds carrier profiles, the carrier simulator, which plays a
+carrier and the PBX side and checks the media relay end to end, and
+`run_profile.py`, which runs a profile's cases from this machine and checks
+each result ([carriers/README.md](carriers/README.md), DES-SBC-0002).
 
 SIPp note: FreePBX sends a voicemail NOTIFY to a phone right after it
 registers, and qualifies it a few seconds later. A SIPp answering scenario

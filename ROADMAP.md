@@ -34,6 +34,7 @@ several milestones gets an `epic` issue.
 - ~~Ban password guessers the PBX can't see~~ (#57); ~~only the PBX may talk to the SBC from the LAN~~ (#64); ~~hostile-input template tests~~ (#57)
 - ~~Carriers with separate media servers (AT&T style): media follows the SDP, including media that moves at 183, 200 and re-INVITE~~ (#48, RES-SBC-0004)
 - ~~Spike: rtpproxy latching and RTP bleed~~ (#10, RES-SBC-0004)
+- ~~Lab carrier profiles that run as regression tests: baseline and split media~~ (#58)
 - FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007, NFR-SBC-0010
 
 ### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
@@ -98,3 +99,4 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | WAN sources that keep failing the PBX's authentication are banned in Kamailio (first challenges, stale nonces and trunks never count; CrowdSec has no Kamailio parser); every templated value is checked again and sbc.conf is shell-quoted, proven by hostile-input fixtures in CI | DES-SBC-0001, #57 |
 | 2026-12-21 | Carrier media follows the carrier's SDP (trunk flag `r`), so separate and moving media servers work; no symmetric latching, which let an early attacker take a call's audio; carriers whose RTP doesn't match their SDP move to beta.1 | RES-SBC-0004, #48, #10 |
 | 2026-12-21 | GPL source: every deps build publishes the distfiles, port directories, ports framework and build settings of the packages we host, from the same build, on the same release; SOURCE.md says where | NFR-SBC-0010, #61 |
+| 2026-12-21 | Lab carrier profiles: carriers stay addresses on the SIP host (a VM only when a profile needs one); each profile lists its cases with expected results, including known gaps, and `run_profile.py` runs and judges them; baseline `ip-auth-basic` added next to `split-media` | DES-SBC-0002, #58 |
