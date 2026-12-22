@@ -58,6 +58,31 @@ carrier and the PBX side and checks the media relay end to end, and
 `run_profile.py`, which runs a profile's cases from this machine and checks
 each result ([carriers/README.md](carriers/README.md), DES-SBC-0002).
 
+## Real phones through the SIP host (#67)
+
+The SIP host can act as a NAT for real phones on the management network,
+so they reach the lab SBC like remote phones on the internet
+(DES-SBC-0002). Turn it on for a phone's address, choosing whether the NAT
+keeps ports (`keep`) or changes them (`random`):
+
+```sh
+ansible-playbook siptools.yml -e '{"phone_nat_sources": ["192.168.70.69"], "phone_nat_ports": "keep"}'
+```
+
+Running `siptools.yml` or `site.yml` again without `phone_nat_sources` turns
+it off.
+
+The phone needs a route to lab-WAN through the SIP host. On Windows, from an
+administrator prompt (drop it with `route delete 198.51.100.0`):
+
+```bat
+route add 198.51.100.0 mask 255.255.255.0 192.168.70.42
+```
+
+Then register the phone to `198.51.100.1` (UDP 5060) as a PBX extension,
+and dial `*43` for FreePBX's echo test. The SBC sees the phone as
+198.51.100.16, so don't use .16 for simulator legs while a phone is on.
+
 SIPp note: FreePBX sends a voicemail NOTIFY to a phone right after it
 registers, and qualifies it a few seconds later. A SIPp answering scenario
 started straight after registering takes the NOTIFY as its call, and a
