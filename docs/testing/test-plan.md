@@ -5,7 +5,7 @@ kind: test-plan
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, TM-SBC-0001, RB-SBC-0002, DES-SBC-0002, RES-SBC-0004]
+related: [PRD-SBC-0001, ADR-SBC-0007, DES-SBC-0001, DES-SBC-0004, TM-SBC-0001, RB-SBC-0002, DES-SBC-0002, RES-SBC-0004]
 ---
 
 # TST-SBC-0001: os-sbc 1.0 test plan
@@ -118,12 +118,42 @@ reply FIFO is left behind. In the lab:
 3. Services > SBC > Log File shows Kamailio's start-up lines and the
    authentication-failure lines, and System > Log Files > General no longer
    does (I-MON-3).
-4. Sign in as a user with only "Services: SBC: Live calls (read-only)": the
-   live page and the widget work, and Services > SBC > Settings and
+4. Sign in as a user with only "Lobby: Dashboard" and "Services: SBC: Live
+   calls (read-only)": the live page and the widget work (without the SBC
+   privilege the dashboard hides the widget, by design), and Services > SBC > Settings and
    `/api/sbc/service/reconfigure` are refused (I-MON-4).
 5. Ban a test address with wrong passwords (as in the spike): it appears in
    the ban list with when the ban ends, and leaves it after `kamcmd
    htable.delete ipban ADDRESS` (I-MON-5).
+
+**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-3, I-SEC-5 to I-SEC-10;
+DES-SBC-0004): `tests/test_fraud.py` renders the policy files and the
+config for trunks with and without international, premium and prefix
+lists, and runs a table of dialled numbers through the same normalisation
+and classes Kamailio uses. The table includes `*6701144...`, `9115551234`,
+`%2B44...`, `tel:` URIs, separators and Caribbean numbers. In CI,
+`check-service.sh` sends INVITEs from a stand-in PBX to the service test's
+Kamailio: allowed, denied and emergency numbers, one call over each limit,
+a REFER towards the trunk, and checks the replies and the alert lines. In
+the lab, against the carrier simulator, never a real carrier for refused
+numbers:
+
+1. With the defaults, dial a domestic number, `+44...`, `1876...` and
+   `1900...`: the first passes, the others get 403, and each refusal logs
+   one `os-sbc ALERT destination-denied` line (I-SEC-6).
+2. Dial 911 and 933 with the kill switch on and the concurrent limit used
+   up: both pass to the simulator (I-SEC-6, I-SEC-8). Never to a real
+   carrier: 933 is the only number that may reach a real one, and only by
+   arrangement.
+3. Set the trunk's concurrent limit to 1 and the hourly limit to 3: the
+   second parallel call and the fourth call in the hour get 503, and the
+   warning and limit alerts appear once each (I-SEC-5, I-SEC-7).
+4. Ban five test addresses with wrong passwords in under 10 minutes: one
+   `ban-burst` alert (I-SEC-7). With a Monit File check on
+   `/var/log/sbc/latest.log`, one email arrives per alert kind.
+5. From the PBX, blind-transfer a carrier call to an outside number: the
+   REFER towards the trunk gets 403 and the PBX places the call itself
+   (I-SEC-10).
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
@@ -136,7 +166,7 @@ hardware, so they never run automatically.
 |---|---|
 | Every PR to `next` | All `L`, `T`, `B` tests |
 | 1.0.0-alpha.1 | Plus the integration tests for its requirements |
-| 1.0.0-alpha.2 | Plus monitoring tests |
+| 1.0.0-alpha.2 | Plus monitoring tests and the toll-fraud tests for its requirements (I-SEC-5, 6, 7, 10) |
 | 1.0.0-beta.1 | Plus security, HA and capacity tests |
 | Release candidate | Everything above, on the RC package from the `testing` track |
 | Final tag | RC set plus all carrier tests |
@@ -172,6 +202,9 @@ tests:
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: T-MON-2, level: template, proves: [FR-SBC-MON-0001, NFR-SBC-0007], title: "live-view helper: hostile From/To values come out trimmed and printable, at most 500 calls; only allow-listed RPC methods can be sent (threats THR-SBC-0018, THR-SBC-0027)"}
   - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page and its API"}
+  - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match only, NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
+  - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
+  - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
   - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
 
@@ -223,6 +256,7 @@ tests:
   - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog"}
   - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again"}
   - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting"}
+  - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480"}
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}

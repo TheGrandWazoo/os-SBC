@@ -15,6 +15,7 @@
 | [Kamailio routing design](design/DES-SBC-0001-kamailio-routing.md) | How each SIP message is routed and media relayed | DES-SBC-0001 | Draft |
 | [Test lab design](design/DES-SBC-0002-test-lab.md) | The Proxmox lab: VMs, networks, addresses | DES-SBC-0002 | Draft |
 | [Monitoring design](design/DES-SBC-0003-monitoring.md) | Live calls, load, dashboard widget, logs, read-only view | DES-SBC-0003 | Draft |
+| [Toll-fraud design](design/DES-SBC-0004-toll-fraud.md) | Outbound limits, destination policy, alerts, kill switch | DES-SBC-0004 | Draft |
 | [Test plan](testing/test-plan.md) | What is tested, where, and which requirement each test proves | TST-SBC-0001 | Draft |
 | [Threat model](security/threat-model.md) | What could go wrong and what stops it | TM-SBC-0001 | Draft |
 | [Release runbook](runbooks/RB-SBC-0001-cut-a-release.md) | How to cut and ship a release | RB-SBC-0001 | Active |

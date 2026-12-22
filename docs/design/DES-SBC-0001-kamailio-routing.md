@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -193,6 +193,9 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   real address). Then MEDIA for INVITE/UPDATE/ACK/BYE, then RELAY.
 - ACK without a route: relay only if it matches a transaction.
 - Otherwise 404 and stop.
+- **Planned (#49):** a REFER from the PBX whose next hop is a trunk gets
+  403, so the carrier never places a transfer call the destination policy
+  didn't see ([DES-SBC-0004](DES-SBC-0004-toll-fraud.md) section 5).
 
 ### 4.3 REGISTER (FR-SBC-REG-0001)
 
@@ -284,6 +287,10 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    - If the R-URI host is the SBC's LAN address, use the first enabled trunk
      (the default trunk) and rewrite the host to it.
    - No trunk: 404.
+   - **Planned (#49):** every INVITE and MESSAGE to a trunk goes through the
+     toll-fraud checks in `route[TRUNK_OUT]` before it becomes a dialog:
+     emergency numbers, kill switch, destination policy, then the trunk's
+     concurrent and hourly limits ([DES-SBC-0004](DES-SBC-0004-toll-fraud.md)).
 3. **As built (#55):** only the PBX's address may send on the LAN side;
    anything else is dropped and logged (FR-SBC-SEC-0007). A REGISTER from
    the PBX gets 403. Step 1 (TO_PHONE) comes with #56; until then, an
