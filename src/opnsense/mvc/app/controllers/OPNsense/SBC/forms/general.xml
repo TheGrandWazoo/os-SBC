@@ -3,7 +3,7 @@
         <id>sbc.general.enabled</id>
         <label>Enable</label>
         <type>checkbox</type>
-        <help>Start Kamailio and rtpproxy, and start them at boot. Carrier calls and calls from remote phones go to the PBX; the PBX's outbound calls go to your trunks. Remote phone registration comes in a later development build.</help>
+        <help>Start Kamailio and rtpproxy, and start them at boot. Carrier calls, and remote phones' registrations and calls, go to the PBX; the PBX's outbound calls go to your trunks.</help>
     </field>
     <field>
         <type>header</type>

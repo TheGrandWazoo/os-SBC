@@ -63,7 +63,7 @@
 </script>
 
 <div class="alert alert-info" role="alert">
-    {{ lang._('os-sbc is in early development. When enabled, Kamailio listens on the chosen interfaces, answers keepalives and refuses calls; call routing, which uses the PBX and trunk settings, comes in a later build. No firewall rules are added, so nothing is reachable from the WAN. Progress: %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
+    {{ lang._('os-sbc is in early development and not yet for production use. When enabled, carrier calls and remote phones reach the PBX through the SBC, the PBX calls out through your trunks, call audio is relayed, and addresses that keep failing to log in to the PBX are banned. The PBX needs a few settings for this (runbook RB-SBC-0004). Progress and known limits: %sgithub.com/TheGrandWazoo/os-SBC%s.') | format('<a href="https://github.com/TheGrandWazoo/os-SBC" target="_blank" rel="noopener noreferrer">', '</a>') }}
 </div>
 
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
