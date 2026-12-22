@@ -189,11 +189,11 @@ assert s["banned_sources"] >= 3 and s["active_calls"] == 0 and s["sip_requests"]
 assert s["failed_calls"] == 3, s
 assert calls == {"status": "ok", "total": 0, "calls": []}, calls
 CHECK
-ls /var/run/kamailio
-if ls /var/run/kamailio | grep -q '^sbc_live_'; then
-    fail "live.py left a reply FIFO behind"
-fi
-ls -l /var/run/kamailio/kamailio_rpc.fifo | grep -q '^prw-------' || fail "the JSON-RPC FIFO is not 0600"
+ls -l /var/run/kamailio
+for LEFT in /var/run/kamailio/sbc_live_*; do
+    [ ! -e "${LEFT}" ] || fail "live.py left a reply FIFO behind: ${LEFT}"
+done
+[ "$(stat -f %Sp /var/run/kamailio/kamailio_rpc.fifo)" = "prw-------" ] || fail "the JSON-RPC FIFO is not 0600"
 kc htable.delete ipban 198.51.100.66 || fail "kamcmd htable.delete"
 probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect 200 ||
     fail "the ban was not lifted"
