@@ -66,7 +66,7 @@ so they reach the lab SBC like remote phones on the internet
 keeps ports (`keep`) or changes them (`random`):
 
 ```sh
-ansible-playbook siptools.yml -e '{"phone_nat_sources": ["192.168.70.69"], "phone_nat_ports": "keep"}'
+ansible-playbook siptools.yml -e '{"phone_nat_sources": ["PHONE_ADDRESS"], "phone_nat_ports": "keep"}'
 ```
 
 Running `siptools.yml` or `site.yml` again without `phone_nat_sources` turns
