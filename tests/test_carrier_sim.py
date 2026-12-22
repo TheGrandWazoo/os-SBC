@@ -179,6 +179,53 @@ def test_place_call_answers_a_challenge_once() -> None:
     assert p["response"] == want and p["uri"] == "sip:7000@127.0.0.30:25260"
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs 127.0.0.x aliases (Linux)")
+def test_place_call_ignores_a_retransmitted_challenge() -> None:
+    """RES-SBC-0007: a second copy of the 401 (a retransmission) must not be
+    taken as the reply to the INVITE with credentials, or the credentials are
+    never sent (the cause of RES-SBC-0006 F-15)."""
+    import socket
+    import threading
+
+    pbx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    pbx.bind(("127.0.0.32", 25262))
+    pbx.settimeout(5)
+    seen: list[cs.Msg] = []
+
+    def serve() -> None:
+        while True:
+            try:
+                data, src = pbx.recvfrom(65535)
+            except OSError:
+                return
+            m = cs.parse(data, src)
+            seen.append(m)
+            if m.method != "INVITE":
+                continue
+            if not m.get("authorization"):
+                challenge = cs.response(m, "401 Unauthorized", to_tag="p1").replace(
+                    b"Content-Length", b'WWW-Authenticate: Digest realm="lab", nonce="n1"\r\n'
+                    b"Content-Length", 1)
+                pbx.sendto(challenge, src)
+                pbx.sendto(challenge, src)       # retransmitted before the ACK arrives
+            else:
+                pbx.sendto(cs.response(m, "486 Busy Here", to_tag="p2"), src)
+                return
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    eng = cs.Engine(("127.0.0.33", 25263))
+    dlg = cs.Dialog("c2@sim", "<sip:1001@127.0.0.32>;tag=a", "<sip:7000@127.0.0.32>",
+                    "sip:1001@127.0.0.33:25263", "sip:7000@127.0.0.32:25262", [], eng.listen, cseq=1)
+    offer = cs.sdp("127.0.0.33", 30000, 1)
+    final = cs.place_call(eng, dlg, dlg.request("INVITE", offer, cseq=1), ("127.0.0.32", 25262), 5,
+                          auth=("1001", "secret"), body=offer)
+    t.join(5)
+    pbx.close()
+    assert final is None
+    assert [m.get("cseq") for m in seen if m.method == "INVITE" and m.get("authorization")] == ["2 INVITE"]
+
+
 def test_user_needs_a_secret_file() -> None:
     with pytest.raises(SystemExit):
         cs.main(["carrier-call", "--listen", "127.0.0.1:1", "--sbc", "127.0.0.1:2",

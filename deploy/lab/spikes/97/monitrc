@@ -1,0 +1,11 @@
+# Spike #97: a separate Monit instance that checks the SBC log's content the
+# way an OPNsense Monit "File" service with a "FileContent" test would. Run it
+# with its own files so OPNsense's Monit settings are left alone:
+#   chmod 600 monitrc && monit -c monitrc && ... && monit -c monitrc quit
+set daemon 2
+set log /root/spike97/monit/monit.log
+set idfile /root/spike97/monit/monit.id
+set statefile /root/spike97/monit/monit.state
+set pidfile /root/spike97/monit/monit.pid
+check file sbclog with path /root/spike97/monit/logs/latest.log
+  if content = "os-sbc ALERT" then exec "/bin/sh -c 'echo \"$MONIT_DESCRIPTION\" >> /root/spike97/monit/hits'"

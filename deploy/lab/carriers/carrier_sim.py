@@ -610,11 +610,20 @@ def place_call(eng: Engine, dlg: Dialog, invite: bytes, dst: Addr, timeout: floa
     and fill in the dialog. With auth (user, secret), a 401 or 407 is ACKed
     and the INVITE sent once more with credentials. Returns the 2xx, or None
     when the call failed."""
+    # Match the CSeq too: a retransmitted 401 to the first INVITE can still be
+    # queued, and taking it as the reply to the retry would give up before the
+    # credentials were ever sent. That made the SBC look like it missed
+    # failures in back-to-back runs (RES-SBC-0006 F-15, RES-SBC-0007).
+    cseq = [parse(invite).get("cseq").split()[0]]
+
     def is_reply(m: Msg) -> bool:
-        return not m.is_request and m.method == "INVITE"
+        return (not m.is_request and m.method == "INVITE"
+                and m.get("cseq").split()[0] == cseq[0])
     end = time.monotonic() + timeout
     for attempt in (1, 2):
-        m = eng.wait(is_reply, 5, (invite, dst))  # retransmit until any reply
+        cseq[0] = parse(invite).get("cseq").split()[0]
+        eng.send(invite, dst)
+        m = eng.wait(is_reply, 5, (invite, dst))  # retransmit until a reply
         while m is not None and m.status < 200:
             on_reply(m)
             m = eng.wait(is_reply, max(0.0, end - time.monotonic()))
