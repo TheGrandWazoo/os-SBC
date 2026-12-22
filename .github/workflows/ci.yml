@@ -142,7 +142,8 @@ jobs:
       STRICT_LINT: "1"
       # Every non-tag build gets an increasing revision (1.0.0_57), so firewalls on
       # the devel track see each new build of next as an upgrade (ADR-SBC-0005).
-      PLUGIN_REVISION: ${{ !startsWith(github.ref, 'refs/tags/v') && github.run_number || '' }}
+      # Alpha and beta tags are devel builds too and keep it (ADR-SBC-0015).
+      PLUGIN_REVISION: ${{ (!startsWith(github.ref, 'refs/tags/v') || contains(github.ref, '-alpha.') || contains(github.ref, '-beta.')) && github.run_number || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -218,6 +219,6 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           pre=()
-          case "$GITHUB_REF_NAME" in *-rc.*) pre=(--prerelease) ;; esac
+          case "$GITHUB_REF_NAME" in *-rc.*|*-alpha.*|*-beta.*) pre=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" -R "$REPO" --verify-tag \
             --title "os-sbc ${GITHUB_REF_NAME#v}" --generate-notes "${pre[@]}" pkgs/*

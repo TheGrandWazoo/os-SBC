@@ -34,7 +34,7 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0002](ADR-SBC-0002-kamailio-and-rtpproxy-replace-asterisk.md) | Kamailio and rtpproxy replace Asterisk as the SBC engine | Accepted |
 | [ADR-SBC-0003](ADR-SBC-0003-media-anchoring-not-dynamic-pinholes.md) | Anchor media on the firewall instead of opening dynamic pf pinholes | Proposed |
 | [ADR-SBC-0004](ADR-SBC-0004-branching-and-release-model.md) | Branching and release model: `next` plus `release/N.x` | Accepted |
-| [ADR-SBC-0005](ADR-SBC-0005-versioning-and-package-channels.md) | Versioning and package channels | Accepted (`next` channel superseded by ADR-SBC-0011) |
+| [ADR-SBC-0005](ADR-SBC-0005-versioning-and-package-channels.md) | Versioning and package channels | Accepted (`next` channel superseded by ADR-SBC-0011; alpha and beta added by ADR-SBC-0015) |
 | [ADR-SBC-0006](ADR-SBC-0006-package-repository-and-opnsense-integration.md) | Signed package repository that OPNsense lists as plugins | Accepted (layout and publishing superseded by ADR-SBC-0009) |
 | [ADR-SBC-0007](ADR-SBC-0007-ci-pipeline.md) | CI pipeline: lint, test, build, integrate, publish | Accepted (`deps` row superseded by ADR-SBC-0010) |
 | [ADR-SBC-0008](ADR-SBC-0008-registration-pass-through-with-path.md) | Registration pass-through: the PBX stays the registrar | Accepted |
@@ -44,3 +44,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0012](ADR-SBC-0012-lab-on-proxmox-with-terraform-and-ansible.md) | Build the test lab on Proxmox with Terraform and Ansible, on isolated bridges | Accepted |
 | [ADR-SBC-0013](ADR-SBC-0013-research-notes.md) | Record spike and research findings as research notes | Accepted |
 | [ADR-SBC-0014](ADR-SBC-0014-free-and-paid-editions.md) | Free and paid editions | Draft |
+| [ADR-SBC-0015](ADR-SBC-0015-alpha-and-beta-milestones-as-pre-release-tags.md) | Alpha and beta milestones are signed pre-release tags on next | Accepted |
