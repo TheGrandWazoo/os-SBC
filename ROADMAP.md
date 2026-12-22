@@ -39,8 +39,8 @@ several milestones gets an `epic` issue.
 
 ### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
 - ~~Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats); dashboard widget; log viewer integration; read-only live view; read-only ban list~~ (#90, DES-SBC-0003, RES-SBC-0006)
-- Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts (#49)
-- FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013
+- Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts, no carrier-placed calls through REFER or redirects (#49, design DES-SBC-0004)
+- FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013/0016
 
 ### 1.0.0-beta.1 — Harden and HA
 - Flood protection and bans, scanner drop, allow-lists, topology hiding, TLS
@@ -48,7 +48,7 @@ several milestones gets an `epic` issue.
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
 - Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
-- Outbound kill switch; time-of-day outbound policy (#49)
+- Outbound kill switch; time-of-day outbound policy (#49, designed in DES-SBC-0004)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 

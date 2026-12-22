@@ -5,7 +5,7 @@ kind: prd
 status: draft
 date: 2026-11-25
 owners: [Kevin Adams]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ARC-SBC-0001, DES-SBC-0001, TST-SBC-0001, TM-SBC-0001, RES-SBC-0004]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, TST-SBC-0001, TM-SBC-0001, RES-SBC-0004]
 ---
 
 # PRD-SBC-0001: os-sbc 1.0: SBC for an on-prem PBX behind OPNsense
@@ -61,7 +61,7 @@ The full, authoritative list with priorities and milestones is in the
 | Remote phones (`REG`) | Phones on the internet register through the SBC to the PBX and make and take calls through NAT. | REG-0001, 0002 |
 | Media (`MEDIA`) | Audio is relayed per call and the ports close when the call ends. Firewall rules are added automatically. Optionally use a remote rtpengine instead. | MEDIA-0001 to 0003 |
 | Monitoring (`MON`) | A live calls page, load figures, a dashboard widget, and logs in the OPNsense log viewer. | MON-0001 to 0004 |
-| Security (`SEC`) | Flood protection with temporary bans, scanners dropped, optional allow-lists, internal addresses hidden, optional TLS. Bans for password guessing the PBX cannot see, only the PBX may talk to the SBC from the LAN, per-source call limits, audio locked to the negotiated peer, and a read-only live view. Toll-fraud controls on outbound calls: limits, a destination policy with emergency numbers always allowed, alerts, a kill switch. | SEC-0001 to 0015 |
+| Security (`SEC`) | Flood protection with temporary bans, scanners dropped, optional allow-lists, internal addresses hidden, optional TLS. Bans for password guessing the PBX cannot see, only the PBX may talk to the SBC from the LAN, per-source call limits, audio locked to the negotiated peer, and a read-only live view. Toll-fraud controls on outbound calls: limits, a destination policy with emergency numbers always allowed, alerts, a kill switch, and no calls placed by the carrier on our behalf (REFER, redirects). | SEC-0001 to 0016 |
 | HA (`HA`) | Settings sync to the backup firewall, and the SBC listens on the shared CARP addresses. | HA-0001, 0002 |
 | Packaging (`PKG`) | Appears in System > Firmware > Plugins once the KSA repository is added. | PKG-0001 |
 
@@ -120,6 +120,7 @@ address. Flowroute credentials stay out of the repo.
 | 2026-11-27 | Added FR-SBC-SEC-0006 to 0010 and NFR-SBC-0007, 0008 from the threat model (TM-SBC-0001), with tests (#8). |
 | 2026-11-27 | Open questions 1 and 2 answered: FreePBX/Asterisk only for 1.0; 100 concurrent calls confirmed. PRD stays Draft while ADR-SBC-0003 and 0008 wait for the lab spikes (#9, #10). |
 | 2026-12-21 | Added NFR-SBC-0010: the source for every package we host is published next to the binaries (Kamailio is GPLv2, #61). |
+| 2026-12-22 | Added FR-SBC-SEC-0016 from the toll-fraud design (DES-SBC-0004, THR-SBC-0028): a REFER or redirect must not let the carrier place a call the destination policy never saw (#49). |
 
 ## Machine-readable
 
@@ -195,6 +196,8 @@ requirements:
      title: "Outbound kill switch: one setting blocks all outbound trunk calls except emergency numbers"}
   - {id: FR-SBC-SEC-0015, priority: could, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0026],
      title: "Time-of-day outbound policy: alert on or block outbound calls outside business hours"}
+  - {id: FR-SBC-SEC-0016, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0028],
+     title: "No call placed by the carrier on the SBC's behalf: a REFER from the PBX towards a trunk is refused, and a redirect (3xx) from the PBX to a carrier's call is not passed to the carrier"}
   - {id: FR-SBC-HA-0001, priority: must, milestone: 1.0.0-beta.1, status: draft,
      title: "Config sync to the HA peer (OPNsense XMLRPC sync)"}
   - {id: FR-SBC-HA-0002, priority: must, milestone: 1.0.0-beta.1, status: draft,

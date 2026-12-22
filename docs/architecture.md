@@ -5,7 +5,7 @@ kind: architecture
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, PRD-SBC-0001, DES-SBC-0001]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, PRD-SBC-0001, DES-SBC-0001, DES-SBC-0004]
 ---
 
 # ARC-SBC-0001: os-SBC architecture overview
@@ -121,6 +121,21 @@ fixed list of read-only commands. Nothing is stored; it is a live view. A
 separate read-only ACL covers the live page, its API and the dashboard
 widget, but no settings or service control. Details:
 [DES-SBC-0003](design/DES-SBC-0003-monitoring.md).
+
+## Toll-fraud controls (alpha.2, planned)
+
+Every call the PBX sends to a carrier passes one Kamailio route, where the
+SBC checks it before it becomes a dialog:
+1. Emergency numbers always pass.
+2. The kill switch blocks everything else.
+3. The dialled number must be a plain number that the trunk's destination
+   policy allows (`mtree` prefix trees rendered from the settings).
+4. The trunk's concurrent and hourly limits must have room (`dialog`
+   profiles, `htable` counters).
+
+The carrier is not allowed to place calls for us through REFER or
+redirects. Alerts are syslog lines in the SBC log, passed on by Monit or
+remote syslog. Details: [DES-SBC-0004](design/DES-SBC-0004-toll-fraud.md).
 
 ## HA (beta.1)
 

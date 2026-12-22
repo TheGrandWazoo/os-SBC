@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 method: STRIDE per trust boundary
-related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, DES-SBC-0003, RES-SBC-0006, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
+related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, DES-SBC-0003, DES-SBC-0004, RES-SBC-0006, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
 ---
 
 # TM-SBC-0001: os-sbc threat model
@@ -217,11 +217,41 @@ threats:
     boundary: B3
     stride: [E]
     title: "Outbound toll fraud through a compromised PBX, phone account or PBX misconfiguration"
-    mitigation: "Per-trunk outbound limits, destination policy (international and premium blocked by default, emergency always allowed), alerts, and a kill switch at the SBC, the last point before the carrier."
+    mitigation: "Per-trunk outbound limits, destination policy (international and premium blocked by default, emergency always allowed), alerts, and a kill switch at the SBC, the last point before the carrier. Checked in route TRUNK_OUT for every INVITE and MESSAGE to a trunk; unknown numbers refused (DES-SBC-0004)."
     requirements: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015]
-    tests: [I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8]
+    tests: [T-FRAUD-1, T-FRAUD-2, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9]
     residual: medium
-    note: "The PBX's own controls come first; the SBC limits the damage and raises the alarm. Raised by Kevin 2026-12-21 (#49)."
+    note: "The PBX's own controls come first; the SBC limits the damage and raises the alarm. Raised by Kevin 2026-12-21 (#49). Limits and the hourly window live in each node's memory and restart from zero after an HA failover."
+
+  - id: THR-SBC-0028
+    boundary: B3
+    stride: [E]
+    title: "The carrier places a toll call on the SBC's behalf: a REFER towards the trunk, or a 3xx redirect answering a carrier's INVITE"
+    mitigation: "REFER from the PBX towards a trunk refused with 403; a 3xx from the PBX on a trunk-in call replaced with 480 (DES-SBC-0004 section 5). The PBX then places the call itself, through the destination policy."
+    requirements: [FR-SBC-SEC-0016]
+    tests: [I-SEC-10]
+    residual: low
+    note: "The destination policy only sees calls the PBX sends; these two paths would skip it. Raised while designing #49."
+
+  - id: THR-SBC-0029
+    boundary: B3
+    stride: [E]
+    title: "A dialled number written to slip past the destination policy: *67 or other prefixes, separators, %-escapes, a tel: URI, or extra digits after an emergency number"
+    mitigation: "Only sip/sips Request-URIs; separators removed; anything but +digits (at most 15) refused; emergency numbers match exactly, never by prefix; the Request-URI is never rewritten by the check (DES-SBC-0004 section 2)."
+    requirements: [FR-SBC-SEC-0012]
+    tests: [T-FRAUD-1, I-SEC-6]
+    residual: low
+    note: "Fail closed: a number the policy can't classify is refused. Raised while designing #49."
+
+  - id: THR-SBC-0030
+    boundary: B1
+    stride: [D, R]
+    title: "An attacker floods alerts to bury the real one, fill the log or run up mail; or a hostile From user part forges a line in the log"
+    mitigation: "One ALERT per kind and trunk per 5 minutes, repeats logged at notice; alert lines carry only digits, the trunk's validated address, counts and a From user cut to 32 characters of [A-Za-z0-9+._-] (DES-SBC-0004 section 7)."
+    requirements: [FR-SBC-SEC-0013]
+    tests: [T-FRAUD-3, I-SEC-7]
+    residual: low
+    note: "Raised while designing #49."
 
   # B4/B5: admin UI, API, configd, templates
   - id: THR-SBC-0015

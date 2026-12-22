@@ -119,9 +119,11 @@ install `os-sbc`.
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,
   apply **System > Settings > Logging**, or run `configctl syslog restart`.
 - **A staff member with the read-only access level sees no SBC widget.**
-  The dashboard shows only widgets whose data the user can reach. Give the
-  user's group "Services: SBC: Live calls (read-only)" under **System >
-  Access > Groups**.
+  The dashboard shows only widgets whose data the user can reach. The user
+  needs both "Lobby: Dashboard" and "Services: SBC: Live calls (read-only)";
+  give them to the user's group under **System > Access > Groups**, then
+  sign in again. The dashboard privilege alone isn't enough (seen in the lab,
+  2026-12-22).
 
 ## Documentation
 

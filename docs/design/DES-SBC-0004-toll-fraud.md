@@ -1,0 +1,380 @@
+---
+id: DES-SBC-0004
+title: "Toll-fraud controls: outbound limits, destination policy, alerts and the kill switch"
+kind: design
+status: draft
+date: 2026-12-22
+owners: [Kevin Adams]
+delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016]
+related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001]
+---
+
+# DES-SBC-0004: Toll-fraud controls
+
+> **In short:** Every call the PBX sends to a carrier passes one Kamailio
+> route, `TRUNK_OUT`, and that is where the SBC checks it (#49). In order:
+> emergency numbers always pass; the kill switch blocks everything else;
+> the dialled number must be a plain number; the trunk's destination policy
+> must allow it; and the trunk's concurrent and hourly limits must have room.
+> International and premium-rate numbers are refused until the admin allows
+> them. The carrier is also stopped from placing calls on the SBC's behalf
+> (REFER and redirects). Every refusal is logged, and alerts go out as
+> syslog lines that OPNsense's Monit or remote syslog can pass on. We use
+> Kamailio's own modules (`dialog` profiles, `htable`, `mtree`), not code of
+> our own. Items marked **[verify]** need a lab spike before implementation.
+
+Related reading: [DES-SBC-0001](DES-SBC-0001-kamailio-routing.md) (routing),
+[DES-SBC-0003](DES-SBC-0003-monitoring.md) (live view and logs),
+[threat model](../security/threat-model.md) (THR-SBC-0026, 0028 to 0030).
+
+## Principles
+
+1. **The SBC is the last check before the carrier.** The PBX's own controls
+   come first, but a compromised PBX or phone account must still hit the
+   SBC's limits (THR-SBC-0026).
+2. **Fail closed.** A number the policy doesn't recognise is refused. So is
+   anything that isn't a plain number: letters, `*`, `#`, `%` escapes, a
+   `tel:` URI. Being too strict costs a support call; being too loose costs
+   a phone bill.
+3. **Emergency calls are never refused.** Emergency numbers match exactly,
+   never by prefix, so `911` passes and `9115551234` does not. They skip
+   the kill switch and the limits.
+4. **Use what is already there.** Kamailio's `dialog`, `htable` and `mtree`
+   modules do the counting and matching, and OPNsense's Monit and remote
+   syslog deliver the alerts. We write configuration, not a notifier.
+5. **Alerts must not become a weapon.** One alert per kind and trunk every
+   five minutes; repeats are logged but don't send another email.
+
+## 1. Where the checks run
+
+All outbound trunk traffic goes through `route[TRUNK_OUT]` (DES-SBC-0001
+section 4.5), which today only labels the dialog. The checks go there,
+before `route(DLG_START)`, so a refused call never becomes a dialog.
+
+```mermaid
+flowchart TD
+    A[INVITE from the PBX to a trunk] --> E{emergency number?<br/>exact match}
+    E -->|yes| OK[pass: no kill switch,<br/>no limits]
+    E -->|no| K{kill switch on?}
+    K -->|yes| R1[403 Outbound calls blocked]
+    K -->|no| N{plain number?}
+    N -->|no| R2[403 Destination not allowed]
+    N -->|yes| P{destination policy<br/>allows it?}
+    P -->|no| R2
+    P -->|yes| C{concurrent calls<br/>on this trunk below limit?}
+    C -->|no| R3[503 Outbound call limit reached]
+    C -->|yes| H{new calls in the last hour<br/>below limit?}
+    H -->|no| R3
+    H -->|yes| G[count it, check the warning level,<br/>DLG_START, MEDIA, RELAY]
+```
+
+- The checks apply to **INVITE** and **MESSAGE**. A MESSAGE to a carrier can
+  be an SMS, and premium SMS short codes are a known fraud. Only INVITE
+  counts towards the limits. OPTIONS keepalives pass unchecked.
+- Policy refusals get **403**, so the PBX doesn't retry. Limit refusals get
+  **503**, so a PBX with a second route can try it, and that route is
+  checked too.
+- The reason phrase goes to the PBX only (LAN side). It never reaches the
+  carrier.
+
+## 2. The dialled number
+
+The number is the Request-URI user part (`$rU`). Carriers route on the
+Request-URI, not on To. **[verify]** that Flowroute ignores a To header
+that differs from the Request-URI.
+
+1. **Scheme:** the Request-URI must be `sip:` or `sips:`. A `tel:` URI is
+   refused.
+2. **Emergency check** on the user part as sent, after removing the visual
+   separators `-`, `.`, `(`, `)` and spaces (RFC 3966). It must exactly
+   match an entry in **Emergency numbers**: a general setting, default
+   `911, 933` (933 is the US test number).
+3. **Plain number:** after removing the separators, the user part must
+   match `^\+?[0-9]{1,15}$` (E.164 allows at most 15 digits). Anything else
+   is refused, including `*67` and `#31#` caller-ID prefixes: they would let
+   `*6701144...` slip past a prefix rule. The PBX should send caller-ID
+   privacy as a Privacy header instead.
+4. **Normalise** to E.164 with a leading `+`, according to the **Numbering
+   plan** setting:
+
+| Numbering plan | As dialled | Becomes |
+|---|---|---|
+| North American (NANP), the default | `NXXNXXXXXX` (10 digits) | `+1NXXNXXXXXX` |
+| | `1NXXNXXXXXX` | `+1NXXNXXXXXX` |
+| | `011` + number | `+` + number |
+| | `+` + number | unchanged |
+| | 3 digits (`N11`), `0`, `00`, `01…` other than 011 | unchanged; class "service" (section 3) |
+| Other | anything | separators removed only; no classes, allow-list only (section 3) |
+
+The normalised number is used only for checking. The Request-URI goes to
+the carrier exactly as the PBX sent it, because carriers want different
+formats.
+
+## 3. Destination policy (FR-SBC-SEC-0012)
+
+### Classes (NANP plan)
+
+The numbering plan sorts each normalised number into one class:
+
+| Class | Numbers | Default |
+|---|---|---|
+| domestic | `+1NXXNXXXXXX` in the US, Canada and the US territories | allowed |
+| toll-free | `+1800`, `+1833`, `+1844`, `+1855`, `+1866`, `+1877`, `+1888` | allowed |
+| international | `+` followed by anything but `1`, and the NANP area codes billed as international: the Caribbean and Bermuda (`+1242`, `+1246`, `+1264`, `+1268`, `+1284`, `+1345`, `+1441`, `+1473`, `+1649`, `+1658`, `+1664`, `+1721`, `+1758`, `+1767`, `+1784`, `+1809`, `+1829`, `+1849`, `+1868`, `+1869`, `+1876`) | **refused** |
+| premium | `+1900`; any `+1NXX976XXXX`; `+1500` and the other personal-number codes; `+1700` | **refused** |
+| service | `N11` except 911, operator `0` and `00`, any other short number | **refused** |
+| unknown | anything else, such as `+1` with a bad area code or too few digits | **refused** |
+
+- The Caribbean codes are the "one-ring" scam numbers: they look like US
+  numbers but bill as international. The list ships as a data file in the
+  package, with its NANPA source and date. **[verify]** the list against
+  NANPA's current assignments when it is built, and recheck it at every
+  release (RB-SBC-0001).
+- `976` is an exchange code, not an area code, so a prefix tree can't catch
+  it; a regular expression checks it.
+- The **Other** plan has no classes. Only the trunk's **allowed prefixes**
+  pass; everything else is refused. This is how os-SBC works for any
+  country without us maintaining world numbering data.
+
+### Per-trunk settings
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Allow international | off | the international class passes |
+| Allow premium rate | off | the premium class passes |
+| Allowed prefixes | empty | E.164 prefixes that pass, such as `+44` or `711` |
+| Denied prefixes | empty | E.164 prefixes that are refused, such as `+1876` or a single number |
+
+**Precedence:**
+1. The longest matching prefix from either list wins.
+2. The same prefix may not be in both lists (the GUI refuses it).
+3. With no list match, the class decides.
+4. Unknown is always refused.
+
+Example: allow international, deny `+53`, `+252` and `+882` to block a few
+high-risk countries and satellite ranges.
+
+### How it is matched
+
+| Option | Verdict |
+|---|---|
+| `mtree` with a `db_text` file per numbering plan and per trunk | **Chosen.** Longest-prefix match is what this module does. The trees are files rendered by the template from `config.xml`, read-only to Kamailio: configuration, not stored state. `mtree.reload` can reload them without a restart. Needs `mtree` and `db_text` added to `KAMAILIO_MODULES` in `deps/build.conf`; both are already in the lab build. |
+| `secfilter` | **Rejected.** Its destination lists are global, not per trunk, and it has no allow-over-deny precedence. |
+| `dialplan` | **Rejected.** Not in our build (needs PCRE), and it rewrites by regex rather than matching prefixes. |
+| Regular expressions rendered into `kamailio.cfg` | **Fallback** if `mtree` fails the spike. Prefixes are digits only, so rendering them is safe, but long lists make slow and unreadable config. |
+
+- Each tree's values are `allow` or `deny` for the per-trunk lists, and a
+  class name for the plan tree.
+- **[verify]** `mtree` with `db_text` on FreeBSD:
+  - the file layout;
+  - that `+` is accepted in `char_list`;
+  - `mt_match` mode 0 returns the longest match.
+
+## 4. Limits (FR-SBC-SEC-0011)
+
+Per-trunk settings:
+
+| Setting | Default | Range |
+|---|---|---|
+| Concurrent outbound calls | 10 | 1 to 1000 |
+| New outbound calls per hour | 60 | 1 to 10000 |
+| Warn at (percent of either limit) | 80 | 10 to 100 |
+
+- **Concurrent:** a `dialog` profile with a value, `trunk_out` keyed by the
+  trunk's UUID. `get_profile_size()` before `set_dlg_profile()`. Ringing
+  calls count. **[verify]** that an early dialog is in the profile, and that
+  a CANCEL or a failed call leaves it.
+- **Per hour:** a sliding window of twelve 5-minute buckets in an `htable`
+  (`fraud`, autoexpire 65 minutes). The key is
+  `out:<trunk uuid>:<$Ts / 300>`, and the sum of the last twelve buckets is
+  the count. A fixed clock hour would let twice the limit through across the
+  hour boundary.
+- **Why not `pipelimit` or `ratelimit`:** they measure requests per short
+  timer interval for overload protection, and one interval applies to every
+  pipe. An hourly budget per trunk doesn't fit.
+- Two INVITEs arriving at the same moment can both pass the last free slot.
+  An overshoot of one call is accepted.
+- **Upgrades:** existing trunks get the defaults. A site running more than
+  10 concurrent outbound calls must raise the limit after upgrading. This
+  goes in the release notes and the README.
+- **HA:** counters live in each node's memory and start from zero after a
+  failover. That is accepted for 1.0; DMQ could share them (beta.1 HA).
+
+## 5. Calls the carrier places for us (FR-SBC-SEC-0016)
+
+The policy above only sees calls the PBX sends. A carrier can also be asked
+to place a call itself (THR-SBC-0028):
+
+- **REFER towards a trunk** (a blind transfer handed to the carrier): the
+  carrier dials the Refer-To number and bills us. The SBC refuses any REFER
+  from the PBX whose next hop is a trunk with **403**, so the PBX falls back
+  to transferring the call itself. That second call then goes through the
+  policy. A REFER from the carrier to the PBX is unaffected.
+- **3xx redirect to a carrier's INVITE** (call forwarding by redirect): some
+  carriers follow it and place the call. The failure route replaces a 3xx
+  from the PBX on a `trunk-in` call with **480**. FreePBX forwards calls by
+  placing a new outbound call, which goes through the policy.
+- **[verify]** that `t_reply()` in `failure_route` replaces a 3xx before it
+  is sent upstream.
+
+## 6. Kill switch (FR-SBC-SEC-0014, beta.1)
+
+- **What it does:** blocks every outbound trunk INVITE and MESSAGE except
+  emergency numbers. Calls already up are left alone; ending them is a
+  separate button (open item 3).
+- **Where it lives:** a general setting, **Block outbound calls**, saved in
+  `config.xml`, so it survives a reboot and syncs to the HA peer.
+- **How it acts at once:** Kamailio reads an `htable` flag
+  (`sbcctl=>outbound_block`), seeded from the setting at start. The
+  settings page and the live calls page have a button that saves the setting
+  and sets the flag through configd and JSON-RPC (`htable.seti`) without a
+  restart.
+- **Who can use it:** the configd action takes only `on` or `off`. It is
+  under the full `Services: SBC` ACL, not the read-only one.
+- **Logging:** turning it on or off logs an alert, and OPNsense's audit log
+  records who did it.
+
+## 7. Alerts (FR-SBC-SEC-0013)
+
+Alerts are syslog lines in one fixed form, logged at `L_ALERT`, in the SBC
+log (DES-SBC-0003 section 8):
+
+```
+os-sbc ALERT <kind>: <details>
+```
+
+| Kind | When | Details |
+|---|---|---|
+| `destination-denied` | policy refusal | trunk address, normalised number, class, PBX caller (From user) |
+| `limit-concurrent`, `limit-hourly` | limit refusal | trunk address, count, limit |
+| `outbound-warning` | a trunk passes its warning level for concurrent or hourly calls (the "outbound spike") | trunk address, count, limit |
+| `refer-refused`, `redirect-refused` | section 5 | trunk address, the Refer-To or Contact user part |
+| `ban-burst` | 5 or more bans in 10 minutes (setting) | count |
+| `auth-burst` | 20 or more authentication failures in 10 minutes from all sources together (setting): a spread-out guessing attack that stays under each source's ban limit | count, distinct sources |
+| `kill-switch` | turned on or off | on/off |
+
+- **Suppression:** an `htable` key per kind and trunk, with a 5-minute
+  autoexpire. The first event logs `ALERT`. Repeats inside the window log at
+  notice without `ALERT`, so the log keeps every refusal and Monit sends one
+  email.
+- **What goes in the line:**
+  - only the normalised number (digits and `+`), the trunk's address (a
+    validated host name, not its free-text description; THR-SBC-0015) and
+    counts;
+  - the From user, cut to 32 characters and limited to `[A-Za-z0-9+._-]`.
+    It helps find the compromised extension (THR-SBC-0029).
+- **Refused calls carry the full dialled number.** Answered calls still get
+  no log line (THR-SBC-0017). A refusal is a security event, and the
+  carrier's fraud desk needs the number.
+- **Delivery uses what OPNsense already has:**
+  - **Log viewer:** Services > SBC > Log File, filtered on `ALERT`.
+  - **Email:** a Monit service of type **File** on
+    `/var/log/sbc/latest.log` with a **FileContent** test,
+    `content = "os-sbc ALERT"`, action **Alert**. A new runbook will give
+    the steps. **[verify]** that Monit follows `latest.log` when it moves to
+    the next day's file.
+  - **Remote syslog:** a System > Settings > Logging destination.
+    **[verify]** that the `sbc` local application can be picked, or that
+    level `alert` with program `kamailio` works.
+- The existing ban line (`os-sbc: banned ...`, already `L_ALERT`) keeps its
+  wording. The alert lines are additional.
+
+## 8. Live view
+
+The live calls page (DES-SBC-0003) gains a **Trunks** table: per trunk, the
+outbound calls now against the limit, the calls in the last hour against
+the limit, and the number refused in the last hour. A banner shows when the
+kill switch is on.
+
+- The helper adds `htable.dump fraud` to its allow-list (DES-SBC-0003
+  section 2). Concurrent counts come from `dlg.list`, which it already reads.
+- `trunk-out` calls are already labelled, which meets the "outbound calls
+  flagged" part of FR-SBC-MON-0001.
+
+## 9. Time-of-day policy (FR-SBC-SEC-0015, beta.1)
+
+- **Setting:** per trunk, business hours (days and times), and what happens
+  to outbound calls outside them: **alert** or **refuse**. Emergency numbers
+  are exempt.
+- **Matching:** `tmrec` (in the lab build) matches iCalendar-style
+  recurrences. **[verify]** in the beta.1 spike.
+
+## 10. Settings summary
+
+| Where | Setting | Default |
+|---|---|---|
+| General | Numbering plan | North American |
+| General | Emergency numbers | `911, 933` |
+| General | Block outbound calls (kill switch) | off |
+| Security | Ban-burst alert (bans in 10 minutes) | 5 |
+| Security | Authentication-burst alert (failures in 10 minutes) | 20 |
+| Trunk | Concurrent outbound calls | 10 |
+| Trunk | New outbound calls per hour | 60 |
+| Trunk | Warn at percent | 80 |
+| Trunk | Allow international | off |
+| Trunk | Allow premium rate | off |
+| Trunk | Allowed prefixes / Denied prefixes | empty |
+
+**Validation:**
+- Prefixes match `^\+?[0-9]{1,15}$`.
+- Emergency numbers match `^[0-9]{2,6}$`.
+- Only digits reach the generated files, so nothing an admin types can
+  change the config's structure (THR-SBC-0015).
+
+## Open items before implementation
+
+1. **[verify]** in a lab spike (as #92 did for monitoring):
+   - `mtree` with `db_text` (section 3);
+   - dialog profiles with early dialogs (section 4);
+   - `t_reply()` over a 3xx (section 5);
+   - Monit following `latest.log`, and the remote syslog selection
+     (section 7);
+   - Flowroute routing on the Request-URI (section 2).
+2. Kevin to confirm the defaults: 10 concurrent and 60 per hour per trunk,
+   warn at 80%, ban burst 5, authentication burst 20.
+3. Decide later: a button to end the active outbound calls on a trunk
+   (`dlg.end_dlg`), with the kill switch or on its own.
+4. Decide later: whether to raise an alert for every emergency call, as
+   help for the PBX's Kari's Law notification. The PBX remains responsible
+   for that notice.
+5. Build order: sections 1 to 5, 7 and 8 in alpha.2. Sections 6 and 9 stay
+   on beta.1, as the requirements say, unless the kill switch turns out as
+   small as it looks.
+
+## Machine-readable
+
+```yaml
+design: DES-SBC-0004
+hook: route[TRUNK_OUT] in kamailio.cfg, before DLG_START
+methods_checked: [INVITE, MESSAGE]
+methods_counted: [INVITE]
+order: [emergency, kill_switch, plain_number, destination_policy, concurrent_limit, hourly_limit]
+emergency: {match: exact, default: ["911", "933"], skips: [kill_switch, limits]}
+number:
+  source: $rU
+  schemes_allowed: [sip, sips]
+  separators_removed: ["-", ".", "(", ")", " "]
+  plain_number_regex: '^\+?[0-9]{1,15}$'
+  normalised_to: E.164 with leading +
+  numbering_plans: [nanp, other]
+policy:
+  module: mtree (db_text files rendered from config.xml)
+  fallback: regex in kamailio.cfg
+  nanp_classes: {domestic: allow, toll-free: allow, international: deny, premium: deny, service: deny, unknown: deny}
+  per_trunk: [allow_international, allow_premium, allowed_prefixes, denied_prefixes]
+  precedence: [longest list prefix, class, deny]
+limits:
+  concurrent: {module: dialog profile trunk_out (with value), default: 10}
+  hourly: {module: htable fraud, window: "12 x 5 min buckets", default: 60}
+  warn_percent: 80
+replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redirect_from_pbx_on_trunk_in: 480}
+alerts:
+  form: "os-sbc ALERT <kind>: <details>"
+  level: L_ALERT
+  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch]
+  suppression_s: 300
+  delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
+kill_switch: {setting: general.outbound_block, runtime: "htable sbcctl=>outbound_block via htable.seti", acl: page-services-sbc, milestone: 1.0.0-beta.1}
+build_conf_modules_added: [mtree, db_text]
+tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
+```
