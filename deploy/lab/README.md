@@ -88,7 +88,9 @@ management address, 192.168.70.42:
   ```
 
 Then register the phone to `198.51.100.1` (UDP 5060) as a PBX extension,
-and dial `*43` for FreePBX's echo test. The SBC sees the phone as
+and dial `*43` for FreePBX's echo test. In MicroSIP, fill in **Proxy** as
+well as **Server** (both `198.51.100.1`). With only the server set it
+registers, but a call just sits there and no INVITE is ever sent. The SBC sees the phone as
 198.51.100.16, so don't use .16 for simulator legs while a phone is on.
 
 SIPp note: FreePBX sends a voicemail NOTIFY to a phone right after it
