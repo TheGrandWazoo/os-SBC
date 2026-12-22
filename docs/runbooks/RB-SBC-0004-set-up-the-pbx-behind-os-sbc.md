@@ -26,6 +26,18 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
   - `TRUNK_PORT`: the PBX trunk port set in os-sbc (the lab uses 5062).
 - The PBX talks UDP to the SBC. Remote phones may use UDP or TCP towards
   the SBC; the SBC handles that leg.
+- The firewall lets the PBX reach the SBC. os-sbc's automatic rules cover
+  only the external interface (DES-SBC-0001 section 8). OPNsense's original
+  LAN interface allows this by default. **An extra interface (OPT1, a VLAN,
+  the lab's LABLAN) has no pass rules until you add them.** If the PBX is on
+  one, add a pass rule on that interface:
+  - **source:** the PBX address;
+  - **destination:** `SBC_LAN`, protocol UDP;
+  - **ports:** `SIP_PORT`, `TRUNK_PORT` and the media relay range
+    (Services > SBC; default 10000:20000).
+
+  A rule that already passes everything from that network covers this. Keep
+  any rule the PBX needs for its own internet access.
 
 ## Steps
 
@@ -124,6 +136,12 @@ SBC is on the LAN and does the NAT work.
 
 ## If something goes wrong
 
+- **The PBX gets no answer from the SBC at all (trunk unreachable, no
+  phones registered, nothing in the SBC's log):** if the PBX is on an
+  interface other than the original LAN, check that interface's firewall
+  rules (*Before you start*). Firewall > Log Files > Live View shows the
+  PBX's packets to `SBC_LAN` being blocked. A call that sets up but has no
+  audio in either direction may be the relay range missing from that rule.
 - **The PBX shows the phone at the SBC's address without `alias=`:** the PBX
   rewrote the Contact. Set `rewrite_contact=no` (or the equivalent).
 - **The phone registers, but calls to it fail with 403 or it never rings:**
