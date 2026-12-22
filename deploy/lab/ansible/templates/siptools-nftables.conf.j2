@@ -1,0 +1,26 @@
+#!/usr/sbin/nft -f
+# Managed by Ansible (os-SBC deploy/lab/ansible); do not edit.
+# The SIP host as a NAT for real phones into lab-WAN (#67, DES-SBC-0002).
+# Only the listed sources may go in, only to lab-WAN, and nothing on lab-WAN
+# can start a connection out, so the lab stays sealed.
+
+flush ruleset
+
+table inet sbc_lab_filter {
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+{% if phone_nat_sources %}
+        iifname "{{ mgmt_iface }}" oifname "{{ lab_iface }}" ip saddr { {{ phone_nat_sources | join(', ') }} } ip daddr {{ lab_wan_net }} accept
+{% endif %}
+    }
+}
+{% if phone_nat_sources %}
+
+table ip sbc_lab_nat {
+    chain postrouting {
+        type nat hook postrouting priority srcnat; policy accept;
+        oifname "{{ lab_iface }}" ip saddr { {{ phone_nat_sources | join(', ') }} } snat to {{ phone_nat_address }}{{ ' fully-random' if phone_nat_ports == 'random' else '' }}
+    }
+}
+{% endif %}

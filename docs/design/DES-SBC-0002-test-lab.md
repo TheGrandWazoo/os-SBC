@@ -145,29 +145,35 @@ can't play yet (DTMF by SIP INFO, session timers, PAI and Diversion, TCP
 and TLS, digest authentication towards the carrier) are added to it with
 the first profile that needs them.
 
-## Real phones behind a real NAT (#67, planned)
+## Real phones behind a real NAT (#67)
 
 The simulator already shows what a port-changing NAT does to a remote phone
 (profile `remote-phone-nat`, RES-SBC-0004 F-11). #67 still needs real phones
 (MicroSIP on Kevin's computer, a Poly desk phone) to show how often it
-happens. The lab-WAN is a sealed bridge, so they need a way in. Plan, to be
-confirmed with Kevin before it is built:
+happens. The lab-WAN is a sealed bridge, so they need a way in. Built
+2026-12-22 for MicroSIP (the Poly is to follow):
 
 - **The SIP host is the phones' NAT.** It already sits on management and on
   lab-WAN. It forwards only from the listed phone addresses into lab-WAN,
   plus replies, and translates them to 198.51.100.16, never to .10 (the
   trunk, which is never banned and whose media is trusted). Nothing on
   lab-WAN can open a connection out, so the lab stays sealed.
-- **One setting picks the NAT's behaviour:** `persistent` keeps ports where
-  it can, like most home routers, and `random-fully` changes them, like
+- **One setting picks the NAT's behaviour:** `phone_nat_ports: keep` keeps
+  each phone's source port when it is free, like most home routers, and
+  `random` gives every flow a new port (nftables `fully-random`), like
   carrier-grade NAT and some firewalls. The same phone can then be tested
   both ways.
 - **The phones need a route** to 198.51.100.0/24 through the SIP host's
-  management address. On a PC that is a static route. A desk phone can't
-  hold one, so it needs either a route on its gateway or the SIP host as its
-  gateway.
-- **Ansible** (`siptools.yml`) would carry it, off unless phone addresses are
-  listed.
+  management address (192.168.70.42). Phones on another subnet, such as
+  Kevin's PC, need it on the router between that subnet and the management
+  network. Only a device on the management network itself can hold it.
+- **Ansible** (`siptools.yml`, template `siptools-nftables.conf.j2`) carries
+  it. Sources may be on any subnet that reaches the SIP host. It is off
+  unless `phone_nat_sources` lists addresses, which are passed
+  at run time so they stay out of the repo. Forwarding is then on, and the
+  forward chain drops everything else. Checked with a SIP OPTIONS from a
+  management address: the SBC answered and saw it from 198.51.100.16 with
+  the same port. How to use it: `deploy/lab/README.md`.
 
 ## Open items
 

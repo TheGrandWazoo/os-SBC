@@ -147,6 +147,23 @@ the port its RTP comes from, and a phone behind a port-changing NAT hears
 nothing (F-11). Real phones and NATs decide how often that happens (F-8,
 #67). The profile `deploy/lab/carriers/remote-phone-nat/` keeps both cases.
 
+## Update 2026-12-22: F-8 with a real phone
+
+MicroSIP on a PC registered as 1001 through the lab SBC (os-sbc 1.0.0_117),
+behind a real NAT: the SIP host translating the PC to 198.51.100.16
+(DES-SBC-0002, #67). It called FreePBX's echo test (`*43`) twice, captured
+on both sides of the NAT:
+
+| NAT | Result |
+|---|---|
+| Keeps ports | two-way audio: the prompt, then the echo |
+| Changes ports (`fully-random`) | **no audio at the phone**. MicroSIP sent RTP from port 4002, the NAT made it 17909, and the relay received all 1,232 packets. The relay sent its 1,233 packets to 198.51.100.16:4002, the port in MicroSIP's SDP. The NAT had no mapping for 4002, so none reached the phone. |
+
+So F-11 holds for a real phone and a real NAT (F-12). How common
+port-changing NATs are among real customers is still open (F-8), but they
+include carrier-grade NAT on mobile networks, so remote phones need a fix.
+The options are for #67 to decide (DES-SBC-0001 section 6).
+
 ## Machine-readable
 
 ```yaml
@@ -197,6 +214,10 @@ findings:
     affects: [FR-SBC-TRK-0003]
   - id: F-11
     claim: "A remote phone whose NAT changes its RTP port gets two-way audio (simulated NAT, 2026-12-22 update)"
+    result: refuted
+    affects: [FR-SBC-REG-0002]
+  - id: F-12
+    claim: "A real phone (MicroSIP) behind a real NAT that changes its RTP port gets two-way audio (2026-12-22 update)"
     result: refuted
     affects: [FR-SBC-REG-0002]
 ```

@@ -13,3 +13,14 @@ freepbx_rtp_ports: "10000-20000"
 
 # Remote-phone addresses on lab-WAN for the SIP test host (.11 to .19).
 siptools_phone_addresses: "{{ range(11, 20) | map('string') | map('regex_replace', '^', '198.51.100.') | list }}"
+
+# NAT for real phones on the management network into lab-WAN (#67,
+# DES-SBC-0002). Off while the list is empty. Pass the phones' addresses at
+# run time, so they stay out of the repo:
+#   ansible-playbook siptools.yml -e '{"phone_nat_sources": ["192.0.2.69"]}'
+phone_nat_sources: []
+# Lab-WAN address the phones appear from: never .10, the trunk.
+phone_nat_address: 198.51.100.16
+# keep: keep each phone's source port when it is free (most home routers);
+# random: a new port for every flow (carrier-grade NAT, some firewalls).
+phone_nat_ports: keep

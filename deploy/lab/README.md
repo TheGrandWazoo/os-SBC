@@ -58,6 +58,41 @@ carrier and the PBX side and checks the media relay end to end, and
 `run_profile.py`, which runs a profile's cases from this machine and checks
 each result ([carriers/README.md](carriers/README.md), DES-SBC-0002).
 
+## Real phones through the SIP host (#67)
+
+The SIP host can act as a NAT for real phones on the management network,
+so they reach the lab SBC like remote phones on the internet
+(DES-SBC-0002). Turn it on for a phone's address, choosing whether the NAT
+keeps ports (`keep`) or changes them (`random`):
+
+```sh
+ansible-playbook siptools.yml -e '{"phone_nat_sources": ["PHONE_ADDRESS"], "phone_nat_ports": "keep"}'
+```
+
+Running `siptools.yml` or `site.yml` again without `phone_nat_sources` turns
+it off.
+
+The phone needs a route to lab-WAN (198.51.100.0/24) through the SIP host's
+management address, 192.168.70.42:
+
+- **Phone on another subnet** (the usual case): add the route on the router
+  between that subnet and 192.168.70.0/24. The phone can't hold it, because a
+  next hop must be on its own subnet. If that router is a firewall, it also
+  needs a rule passing the phone to 198.51.100.0/24. Replies go back through
+  the SIP host's default gateway, so they cross the same router.
+- **Phone on 192.168.70.0/24 itself:** a route on the phone works. On Windows,
+  from an administrator prompt (drop it with `route delete 198.51.100.0`):
+
+  ```bat
+  route add 198.51.100.0 mask 255.255.255.0 192.168.70.42
+  ```
+
+Then register the phone to `198.51.100.1` (UDP 5060) as a PBX extension,
+and dial `*43` for FreePBX's echo test. In MicroSIP, fill in **Proxy** as
+well as **Server** (both `198.51.100.1`). With only the server set it
+registers, but a call just sits there and no INVITE is ever sent. The SBC sees the phone as
+198.51.100.16, so don't use .16 for simulator legs while a phone is on.
+
 SIPp note: FreePBX sends a voicemail NOTIFY to a phone right after it
 registers, and qualifies it a few seconds later. A SIPp answering scenario
 started straight after registering takes the NOTIFY as its call, and a

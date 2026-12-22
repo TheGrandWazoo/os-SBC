@@ -8,13 +8,28 @@
       changed_when: false
       failed_when: lab_if.stdout | length == 0
 
-    - name: Note the interface
+    - name: Find the management interface (the one holding ansible_host)
+      ansible.builtin.command: ip -o -4 addr show to {{ ansible_host }}
+      register: mgmt_if
+      changed_when: false
+      failed_when: mgmt_if.stdout | length == 0
+
+    - name: Note the interfaces
       ansible.builtin.set_fact:
         lab_iface: "{{ lab_if.stdout.split()[1] }}"
+        mgmt_iface: "{{ mgmt_if.stdout.split()[1] }}"
+
+    - name: Phone NAT settings are sane
+      ansible.builtin.assert:
+        that:
+          - phone_nat_ports in ['keep', 'random']
+          - phone_nat_address != lab_ip
+          - phone_nat_address in siptools_phone_addresses
+        fail_msg: "phone_nat_ports is keep or random; phone_nat_address is one of the phone addresses, never the trunk ({{ lab_ip }})"
 
     - name: SIP and network test tools
       ansible.builtin.apt:
-        name: [sip-tester, sngrep, sipvicious, nmap, tcpdump, python3, iproute2]
+        name: [sip-tester, sngrep, sipvicious, nmap, tcpdump, python3, iproute2, nftables]
         update_cache: true
 
     - name: Remote-phone addresses on lab-WAN, re-added at every boot
@@ -30,6 +45,32 @@
         enabled: true
         state: started
         daemon_reload: true
+
+    # Real phones on the management network reach lab-WAN through this
+    # host, translated to phone_nat_address (#67). Off while
+    # phone_nat_sources is empty: forwarding off, nothing passes.
+    - name: Forwarding only while phones are listed
+      ansible.builtin.copy:
+        dest: /etc/sysctl.d/90-sbc-lab-phone-nat.conf
+        content: |
+          # Managed by Ansible (os-SBC deploy/lab/ansible, #67).
+          net.ipv4.ip_forward = {{ 1 if phone_nat_sources else 0 }}
+        mode: "0644"
+      notify: Apply forwarding
+
+    - name: Phone NAT and forward filter
+      ansible.builtin.template:
+        src: siptools-nftables.conf.j2
+        dest: /etc/nftables.conf
+        mode: "0755"
+        validate: nft -c -f %s
+      notify: Reload nftables
+
+    - name: nftables on at boot
+      ansible.builtin.systemd_service:
+        name: nftables
+        enabled: true
+        state: started
 
     - name: SIP probe from the os-SBC tests (OPTIONS/INVITE, prints the status line)
       ansible.builtin.copy:
@@ -49,8 +90,18 @@
           - "Lab-WAN {{ lab_iface }}: carrier {{ lab_ip }}, phones {{ siptools_phone_addresses | first }} to {{ siptools_phone_addresses | last }}"
           - "Firewall under test {{ opnsense_wan_ip }}: {{ 'reachable' if ping_dut.rc == 0 else 'not answering ping yet (RB-SBC-0003 done?)' }}"
           - "Try: sip-probe --host {{ opnsense_wan_ip }} --method OPTIONS --expect 200"
+          - "Phone NAT: {{ ('on for ' ~ (phone_nat_sources | join(', ')) ~ ' -> ' ~ phone_nat_address ~ ', ports ' ~ phone_nat_ports ~ '; phones need a route to ' ~ lab_wan_net ~ ' via ' ~ ansible_host) if phone_nat_sources else 'off' }}"
 
   handlers:
+    - name: Apply forwarding
+      ansible.builtin.command: sysctl -p /etc/sysctl.d/90-sbc-lab-phone-nat.conf
+      changed_when: true
+
+    - name: Reload nftables
+      ansible.builtin.systemd_service:
+        name: nftables
+        state: restarted
+
     - name: Restart phone addresses
       ansible.builtin.systemd_service:
         name: sbc-lab-phone-addresses.service
