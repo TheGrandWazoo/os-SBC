@@ -9,7 +9,7 @@
     <lan><if>vtnet1</if></lan>
   </interfaces>
   <OPNsense>
-    <SBC version="1.3.0">
+    <SBC version="1.4.0">
       <general>
         <enabled>1</enabled>
         <external_interface>wan</external_interface>
@@ -42,6 +42,13 @@
           <address>198.51.100.7</address>
           <port>5060;PWNED</port>
           <inbound_networks>198.51.100.7,10.0.0.0/8") || PWNED("</inbound_networks>
+          <limit_concurrent>5") PWNED</limit_concurrent>
+          <limit_hourly>60;PWNED</limit_hourly>
+          <warn_percent>80&#10;PWNED</warn_percent>
+          <allow_international>1" PWNED</allow_international>
+          <allow_premium>PWNED</allow_premium>
+          <allowed_prefixes>+44,+33:PWNED,+49&#10;9:9:allow</allowed_prefixes>
+          <denied_prefixes>+53,+1876:allow,PWNED</denied_prefixes>
         </trunk>
       </trunks>
     </SBC>

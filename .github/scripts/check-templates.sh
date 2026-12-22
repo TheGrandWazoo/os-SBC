@@ -87,6 +87,29 @@ grep -qF '$var(trunk_uuid) = "11111111-2222-3333-4444-555555555555";' "${K}" || 
 grep -qF 'update_stat("sbc:challenged_invites", "+1");' "${K}" || fail "kamailio.cfg challenged INVITE counter"
 grep -qF '$sht(ipban=>$si) = $Ts;' "${K}" || fail "kamailio.cfg bans do not store their start time"
 
+# Toll fraud (DES-SBC-0004; T-FRAUD-2): the fixture's trunk A has small
+# limits and prefix lists, and every rendered policy file must parse
+# (Kamailio never reports a bad line, RES-SBC-0007 F-3, F-6).
+grep -qF 'modparam("mtree", "mtree", "name=trunks;dbtable=trunks;type=0")' "${K}" || fail "kamailio.cfg trunks policy tree"
+grep -qF 'modparam("mtree", "db_url", "text:///usr/local/etc/kamailio/sbc-policy")' "${K}" || fail "kamailio.cfg policy directory"
+grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out")' "${K}" || fail "kamailio.cfg trunk_out profile"
+grep -qF '$var(limit_conc) = 2;' "${K}" || fail "kamailio.cfg concurrent limit"
+grep -qF '$var(limit_hour) = 8;' "${K}" || fail "kamailio.cfg hourly limit"
+grep -qF '$var(warn_conc) = 1;' "${K}" || fail "kamailio.cfg concurrent warning level"
+grep -qF '$var(warn_hour) = 4;' "${K}" || fail "kamailio.cfg hourly warning level"
+grep -qF 'if ($var(num) == "933") {' "${K}" || fail "kamailio.cfg emergency number 933"
+grep -qF 'if ($var(n) >= 6) {' "${K}" || fail "kamailio.cfg auth-burst threshold"
+grep -qF 'if ($var(bans) >= 2) {' "${K}" || fail "kamailio.cfg ban-burst threshold"
+P="${OUT}/enabled/usr/local/etc/kamailio/sbc-policy"
+for EXPECT in '1:001+4420:deny' '2:001+12125550199:deny' '3:001+44:allow' '4:001+1268555:allow'; do
+    grep -qxF "${EXPECT}" "${P}/trunks" || fail "trunks policy lacks ${EXPECT}"
+done
+grep -qxF '1:+1:domestic' "${P}/plan" || fail "NANP plan tree"
+grep -qE '^[0-9]+:\+1876:international$' "${P}/plan" || fail "NANP plan lacks the Caribbean"
+for FIXTURE in "${OUT}"/*/usr/local/etc/kamailio/sbc-policy; do
+    "${PY}" "${SRC}/tests/check_policy.py" "${FIXTURE}" --trunks 1 || fail "policy files in ${FIXTURE}"
+done
+
 echo ">>> Hostile input (T-CFG-6)"
 if grep -rn PWNED "${OUT}"/hostile-*; then
     fail "a hostile value reached a generated file"
@@ -107,9 +130,14 @@ HG="${OUT}/hostile-general/usr/local/etc/kamailio/kamailio.cfg"
 grep -q 'no PBX address is configured' "${HG}" || fail "an invalid PBX address did not give the no-PBX config"
 grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did not fall back to 5060"
 grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
+HT_P="${OUT}/hostile-trunks/usr/local/etc/kamailio/sbc-policy/trunks"
+[ "$(grep -c . "${HT_P}")" -eq 3 ] || fail "hostile prefixes reached the trunks policy"
+grep -qxF '1:001+53:deny' "${HT_P}" && grep -qxF '2:001+44:allow' "${HT_P}" || fail "valid prefixes of Carrier C were dropped"
 HT="${OUT}/hostile-trunks/usr/local/etc/kamailio/kamailio.cfg"
 grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
 grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"
+grep -qF '$var(limit_conc) = 10;' "${HT}" && grep -qF '$var(limit_hour) = 60;' "${HT}" &&
+    grep -qF '$var(allow_intl) = 0;' "${HT}" || fail "invalid trunk limits did not fall back to the defaults"
 if grep -qE 'trunk_uuid\) = "[^"]' "${HT}"; then
     fail "kamailio.cfg uses a trunk UUID that is not a UUID"
 fi

@@ -30,7 +30,29 @@ Live calls** shows the calls in progress, the load and the banned addresses,
 and the dashboard has an SBC widget. **Services > SBC > Log File** has
 Kamailio's and rtpproxy's messages. A read-only access level, "Services:
 SBC: Live calls (read-only)", lets staff watch calls without reaching any
-setting ([DES-SBC-0003](docs/design/DES-SBC-0003-monitoring.md)). Kamailio and
+setting ([DES-SBC-0003](docs/design/DES-SBC-0003-monitoring.md)).
+
+Calls the PBX sends to a carrier are checked for toll fraud
+([DES-SBC-0004](docs/design/DES-SBC-0004-toll-fraud.md)):
+- each trunk has a limit on concurrent outbound calls (default 10) and on
+  new calls an hour (default 60);
+- international and premium-rate numbers are refused unless the trunk
+  allows them, with allowed and denied prefixes per trunk;
+- emergency numbers (911, 933) always pass;
+- the carrier can't be made to dial for the PBX by a transfer (REFER) or a
+  redirect.
+
+Refusals and warnings are logged as `os-sbc ALERT` lines, which OPNsense's
+Monit can email and remote syslog can forward
+([RB-SBC-0005](docs/runbooks/RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md)).
+The live calls page shows each trunk's calls against its limits.
+
+**Upgrading from 1.0.0-alpha.1:** every trunk gets the default limits. A
+site with more than 10 outbound calls at once on a trunk, or more than 60
+an hour, must raise them under Services > SBC > Trunks, or calls over the
+limit get 503.
+
+Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
 our builds of them, made against OPNsense's own packages
 ([ADR-SBC-0010](docs/adr/ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md)).
@@ -118,6 +140,20 @@ install `os-sbc`.
   System > Log Files > General.** syslog-ng hasn't picked up the SBC's
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,
   apply **System > Settings > Logging**, or run `configctl syslog restart`.
+- **Outbound calls get 403 "Destination not allowed" or 503 "Outbound call
+  limit reached".** The toll-fraud checks refused them. **Services > SBC >
+  Log File**, searched for `ALERT`, says why: the number as os-sbc read it
+  and its class, or the limit. Allow the class or prefix on the trunk, or
+  raise the limit. If the calls aren't yours, look for a stolen phone or PBX
+  password first. The full list of causes is in
+  [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md),
+  *If something goes wrong*.
+- **Kamailio doesn't start after Apply, and the log mentions `mtree` or
+  `db_text`.** A destination-policy file in
+  `/usr/local/etc/kamailio/sbc-policy/` is missing or unreadable: Kamailio
+  refuses to start rather than run without the policy. Apply again, which
+  rewrites the files. If it keeps failing, open an issue with the log
+  lines.
 - **A staff member with the read-only access level sees no SBC widget.**
   The dashboard shows only widgets whose data the user can reach. The user
   needs both "Lobby: Dashboard" and "Services: SBC: Live calls (read-only)";

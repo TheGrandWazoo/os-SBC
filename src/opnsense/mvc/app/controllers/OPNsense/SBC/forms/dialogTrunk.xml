@@ -39,4 +39,79 @@
         <allownew>true</allownew>
         <help>Addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from these sources are treated as carrier calls. Required when the address is a hostname; otherwise the address itself is used.</help>
     </field>
+    <field>
+        <type>header</type>
+        <label>Outbound limits</label>
+    </field>
+    <field>
+        <id>trunk.limit_concurrent</id>
+        <label>Concurrent outbound calls</label>
+        <type>text</type>
+        <help>The most calls from the PBX to this carrier at once, ringing calls included. A new call over the limit gets 503, so a PBX with a second route can try it. Emergency calls are never refused.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.limit_hourly</id>
+        <label>New outbound calls per hour</label>
+        <type>text</type>
+        <help>The most new calls to this carrier in any 60 minutes. A stolen phone account can run up a large bill in an hour; this caps it.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.warn_percent</id>
+        <label>Warn at (percent)</label>
+        <type>text</type>
+        <help>Log an "os-sbc ALERT outbound-warning" line when either limit reaches this share.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Destinations</label>
+    </field>
+    <field>
+        <id>trunk.allow_international</id>
+        <label>Allow international</label>
+        <type>checkbox</type>
+        <help>Let calls to other countries through, including the Caribbean area codes that look like US numbers but bill as international. Off by default: most toll fraud is international.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.allow_premium</id>
+        <label>Allow premium rate</label>
+        <type>checkbox</type>
+        <help>Let calls to 900, 976 and personal (5XX, 700) numbers through.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.allowed_prefixes</id>
+        <label>Allowed prefixes</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Numbers starting with these pass, such as +44 or a single number. Use E.164 with a leading + (+1 for North America). With the "Other" numbering plan, only these pass. The longest matching prefix in either list wins.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.denied_prefixes</id>
+        <label>Denied prefixes</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Numbers starting with these are refused, such as +53 or +1876, even when international is allowed.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
 </form>

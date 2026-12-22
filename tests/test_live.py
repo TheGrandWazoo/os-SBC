@@ -213,6 +213,50 @@ def test_only_allow_listed_rtpproxy_commands():
 
 def test_allow_list_is_read_only():
     assert {m for m, _ in live.ALLOWED} == {"dlg.list", "stats.get_statistics", "htable.stats", "htable.dump"}
+    assert {p for m, p in live.ALLOWED if m == "htable.dump"} == {("ipban",), ("fraud",)}
+
+
+# --- Trunks table (DES-SBC-0004 section 8), from replies recorded on a running Kamailio
+
+CI_TRUNK = "11111111-2222-3333-4444-555555555555"
+RECORDED_AT = 5993261 * 300 + 10  # in the bucket the recording used
+
+
+def test_trunks_from_recording():
+    trunks = live.trunk_settings(str(CONFIGS / "enabled.xml"))
+    assert trunks == [{"uuid": CI_TRUNK, "name": "Carrier A", "concurrent_limit": 2, "hourly_limit": 8}]
+    out = live.build_trunks(trunks, fixture("dlg-list-trunk-out.json"), fixture("htable-dump-fraud.json"), RECORDED_AT)
+    # One call ringing; two ended calls are listed as ending (state 5) and not counted.
+    assert out == {"status": "ok", "trunks": [{
+        "name": "Carrier A", "outbound_now": 1, "concurrent_limit": 2,
+        "last_hour": 3, "hourly_limit": 8, "refused_last_hour": 1}]}
+
+
+def test_trunks_count_only_the_last_twelve_buckets():
+    now = RECORDED_AT + 12 * live.BUCKET  # the recorded bucket is now 12 buckets old
+    out = live.build_trunks(live.trunk_settings(str(CONFIGS / "enabled.xml")), [], fixture("htable-dump-fraud.json"), now)
+    assert out["trunks"][0]["last_hour"] == 0 and out["trunks"][0]["refused_last_hour"] == 0
+    now = RECORDED_AT + 11 * live.BUCKET
+    out = live.build_trunks(live.trunk_settings(str(CONFIGS / "enabled.xml")), [], fixture("htable-dump-fraud.json"), now)
+    assert out["trunks"][0]["last_hour"] == 3
+
+
+def test_trunks_ignore_hostile_keys_and_values():
+    fraud = [{"slot": [
+        {"name": "out:x:notanumber", "value": 5}, {"name": "zzz:x:1", "value": 5},
+        {"name": "out:a:b:c", "value": 5}, {"name": 7, "value": 5}, {"name": f"out:{CI_TRUNK}:99999999", "value": -4},
+        {"name": f"ref:{CI_TRUNK}:99999999", "value": "2"}, "junk"]}, "junk"]
+    out = live.last_hour(fraud, 99999999 * live.BUCKET)
+    assert out == {("out", CI_TRUNK): 0, ("ref", CI_TRUNK): 2}
+
+
+def test_trunk_limits_from_hostile_config():
+    trunks = live.trunk_settings(str(CONFIGS / "hostile-trunks.xml"))
+    assert len(trunks) == 3
+    for trunk in trunks:
+        assert trunk["concurrent_limit"] == 10 and trunk["hourly_limit"] == 60
+        assert "\n" not in trunk["name"] and len(trunk["name"]) <= live.FIELD_MAX
+    assert live.trunk_settings("/nonexistent") == []
 
 
 # --- The transports, with stand-in daemons ----------------------------------

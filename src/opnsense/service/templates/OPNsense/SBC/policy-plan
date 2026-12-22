@@ -1,0 +1,49 @@
+{#
+ # Numbering-plan classes for the destination policy (DES-SBC-0004 section 3,
+ # FR-SBC-SEC-0012): an mtree prefix tree in db_text form. Kamailio's
+ # longest-prefix match gives each normalised number its class.
+ #
+ # Columns must be "string", not "str": mtree refuses "str" (RES-SBC-0007 F-1).
+ # db_text has no comments, so the sources live here, in the template.
+ #
+ # NANP data, checked 2026-12-22 against NANPA's Country / Territory map
+ # (nanpa.com/resources/area-code-map/territories) and its 5XX code list,
+ # with Wikipedia's "Area codes in the Caribbean" and "Personal
+ # communications service (NANP)" as a cross-check. Recheck at every release
+ # (RB-SBC-0001).
+ # - international: the NANP area codes outside the US and Canada, which
+ #   bill as international ("one-ring" scams); US territories (340, 670, 671,
+ #   684, 787, 939) stay domestic.
+ # - premium: 900, 700, 500 and every 5XX code in service or held in reserve
+ #   for personal communications (not the geographic 5XX area codes).
+ #   976 is an exchange code, matched by a regular expression in kamailio.cfg.
+ # - +2 to +9: every country code outside zone 1.
+ # Shape checks (10 digits after +1, no N11 codes) are in kamailio.cfg; a
+ # number with no match here is "unknown" and refused.
+ #
+ # The "Other" plan has no classes: the table is empty and only each trunk's
+ # allowed prefixes pass.
+ #}
+{% set plan = OPNsense.SBC.general.numbering_plan|default('nanp')|string if helpers.exists('OPNsense.SBC.general') else 'nanp' %}
+id(int,auto) tprefix(string) tvalue(string)
+{% if plan != 'other' %}
+{%   set rows = [('+1', 'domestic')] %}
+{%   for code in ['800', '833', '844', '855', '866', '877', '888'] %}
+{%     do rows.append(('+1' ~ code, 'toll-free')) %}
+{%   endfor %}
+{%   for code in ['242', '246', '264', '268', '284', '345', '441', '473', '649', '658', '664', '721',
+                  '758', '767', '784', '809', '829', '849', '868', '869', '876'] %}
+{%     do rows.append(('+1' ~ code, 'international')) %}
+{%   endfor %}
+{%   for code in ['900', '700', '500', '521', '522', '523', '524', '525', '526', '527', '528', '529',
+                  '532', '533', '535', '538', '542', '543', '544', '545', '546', '547', '549', '550',
+                  '552', '553', '554', '556', '558', '566', '569', '577', '578', '588', '589'] %}
+{%     do rows.append(('+1' ~ code, 'premium')) %}
+{%   endfor %}
+{%   for digit in ['2', '3', '4', '5', '6', '7', '8', '9'] %}
+{%     do rows.append(('+' ~ digit, 'international')) %}
+{%   endfor %}
+{%   for prefix, value in rows %}
+{{ loop.index }}:{{ prefix }}:{{ value }}
+{%   endfor %}
+{% endif %}

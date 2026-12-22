@@ -103,3 +103,14 @@ def test_register_to_forbidden_gets_403(responder: int) -> None:
 def test_invite_to_challenge_is_still_busy(responder: int) -> None:
     reply, _, _ = ask(responder, "INVITE", to="sip:challenge@example.com")
     assert reply.startswith("SIP/2.0 486 Busy ")
+
+
+def test_invite_to_ring_user_only_rings(responder: int) -> None:
+    reply, lport, _ = ask(responder, "INVITE", to="sip:ring1@example.com")
+    assert reply.split("\r\n", 1)[0] == f"SIP/2.0 180 Ringing pbx from 127.0.0.1:{lport}"
+
+
+def test_invite_to_redirect_user_gets_302_with_contact(responder: int) -> None:
+    reply, _, _ = ask(responder, "INVITE", to="sip:redirect@example.com")
+    assert reply.startswith("SIP/2.0 302 Moved")
+    assert "Contact: <sip:+18765550100@203.0.113.9>\r\n" in reply

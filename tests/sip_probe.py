@@ -6,7 +6,8 @@ standard library only. The source address is the one the OS would use to
 reach --host (127.0.0.1 for loopback targets), or --bind ADDR[:PORT].
 --contact replaces the default Contact (repeat it for several headers;
 '*' is allowed), --header adds any other header (repeatable), --show prints
-the named reply headers, --tcp sends over TCP. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
+the named reply headers, --tcp sends over TCP, --to-tag makes the request
+look like one inside a dialog, --to and --from-user set those headers. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
 code equals --expect, or if --expect none and nothing answers; 1 otherwise.
 """
 
@@ -51,6 +52,9 @@ def main() -> int:
     ap.add_argument("--show", action="append", default=[], metavar="HEADER",
                     help="print this header from the final reply; repeatable")
     ap.add_argument("--tcp", action="store_true", help="send over TCP instead of UDP")
+    ap.add_argument("--to-tag", help="To tag, for a request inside a dialog")
+    ap.add_argument("--to", help="To URI, if not the request URI")
+    ap.add_argument("--from-user", default="probe", help="user part of the From URI")
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
@@ -68,8 +72,8 @@ def main() -> int:
         f"{args.method} {uri} SIP/2.0\r\n"
         f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
         f"Max-Forwards: 70\r\n"
-        f"From: <sip:probe@{laddr}>;tag={tag}\r\n"
-        f"To: <{uri}>\r\n"
+        f"From: <sip:{args.from_user}@{laddr}>;tag={tag}\r\n"
+        f"To: <{args.to or uri}>{';tag=' + args.to_tag if args.to_tag else ''}\r\n"
         f"Call-ID: {call_id}\r\n"
         f"CSeq: 1 {args.method}\r\n"
         + "".join(f"Contact: {c}\r\n" for c in contacts)
@@ -96,7 +100,7 @@ def main() -> int:
             return 0 if args.expect == "none" else 1
         status = reply.split("\r\n", 1)[0]
         code = status.split(" ")[1] if status.startswith("SIP/2.0 ") else ""
-        if code.startswith("1") and not args.expect.startswith("1"):
+        if code.startswith("1") and code != args.expect:
             continue
         print(f"{args.method} -> {status}")
         wanted = {h.lower() for h in args.show}

@@ -1,0 +1,3 @@
+table_name(str) table_version(int)
+plan:1
+trunks:1

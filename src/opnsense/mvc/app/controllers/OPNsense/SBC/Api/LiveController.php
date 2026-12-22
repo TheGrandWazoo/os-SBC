@@ -32,7 +32,8 @@ use OPNsense\Base\ApiControllerBase;
 use OPNsense\Core\Backend;
 
 /**
- * /api/sbc/live/{calls,stats,bans}: the live view (DES-SBC-0003).
+ * /api/sbc/live/{calls,stats,bans,trunks}: the live view (DES-SBC-0003,
+ * DES-SBC-0004 section 8).
  *
  * Read-only. Each action runs one fixed configd action without parameters;
  * the helper (live.py) talks to Kamailio and rtpproxy and has already
@@ -69,5 +70,10 @@ class LiveController extends ApiControllerBase
     public function bansAction()
     {
         return $this->live('bans');
+    }
+
+    public function trunksAction()
+    {
+        return $this->live('trunks');
     }
 }

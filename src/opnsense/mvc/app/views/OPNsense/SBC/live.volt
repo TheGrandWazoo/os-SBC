@@ -25,7 +25,8 @@
  #}
 
 {#
- # Services > SBC > Live calls (DES-SBC-0003): live calls, load and bans,
+ # Services > SBC > Live calls (DES-SBC-0003): live calls, load, bans and
+ # each trunk's outbound calls against its limits (DES-SBC-0004 section 8),
  # polled every 5 seconds while the page is visible. Every value is written
  # with .text(), never as HTML: caller and callee come from SIP headers that
  # anyone on the internet can write (THR-SBC-0027).
@@ -147,12 +148,32 @@
             }
         }
 
+        function showTrunks(data) {
+            const $body = $('#sbc_live_trunks tbody').empty();
+            if (!data || data.status !== 'ok') {
+                $body.append($('<tr/>').append(cell(data && data.status ? data.status : "{{ lang._('no answer') }}").attr('colspan', 4)));
+                return;
+            }
+            (data.trunks || []).forEach(function (t) {
+                $body.append($('<tr/>').append(
+                    cell(t.name),
+                    cell(t.outbound_now + ' / ' + t.concurrent_limit),
+                    cell(t.last_hour + ' / ' + t.hourly_limit),
+                    cell(String(t.refused_last_hour))
+                ));
+            });
+            if (!(data.trunks || []).length) {
+                $body.append($('<tr/>').append(cell("{{ lang._('No enabled trunks.') }}").attr('colspan', 4)));
+            }
+        }
+
         function poll() {
             clearTimeout(timer);
             if (!document.hidden) {
                 ajaxGet('/api/sbc/live/stats', {}, showStats);
                 ajaxGet('/api/sbc/live/calls', {}, showCalls);
                 ajaxGet('/api/sbc/live/bans', {}, showBans);
+                ajaxGet('/api/sbc/live/trunks', {}, showTrunks);
             }
             timer = setTimeout(poll, POLL_MS);
         }
@@ -184,6 +205,19 @@
             <tbody></tbody>
         </table>
         <p id="sbc_live_calls_total" class="text-muted"></p>
+    </div>
+    <div class="content-box">
+        <table id="sbc_live_trunks" class="table table-condensed table-striped">
+            <thead>
+                <tr>
+                    <th>{{ lang._('Trunk') }}</th>
+                    <th>{{ lang._('Outbound calls now / limit') }}</th>
+                    <th>{{ lang._('Calls in the last hour / limit') }}</th>
+                    <th>{{ lang._('Refused in the last hour') }}</th>
+                </tr>
+            </thead>
+            <tbody></tbody>
+        </table>
     </div>
     <div class="row">
         <div class="col-md-6">

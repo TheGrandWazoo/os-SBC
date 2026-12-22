@@ -57,6 +57,24 @@
     </field>
     <field>
         <type>header</type>
+        <label>Outbound calls</label>
+    </field>
+    <field>
+        <id>sbc.general.numbering_plan</id>
+        <label>Numbering plan</label>
+        <type>dropdown</type>
+        <help>How dialled numbers are read. North American sorts them into domestic, toll-free, international, premium and service numbers; each trunk's settings say which pass. Other passes only each trunk's allowed prefixes.</help>
+    </field>
+    <field>
+        <id>sbc.general.emergency_numbers</id>
+        <label>Emergency numbers</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Numbers that always reach the carrier, whatever the limits and destination settings say. They must match exactly: 911 passes, 9115551234 does not. 933 is the US emergency address test number.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Security</label>
     </field>
     <field>
@@ -76,6 +94,18 @@
         <label>Ban time (minutes)</label>
         <type>text</type>
         <help>How long a banned address gets no answer at all. Bans are cleared when the SBC restarts, including on Apply.</help>
+    </field>
+    <field>
+        <id>sbc.security.ban_burst</id>
+        <label>Ban-burst alert</label>
+        <type>text</type>
+        <help>Log an "os-sbc ALERT ban-burst" line when this many addresses are banned within 10 minutes.</help>
+    </field>
+    <field>
+        <id>sbc.security.auth_burst</id>
+        <label>Login-failure alert</label>
+        <type>text</type>
+        <help>Log an "os-sbc ALERT auth-burst" line when this many wrong passwords arrive within 10 minutes from all addresses together: a guessing attack spread over many addresses stays under each one's ban limit.</help>
     </field>
     <field>
         <type>header</type>

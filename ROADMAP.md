@@ -39,7 +39,7 @@ several milestones gets an `epic` issue.
 
 ### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
 - ~~Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats); dashboard widget; log viewer integration; read-only live view; read-only ban list~~ (#90, DES-SBC-0003, RES-SBC-0006)
-- Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts, no carrier-placed calls through REFER or redirects (#49, design DES-SBC-0004)
+- ~~Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts, no carrier-placed calls through REFER or redirects~~ (#49, DES-SBC-0004, RES-SBC-0007, RB-SBC-0005)
 - FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013/0016
 
 ### 1.0.0-beta.1 — Harden and HA
@@ -63,6 +63,7 @@ several milestones gets an `epic` issue.
 - Spike: symmetric latching for phones, restricted by a pf table of registered addresses (#86)
 - Call state replication across HA peers (Kamailio `dmq` + dialog sync)
 - Restrict the relay range to active peers with a pf table (ADR-SBC-0003 follow-up)
+- Media port range per trunk: one rtpproxy per range, chosen with Kamailio's rtpproxy sets (`set_rtpproxy_set()`), firewall rule per range; for carriers that send media only to fixed ports, or to open a range to one carrier's media networks only (question from Kevin, 2026-12-22; candidate for a paid edition, which needs an open-core decision first: the plugin is BSD-2)
 - CDRs (Kamailio `acc`), CSV/syslog export
 - Per-trunk statistics and health checks (OPTIONS pings), trunk failover
 - Prometheus exporter / OPNsense monitoring integration
@@ -104,3 +105,4 @@ several milestones gets an `epic` issue.
 | 2026-12-22 | Remote phones behind NAT: works when the NAT keeps ports (MicroSIP, real NAT); a port-changing NAT leaves the phone without audio. Symmetric latching would fix it but lets an early attacker take the call, so phone media stays asymmetric with the limit documented, and host-restricted latching is asked of rtpproxy upstream | DES-SBC-0001, RES-SBC-0005, #67, #84 |
 | 2026-12-22 | Alpha and beta milestones are signed pre-release tags on `next`; packages stay on the devel track | ADR-SBC-0015, RB-SBC-0001, #87 |
 | 2026-12-22 | 1.0.0-alpha.1 "Calls pass through" released: signed tag `v1.0.0-alpha.1` on a89f0f2, pre-release with package os-sbc-1.0.0_129; milestone closed | RB-SBC-0001, ADR-SBC-0015, #87 |
+| 2026-12-22 | Toll-fraud controls on outbound calls: per-trunk concurrent and hourly limits, NANP destination classes and prefix lists in mtree trees, emergency exempt, REFER and 3xx to carriers refused, `os-sbc ALERT` lines for Monit and remote syslog, Trunks table on the live page | DES-SBC-0004, RB-SBC-0005, #49 |
