@@ -113,10 +113,14 @@ A config that fails `kamailio -c` is not started, and the UI shows the error
 
 ## Live data flow
 
-The live-call page polls `/api/sbc/service/calls` every few seconds. The API
-runs the configd action, which asks Kamailio over its JSON-RPC FIFO (dialogs,
-statistics) and rtpproxy over its control socket (active sessions), and
-returns JSON. Nothing is stored; it is a live view.
+The live-call page polls `/api/sbc/live/calls`, `/stats` and `/bans` every
+5 seconds. The API runs a configd action, which asks Kamailio over JSON-RPC
+on a local datagram socket (dialogs, statistics, bans) and rtpproxy over its
+control socket (active sessions), and returns JSON. The helper sends only a
+fixed list of read-only commands. Nothing is stored; it is a live view. A
+separate read-only ACL covers the live page, its API and the dashboard
+widget, but no settings or service control. Details:
+[DES-SBC-0003](design/DES-SBC-0003-monitoring.md).
 
 ## HA (beta.1)
 
