@@ -24,6 +24,7 @@
 | [Contact rewrite spike](research/RES-SBC-0002-contact-rewrite-lab-spike.md) | How the PBX reaches remote phones without Path | RES-SBC-0002 | Concluded |
 | [Editions research](research/RES-SBC-0003-free-and-paid-editions.md) | Free and paid editions: how others do it, what limits us | RES-SBC-0003 | Concluded |
 | [Carrier media and latching](research/RES-SBC-0004-carrier-media-and-latching.md) | Carriers with separate media servers, and whether an attacker can take a call's audio | RES-SBC-0004 | Concluded |
+| [Remote phone latching](research/RES-SBC-0005-remote-phone-latching.md) | How the relay can follow a remote phone behind a port-changing NAT without RTP bleed | RES-SBC-0005 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 
