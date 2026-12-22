@@ -15,8 +15,14 @@ SIP host (`debian@192.168.70.42`) and to FreePBX (`debian@192.168.70.41`).
 | Role | Runs on | Plays |
 |---|---|---|
 | `carrier-answer` | SIP host | a carrier answering an outbound call: optional 183 with early media, 200, optional re-INVITE, each from its own media address |
-| `carrier-call` | SIP host | a carrier calling the PBX (7000 echoes), with SDP and RTP addresses chosen separately |
+| `carrier-call` | SIP host | a carrier calling the PBX (7000 echoes), with SDP and RTP addresses (and ports) chosen separately; with `--user` and `--secret-file`, a remote phone calling out |
 | `pbx-call` | FreePBX | the PBX placing an outbound call, echoing RTP from the first packet |
+
+`--user` makes `carrier-call` answer the PBX's digest challenge as that
+user, reading the secret from `--secret-file` so it never appears on a
+command line or in a profile. From an address that isn't a trunk, that is a
+remote phone calling out. `--rtp-from ADDR:PORT` with the phone's own
+address and another port imitates a NAT that changes the RTP port.
 
 `--attacker ADDR` sprays the relay port from another address and reports
 whether it received any audio (S-5, RTP bleed). `-v` prints each SIP
@@ -52,6 +58,7 @@ shows up as a `MISMATCH` once it is fixed, so the profile gets updated.
 | Profile | Imitates | Tests |
 |---|---|---|
 | [ip-auth-basic](ip-auth-basic/README.md) | The baseline: an IP-authenticated trunk whose signalling and media come from the same address | I-TRK-1, I-TRK-3 |
+| [remote-phone-nat](remote-phone-nat/README.md) | Not a carrier: a remote phone behind a NAT that keeps, or changes, its RTP port (#67) | I-REG-3 |
 | [split-media](split-media/README.md) | AT&T style: media servers separate from signalling, media moving at 183, 200 and re-INVITE | I-TRK-4, I-TRK-5, I-TRK-6, S-5 |
 
 To add a profile, make a folder named after the carrier's behaviour, with:

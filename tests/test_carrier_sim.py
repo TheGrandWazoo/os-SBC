@@ -107,3 +107,79 @@ def test_loopback_call_media_moves() -> None:
     assert pbx.returncode == 0, pbx.stdout + pbx.stderr
     assert carrier.returncode == 0, out
     assert out.count("PASS") == 3
+
+
+# --- digest authentication and NAT port changes (#67) -----------------------
+
+def test_digest_matches_rfc2617_example(monkeypatch: pytest.MonkeyPatch) -> None:
+    # RFC 2617 section 3.5: Mufasa / "Circle Of Life", qop=auth, cnonce 0a4f113b.
+    monkeypatch.setattr(cs.random, "getrandbits", lambda n: 0x0A4F113B)
+    challenge = ('Digest realm="testrealm@host.com", qop="auth,auth-int", '
+                 'nonce="dcd98b7102dd2f0e8b11d0f600bfb0c093", opaque="5ccc069c403ebaf9f0171e9517f40e41"')
+    value = cs.digest(challenge, "GET", "/dir/index.html", "Mufasa", "Circle Of Life")
+    assert 'response="6629fae49393a05397450978507c4ef1"' in value
+    assert "qop=auth" in value and "nc=00000001" in value and 'cnonce="0a4f113b"' in value
+    assert 'opaque="5ccc069c403ebaf9f0171e9517f40e41"' in value
+
+
+def test_digest_without_qop() -> None:
+    value = cs.digest('Digest realm="r", nonce="n"', "INVITE", "sip:7000@x", "1001", "s")
+    ha1 = cs.hashlib.md5(b"1001:r:s").hexdigest()
+    ha2 = cs.hashlib.md5(b"INVITE:sip:7000@x").hexdigest()
+    assert f'response="{cs.hashlib.md5(f"{ha1}:n:{ha2}".encode()).hexdigest()}"' in value
+    assert "qop" not in value
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="needs 127.0.0.x aliases (Linux)")
+def test_place_call_answers_a_challenge_once() -> None:
+    import socket
+    import threading
+
+    pbx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    pbx.bind(("127.0.0.30", 25260))
+    pbx.settimeout(5)
+    seen: list[cs.Msg] = []
+
+    def serve() -> None:
+        for _ in range(3):                       # INVITE, ACK, INVITE with credentials
+            data, src = pbx.recvfrom(65535)
+            m = cs.parse(data, src)
+            seen.append(m)
+            if m.method != "INVITE":
+                continue
+            if not m.get("authorization"):
+                challenge = cs.response(m, "401 Unauthorized", to_tag="p1").replace(
+                    b"Content-Length", b'WWW-Authenticate: Digest realm="lab", nonce="n1", qop="auth"\r\n'
+                    b"Content-Length", 1)
+                pbx.sendto(challenge, src)
+            else:
+                pbx.sendto(cs.response(m, "486 Busy Here", to_tag="p2"), src)
+
+    t = threading.Thread(target=serve, daemon=True)
+    t.start()
+    eng = cs.Engine(("127.0.0.31", 25261))
+    dlg = cs.Dialog("c1@sim", "<sip:1001@127.0.0.30>;tag=a", "<sip:7000@127.0.0.30>",
+                    "sip:1001@127.0.0.31:25261", "sip:7000@127.0.0.30:25260", [], eng.listen, cseq=1)
+    offer = cs.sdp("127.0.0.31", 30000, 1)
+    final = cs.place_call(eng, dlg, dlg.request("INVITE", offer, cseq=1), ("127.0.0.30", 25260), 5,
+                          auth=("1001", "secret"), body=offer)
+    t.join(5)
+    assert final is None                        # 486 after the credentials
+    first, ack, second = seen
+    assert first.get("cseq") == "1 INVITE" and not first.get("authorization")
+    assert ack.method == "ACK" and ack.get("cseq") == "1 ACK"
+    assert ack.get("via") == first.get("via")   # same transaction as the challenged INVITE
+    assert cs.tag_of(ack.get("to")) == "p1"
+    assert second.get("cseq") == "2 INVITE" and "o=sim" in second.body
+    auth = second.get("authorization")
+    p = dict(cs.re.findall(r'(\w+)="?([^",]*)"?', auth.split(None, 1)[1]))
+    ha1 = cs.hashlib.md5(b"1001:lab:secret").hexdigest()
+    ha2 = cs.hashlib.md5(f"INVITE:{p['uri']}".encode()).hexdigest()
+    want = cs.hashlib.md5(f"{ha1}:n1:{p['nc']}:{p['cnonce']}:auth:{ha2}".encode()).hexdigest()
+    assert p["response"] == want and p["uri"] == "sip:7000@127.0.0.30:25260"
+
+
+def test_user_needs_a_secret_file() -> None:
+    with pytest.raises(SystemExit):
+        cs.main(["carrier-call", "--listen", "127.0.0.1:1", "--sbc", "127.0.0.1:2",
+                 "--sdp", "127.0.0.1", "--user", "1001"])

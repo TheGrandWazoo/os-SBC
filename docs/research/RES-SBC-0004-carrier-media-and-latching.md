@@ -128,6 +128,25 @@ ports, and no test has used a real NAT yet.
 - **CI:** `check-templates.sh` fails if trunk SDP isn't trusted or if any `w`
   flag appears.
 
+## Update 2026-12-22: F-8 reproduced with a simulated NAT
+
+`carrier_sim.py carrier-call` can now answer the PBX's digest challenge
+(`--user`, `--secret-file`), so from a lab-WAN address that isn't a trunk it
+acts as a remote phone calling out. `--rtp-from ADDR:PORT` sends its RTP
+from another port than its SDP names, which is what a NAT that changes ports
+does (#67). The phone at 198.51.100.17 called FreePBX's echo test (`*43`)
+as 1001 through the lab SBC (os-sbc 1.0.0_117):
+
+| Case | Result |
+|---|---|
+| NAT keeps the port: SDP and RTP on 30000 | pass: 175 of 226 packets came back (the echo test answers after a second) |
+| NAT changes the port: SDP names 30000, RTP from 31002 | **fail**: nothing came back to 31002; the 175 packets went to 30000 |
+
+So with `ei`, rtpproxy sends a phone's audio to the port in its SDP, not to
+the port its RTP comes from, and a phone behind a port-changing NAT hears
+nothing (F-11). Real phones and NATs decide how often that happens (F-8,
+#67). The profile `deploy/lab/carriers/remote-phone-nat/` keeps both cases.
+
 ## Machine-readable
 
 ```yaml
@@ -176,4 +195,8 @@ findings:
     result: untested
     reason: "Profile built from Kevin's description; confirm with a capture or C-6"
     affects: [FR-SBC-TRK-0003]
+  - id: F-11
+    claim: "A remote phone whose NAT changes its RTP port gets two-way audio (simulated NAT, 2026-12-22 update)"
+    result: refuted
+    affects: [FR-SBC-REG-0002]
 ```

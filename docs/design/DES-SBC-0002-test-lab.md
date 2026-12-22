@@ -145,6 +145,30 @@ can't play yet (DTMF by SIP INFO, session timers, PAI and Diversion, TCP
 and TLS, digest authentication towards the carrier) are added to it with
 the first profile that needs them.
 
+## Real phones behind a real NAT (#67, planned)
+
+The simulator already shows what a port-changing NAT does to a remote phone
+(profile `remote-phone-nat`, RES-SBC-0004 F-11). #67 still needs real phones
+(MicroSIP on Kevin's computer, a Poly desk phone) to show how often it
+happens. The lab-WAN is a sealed bridge, so they need a way in. Plan, to be
+confirmed with Kevin before it is built:
+
+- **The SIP host is the phones' NAT.** It already sits on management and on
+  lab-WAN. It forwards only from the listed phone addresses into lab-WAN,
+  plus replies, and translates them to 198.51.100.16, never to .10 (the
+  trunk, which is never banned and whose media is trusted). Nothing on
+  lab-WAN can open a connection out, so the lab stays sealed.
+- **One setting picks the NAT's behaviour:** `persistent` keeps ports where
+  it can, like most home routers, and `random-fully` changes them, like
+  carrier-grade NAT and some firewalls. The same phone can then be tested
+  both ways.
+- **The phones need a route** to 198.51.100.0/24 through the SIP host's
+  management address. On a PC that is a static route. A desk phone can't
+  hold one, so it needs either a route on its gateway or the SIP host as its
+  gateway.
+- **Ansible** (`siptools.yml`) would carry it, off unless phone addresses are
+  listed.
+
 ## Open items
 
 1. ~~Proxmox decompresses bz2 for the `import` content type~~ **answered: no**
