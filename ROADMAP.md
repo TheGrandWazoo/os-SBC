@@ -23,7 +23,7 @@ several milestones gets an `epic` issue.
   and number (PRD-SBC-0001 "Test environment", RB-SBC-0002)
 - Shared package repo `TheGrandWazoo/opnsense-repo` (ADR-SBC-0006, ADR-SBC-0009) — live
 
-### 1.0.0-alpha.1 — Calls pass through
+### 1.0.0-alpha.1 — Calls pass through (released 2026-12-22 as `v1.0.0-alpha.1`)
 - Remove the Asterisk model, forms and templates from `next`
 - Model, settings UI and API: general, interfaces, PBX, trunks
 - Kamailio and rtpproxy services, configd actions, boot setup, config check
@@ -105,3 +105,4 @@ several milestones gets an `epic` issue.
 | 2026-12-21 | Lab carrier profiles: carriers stay addresses on the SIP host (a VM only when a profile needs one); each profile lists its cases with expected results, including known gaps, and `run_profile.py` runs and judges them; baseline `ip-auth-basic` added next to `split-media` | DES-SBC-0002, #58 |
 | 2026-12-22 | Remote phones behind NAT: works when the NAT keeps ports (MicroSIP, real NAT); a port-changing NAT leaves the phone without audio. Symmetric latching would fix it but lets an early attacker take the call, so phone media stays asymmetric with the limit documented, and host-restricted latching is asked of rtpproxy upstream | DES-SBC-0001, RES-SBC-0005, #67, #84 |
 | 2026-12-22 | Alpha and beta milestones are signed pre-release tags on `next`; packages stay on the devel track | ADR-SBC-0015, RB-SBC-0001, #87 |
+| 2026-12-22 | 1.0.0-alpha.1 "Calls pass through" released: signed tag `v1.0.0-alpha.1` on a89f0f2, pre-release with package os-sbc-1.0.0_129; milestone closed | RB-SBC-0001, ADR-SBC-0015, #87 |
