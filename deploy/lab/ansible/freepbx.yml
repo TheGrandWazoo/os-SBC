@@ -72,6 +72,20 @@
         enabled: true
         state: started
 
+    # Every WAN request reaches FreePBX from the SBC, so its fail2ban would
+    # ban the SBC itself after one guesser's failures and stop all calls.
+    # The SBC bans the real source instead (#57, #79, RB-SBC-0004 step 3).
+    # FreePBX regenerates jail.local, so this is a jail.d drop-in.
+    - name: Exempt the SBC from FreePBX's fail2ban
+      ansible.builtin.copy:
+        dest: /etc/fail2ban/jail.d/os-sbc.local
+        content: |
+          # Written by deploy/lab/ansible (os-SBC #79, RB-SBC-0004 step 3).
+          [asterisk-iptables]
+          ignoreip = 127.0.0.1/8 ::1 {{ opnsense_lablan_ip }}
+        mode: "0644"
+      notify: Reload fail2ban
+
     - name: Asterisk answers
       ansible.builtin.command: asterisk -rx "core show version"
       register: asterisk_version
@@ -85,6 +99,10 @@
           - "Web UI: http://{{ ansible_host }}/"
 
   handlers:
+    - name: Reload fail2ban
+      ansible.builtin.command: fail2ban-client reload
+      changed_when: true
+
     - name: Reload nftables
       ansible.builtin.service:
         name: nftables

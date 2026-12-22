@@ -125,7 +125,33 @@ qualify_frequency=60
 wrote it. Keep the PBX's own NAT handling off for traffic from the SBC: the
 SBC is on the LAN and does the NAT work.
 
-### 3. Check it
+### 3. Let the SBC through the PBX's own bans
+
+Every request from the internet reaches the PBX from `SBC_LAN`. If the PBX
+bans sources that fail to log in (fail2ban, an intrusion-detection module,
+Asterisk ACLs), one password guesser on the internet gets **the SBC
+itself** banned, and every trunk call and remote phone stops until the ban
+ends. Exempt `SBC_LAN` from those bans. The SBC bans the real source address
+instead (Services > SBC > General > Security; DES-SBC-0001 4.1.1). Phones on
+the LAN that register to the PBX directly stay covered by the PBX's bans.
+
+FreePBX runs fail2ban, and its `asterisk-iptables` jail blocks a source on
+all ports after 5 failures. FreePBX regenerates `/etc/fail2ban/jail.local`
+("DO NOT HAND EDIT"), so add a file of your own, which fail2ban reads after
+it. Create `/etc/fail2ban/jail.d/os-sbc.local` containing:
+
+```ini
+[asterisk-iptables]
+ignoreip = 127.0.0.1/8 ::1 SBC_LAN
+```
+
+Then run `fail2ban-client reload`. Check it with
+`fail2ban-client get asterisk-iptables ignoreip`. If the jail has another name
+on your system, `fail2ban-client status` lists them. FreePBX's commercial
+Intrusion Detection module has a whitelist in its GUI that does the same.
+Other PBXes: exempt `SBC_LAN` wherever the PBX blocks failed logins.
+
+### 4. Check it
 
 1. Register a remote phone. On Asterisk, `pjsip show contacts` lists it as
    `sip:USER@SBC_LAN:SIP_PORT;alias=...`, and after a qualify it shows
@@ -136,6 +162,11 @@ SBC is on the LAN and does the NAT work.
 
 ## If something goes wrong
 
+- **Every trunk call and remote phone stops at once, after failed logins
+  from the internet:** the PBX banned the SBC (step 3). On FreePBX,
+  `fail2ban-client status asterisk-iptables` lists `SBC_LAN` as banned. Lift
+  it with `fail2ban-client set asterisk-iptables unbanip SBC_LAN`, then add the
+  exemption.
 - **The PBX gets no answer from the SBC at all (trunk unreachable, no
   phones registered, nothing in the SBC's log):** if the PBX is on an
   interface other than the original LAN, check that interface's firewall

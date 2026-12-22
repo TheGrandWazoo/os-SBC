@@ -145,6 +145,9 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   - except when the challenge says `stale=true`: the password was right
     but the nonce had expired;
   - a 403 to a REGISTER.
+- **The PBX must exempt the SBC from its own bans.** Its fail2ban or
+  intrusion detection only sees the SBC's address, so a guesser would get
+  the SBC banned and stop all calls (#79). RB-SBC-0004 step 3 shows how.
 - **Trunks are never banned.** A source that matches a trunk is logged and
   left alone: banning a carrier would stop inbound calls, and trunks do not
   usually authenticate.
@@ -174,7 +177,11 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   table, stays possible later (roadmap parking lot).
 - **Tested** in CI (`check-service.sh`, test S-3): the stand-in PBX answers
   wrong passwords with 401, stale nonces with `stale=true` and a first
-  REGISTER for user `challenge` with a 401 challenge.
+  REGISTER for user `challenge` with a 401 challenge. **In the lab**
+  (2026-12-22) against FreePBX 17: the fifth wrong password banned the
+  source, FreePBX saw no further attempts, a source sending only first
+  REGISTERs was never banned, and a one-minute ban expired on time
+  (TST-SBC-0001).
 
 ### 4.2 Within-dialog requests (To-tag present)
 
