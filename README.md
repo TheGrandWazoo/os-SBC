@@ -11,7 +11,7 @@
 
 | | |
 |---|---|
-| Version | 1.0.0 in development (devel track only); nothing released yet |
+| Version | 1.0.0 in development (devel track only). Latest milestone: [1.0.0-alpha.1](https://github.com/TheGrandWazoo/os-SBC/releases/tag/v1.0.0-alpha.1), a pre-release; no stable release yet |
 | OPNsense | 26.7 |
 | Engine | Kamailio 6.1, rtpproxy 3.1 ([ADR-SBC-0002](docs/adr/ADR-SBC-0002-kamailio-and-rtpproxy-replace-asterisk.md)) |
 | Plan | [ROADMAP.md](ROADMAP.md), epic #12 |
