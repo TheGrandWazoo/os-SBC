@@ -89,7 +89,9 @@ Request-URI, not on To (RFC 3261 8.1.1.1). Flowroute's specification
 confirms it; it doesn't say whether To is ever read (RES-SBC-0007 F-15).
 
 1. **Scheme:** the Request-URI must be `sip:` or `sips:`. A `tel:` URI is
-   refused.
+   refused. **As built:** a `tel:` URI has no host to match a trunk, so it
+   gets 404 "No trunk for this destination" before the checks run (lab,
+   2026-12-22). `TRUNK_OUT` still refuses any other scheme with 403.
 2. **Emergency check** on the user part as sent, after removing the visual
    separators `-`, `.`, `(`, `)` and spaces (RFC 3966). It must exactly
    match an entry in **Emergency numbers**: a general setting, default
@@ -210,6 +212,11 @@ high-risk countries and satellite ranges.
 
   `tests/check_policy.py` parses every rendered file in CI (T-FRAUD-2). A
   prefix in both lists is written as deny only.
+- **As built, found in the lab:** configd writes new files `root:wheel`
+  0640 in a 0750 directory, which the `kamailio` user can't read, so
+  Kamailio refused to start. `setup.sh` runs as root before every start, and
+  it now gives the directory and files the `kamailio` group, still unreadable
+  to anyone else. CI copies the files with configd's modes, to check this.
 
 ## 4. Limits (FR-SBC-SEC-0011)
 
@@ -372,7 +379,7 @@ kill switch is on.
 
 - The helper adds `htable.dump fraud` to its allow-list (DES-SBC-0003
   section 2). Concurrent counts come from `dlg.list`, which it already reads.
-- **As built:** `live.py trunks`, configd `sbc live.trunks` and
+- **As built:** `live.py trunks`, configd `sbc live trunks` and
   `/api/sbc/live/trunks`, under the read-only ACL. The refused count adds up
   `ref:<trunk uuid>:<bucket>` counters, kept beside the hourly ones. The kill
   switch banner comes with the kill switch (beta.1).

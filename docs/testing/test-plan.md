@@ -151,8 +151,9 @@ lab, against the carrier simulator, never a real carrier for refused
 numbers:
 
 1. With the defaults, dial a domestic number, `+44...`, `1876...` and
-   `1900...`: the first passes, the others get 403, and each refusal logs
-   one `os-sbc ALERT destination-denied` line (I-SEC-6).
+   `1900...`: the first passes, the others get 403. The first refusal logs
+   an `os-sbc ALERT destination-denied` line, and the others are logged
+   without `ALERT` for 5 minutes (I-SEC-6).
 2. Dial 911 and 933 with the kill switch on and the concurrent limit used
    up: both pass to the simulator (I-SEC-6, I-SEC-8). Never to a real
    carrier: 933 is the only number that may reach a real one, and only by
@@ -263,12 +264,16 @@ tests:
   - {id: I-SEC-2, level: integration, proves: [FR-SBC-SEC-0004], title: "no LAN addresses in messages sent to the carrier"}
   - {id: I-SEC-3, level: integration, proves: [FR-SBC-SEC-0005], title: "register and call over TLS"}
   - {id: I-SEC-4, level: integration, proves: [FR-SBC-SEC-0007], title: "requests on the LAN side from any address but the PBX's are dropped"}
-  - {id: I-SEC-5, level: integration, proves: [FR-SBC-SEC-0011], title: "outbound calls over the concurrent and hourly limits are refused, logged and alerted"}
-  - {id: I-SEC-6, level: integration, proves: [FR-SBC-SEC-0012], title: "international and premium prefixes refused by default; an allowed prefix passes; 911 always passes"}
-  - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog"}
+  - {id: I-SEC-5, level: integration, proves: [FR-SBC-SEC-0011], title: "outbound calls over the concurrent and hourly limits are refused, logged and alerted",
+     pass_when: "with limits 1 and 3, the 2nd parallel and the 4th hourly call get 503; 911 and 933 still pass; one ALERT per limit and one outbound-warning; the live Trunks table counts them (passed in the lab 2026-12-22, os-sbc 1.0.0_138 + PR #99 files)"}
+  - {id: I-SEC-6, level: integration, proves: [FR-SBC-SEC-0012], title: "international and premium prefixes refused by default; an allowed prefix passes; 911 always passes",
+     pass_when: "domestic, toll-free, 911 and 933 reach the simulated carrier; +44, 011, Caribbean, 900, 976, 9115551234, 411, *67 and a MESSAGE to a Caribbean number get 403 and never reach it (passed in the lab 2026-12-22; allowed prefixes passed in CI)"}
+  - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog",
+     pass_when: "one ALERT line per kind, repeats logged without ALERT; 5 sources x 5 wrong passwords against FreePBX give auth-burst at 20 failures and ban-burst at 5 bans (passed in the lab 2026-12-22). Monit email per RB-SBC-0005 not yet run: needs an SMTP server"}
   - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again"}
   - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting"}
-  - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480"}
+  - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480",
+     pass_when: "REFER inside an answered carrier call gets 403, the call stays up and ends with BYE, the carrier never sees the REFER; a 302 from the PBX reaches the carrier as 480 (passed in the lab 2026-12-22 with the spike-97 probe; real FreePBX blind transfer not run)"}
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}

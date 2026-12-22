@@ -35,6 +35,11 @@ chmod 755 "${SCRIPTS}"/*.sh "${SCRIPTS}"/*.py
 cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
 rm -rf /usr/local/etc/kamailio/sbc-policy
 cp -R "${SRC}/work/render/enabled/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
+# As configd leaves them (found on the lab firewall): setup.sh must make
+# them readable to Kamailio, or it does not start.
+chown -R root:wheel /usr/local/etc/kamailio/sbc-policy
+chmod 0750 /usr/local/etc/kamailio/sbc-policy
+chmod 0640 /usr/local/etc/kamailio/sbc-policy/*
 # Kamailio logs to local0; keep its lines in a file of their own, so the
 # toll-fraud alerts can be checked (DES-SBC-0004 section 7).
 ALERT_LOG=/var/log/sbc-ci.log

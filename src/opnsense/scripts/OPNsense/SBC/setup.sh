@@ -114,6 +114,17 @@ install -d -o kamailio -g kamailio -m 0750 /var/run/kamailio
 chown kamailio:kamailio /var/run/kamailio
 chmod 0750 /var/run/kamailio
 
+# The destination-policy files (DES-SBC-0004) are written by configd as
+# root:wheel 0640 in a 0750 directory, which Kamailio, running as kamailio,
+# cannot read; it then refuses to start. Let the kamailio group read them,
+# and nobody else.
+POLICY=/usr/local/etc/kamailio/sbc-policy
+if [ -d "${POLICY}" ]; then
+    chown -R root:kamailio "${POLICY}"
+    chmod 0750 "${POLICY}"
+    find "${POLICY}" -type f -exec chmod 0640 {} +
+fi
+
 # Behind another NAT the public address differs from the interface's own
 # (FR-SBC-NET-0002); otherwise advertise the interface address itself.
 EXT_ADV="${SBC_EXT_ADV:-${EXT_IP}}"
