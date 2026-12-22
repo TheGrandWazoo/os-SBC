@@ -187,9 +187,10 @@ Other PBXes: exempt `SBC_LAN` wherever the PBX blocks failed logins.
 - **A remote phone stops getting any answer at all, not even an error:**
   its address may be banned for failed logins (Services > SBC > General >
   Security; DES-SBC-0001 4.1.1). Every phone behind the same NAT is banned
-  with it. In the system log look for `os-sbc: banned ADDRESS` and the
-  `authentication failure` lines before it, which name the user. On the
-  firewall's shell:
+  with it. **Services > SBC > Live calls** lists banned addresses and when
+  each ban ends. In **Services > SBC > Log File** look for
+  `os-sbc: banned ADDRESS` and the `authentication failure` lines before
+  it, which name the user. On the firewall's shell:
   - `kamcmd htable.dump ipban` lists the banned addresses;
   - `kamcmd htable.delete ipban ADDRESS` lifts a ban at once;
   - restarting the SBC (or Apply) lifts all bans.

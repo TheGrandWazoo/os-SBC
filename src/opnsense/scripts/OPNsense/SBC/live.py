@@ -1,0 +1,391 @@
+#!/usr/local/bin/python3
+
+# Copyright (C) 2026 KSA Technologies, LLC
+# All rights reserved.
+#
+# Redistribution and use in source and binary forms, with or without
+# modification, are permitted provided that the following conditions are met:
+#
+# 1. Redistributions of source code must retain the above copyright notice,
+#    this list of conditions and the following disclaimer.
+#
+# 2. Redistributions in binary form must reproduce the above copyright
+#    notice, this list of conditions and the following disclaimer in the
+#    documentation and/or other materials provided with the distribution.
+#
+# THIS SOFTWARE IS PROVIDED ``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES,
+# INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY
+# AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+# AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY,
+# OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+# SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+# INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+# CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+# ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+# POSSIBILITY OF SUCH DAMAGE.
+
+"""Live view of the SBC for configd: calls, stats or bans, printed as JSON.
+
+DES-SBC-0003. Asks Kamailio over JSON-RPC on its FIFO and rtpproxy over its control socket, using only the read-only commands in
+ALLOWED. Nothing is stored. Everything a caller can write in a SIP header is
+trimmed to printable ASCII before it leaves (THR-SBC-0027).
+"""
+
+from __future__ import annotations
+
+import argparse
+import ipaddress
+import json
+import os
+import pwd
+import secrets
+import select
+import socket
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+RPC_FIFO = "/var/run/kamailio/kamailio_rpc.fifo"
+RPC_REPLY_DIR = "/var/run/kamailio"
+RPC_REPLY_MAX = 8 * 1024 * 1024
+RPC_USER = "kamailio"
+RTPPROXY = ("127.0.0.1", 7722)
+CONFIG = "/conf/config.xml"
+TIMEOUT = 2.0
+
+MAX_CALLS = 500
+MAX_BANS = 500
+FIELD_MAX = 64
+
+# The only commands this helper ever sends (THR-SBC-0018). Parameters are
+# fixed here too: nothing from the caller reaches Kamailio or rtpproxy.
+ALLOWED = {
+    ("dlg.list", ()),
+    ("stats.get_statistics", ("core:", "dialog:", "shmem:", "sl:", "script:")),
+    ("htable.stats", ()),
+    ("htable.dump", ("ipban",)),
+}
+RTPPROXY_ALLOWED = {"I"}
+
+# dlg.list states (Kamailio dialog module; RES-SBC-0006 F-3, F-4).
+STATES = {1: "ringing", 2: "ringing", 3: "answered", 4: "answered", 5: "ending"}
+DIRECTIONS = {"trunk-in", "trunk-out", "phone-in", "phone-out"}
+
+# Load figures: name in the output -> Kamailio statistic (DES-SBC-0003 4).
+STATS = {
+    "active_calls": "dialog:active_dialogs",
+    "ringing_calls": "dialog:early_dialogs",
+    "sip_requests": "core:rcv_requests",
+    "error_replies": "sl:sent_err_replies",
+    "shm_used": "shmem:real_used_size",
+    "shm_total": "shmem:total_size",
+}
+
+
+class Unavailable(Exception):
+    """A daemon did not answer."""
+
+
+def clean(value: object, limit: int = FIELD_MAX) -> str:
+    """Printable ASCII only, at most `limit` characters (THR-SBC-0027)."""
+    text = value if isinstance(value, str) else ""
+    return "".join(c if " " <= c <= "~" else "?" for c in text[:limit])
+
+
+def uri_user(uri: object) -> str:
+    """The user part of a sip: or sips: URI, or "" when it has none."""
+    if not isinstance(uri, str):
+        return ""
+    rest = uri.split(":", 1)[1] if ":" in uri else uri
+    rest = rest.split(";", 1)[0].split("?", 1)[0]
+    return clean(rest.rsplit("@", 1)[0]) if "@" in rest else ""
+
+
+def address(value: object) -> str:
+    """An IP address as text, or "" for anything else."""
+    try:
+        return str(ipaddress.ip_address(value)) if isinstance(value, str) else ""
+    except ValueError:
+        return ""
+
+
+def as_int(value: object) -> int:
+    """Kamailio's numbers, which may come as int or text; 0 when neither."""
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        return int(value.strip())
+    return 0
+
+
+# --- Kamailio and rtpproxy -------------------------------------------------
+
+
+def rpc(method: str, params: tuple[str, ...] = (), timeout: float = TIMEOUT):
+    """One JSON-RPC call to Kamailio over its FIFO; returns its result.
+
+    Kamailio writes the reply to a FIFO this helper creates in
+    /var/run/kamailio, which only kamailio and root can enter. The datagram
+    transport is not used: FreeBSD caps a Unix datagram at 8 KB, about 11
+    calls of dlg.list (RES-SBC-0006, update of 2026-12-22).
+    """
+    if (method, tuple(params)) not in ALLOWED:
+        raise ValueError(f"RPC not allowed: {method}")
+    # jsonrpcs takes only letters, digits and "_" in a reply name, and opens
+    # it in its reply directory.
+    name = f"sbc_live_{secrets.token_hex(8)}"
+    path = os.path.join(RPC_REPLY_DIR, name)
+    try:
+        os.mkfifo(path, 0o600)
+    except OSError as exc:
+        raise Unavailable(str(exc)) from exc
+    reader = -1
+    try:
+        try:
+            # Kamailio's workers run as kamailio (RES-SBC-0006 F-2).
+            owner = pwd.getpwnam(RPC_USER)
+            os.chown(path, owner.pw_uid, owner.pw_gid)
+            # Open the reply end first: Kamailio opens it without blocking.
+            reader = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+            request = {"jsonrpc": "2.0", "method": method, "reply_name": name, "id": 1}
+            if params:
+                request["params"] = list(params)
+            writer = os.open(RPC_FIFO, os.O_WRONLY | os.O_NONBLOCK)
+            try:
+                os.write(writer, (json.dumps(request) + "\n").encode())
+            finally:
+                os.close(writer)
+        except (OSError, KeyError) as exc:
+            # ENXIO or ENOENT: Kamailio is not running or has no FIFO.
+            raise Unavailable(str(exc)) from exc
+        data = b""
+        started = False
+        deadline = time.monotonic() + timeout
+        while True:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise Unavailable("no reply")
+            ready, _, _ = select.select([reader], [], [], min(left, 0.2))
+            if not ready:
+                continue
+            chunk = os.read(reader, 65536)
+            if chunk:
+                data += chunk
+                started = True
+                if len(data) > RPC_REPLY_MAX:
+                    raise Unavailable("reply too large")
+            elif started:
+                break  # Kamailio closed its end: the reply is complete.
+            else:
+                time.sleep(0.02)  # no writer yet
+        try:
+            reply = json.loads(data)
+        except ValueError as exc:
+            raise Unavailable("unreadable reply") from exc
+        if not isinstance(reply, dict) or "result" not in reply:
+            raise Unavailable("error reply")
+        return reply["result"]
+    finally:
+        if reader >= 0:
+            os.close(reader)
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
+def rtpproxy(command: str, timeout: float = TIMEOUT) -> str:
+    """One command to rtpproxy's control socket; returns the reply text."""
+    if command not in RTPPROXY_ALLOWED:
+        raise ValueError(f"rtpproxy command not allowed: {command}")
+    cookie = f"sbc{os.getpid()}"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(timeout)
+        try:
+            sock.sendto(f"{cookie} {command}".encode(), RTPPROXY)
+            data = sock.recv(65535).decode("ascii", errors="replace")
+        except (TimeoutError, OSError) as exc:
+            raise Unavailable("no reply") from exc
+    if not data.startswith(cookie + " "):
+        raise Unavailable("wrong cookie")
+    return data[len(cookie) + 1:]
+
+
+# --- Settings --------------------------------------------------------------
+
+
+def settings(path: str) -> tuple[dict[str, str], int]:
+    """Trunk names by UUID, and the ban time in minutes, from config.xml."""
+    names: dict[str, str] = {}
+    ban_minutes = 60
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return names, ban_minutes
+    sbc = root.find("OPNsense/SBC")
+    if sbc is None:
+        return names, ban_minutes
+    for trunk in sbc.findall("trunks/trunk"):
+        uuid = trunk.get("uuid", "")
+        if uuid:
+            names[uuid] = clean(trunk.findtext("description", ""))
+    minutes = as_int(sbc.findtext("security/ban_time", "60"))
+    if 1 <= minutes <= 10080:
+        ban_minutes = minutes
+    return names, ban_minutes
+
+
+# --- Parsing (T-MON-1, T-MON-2) --------------------------------------------
+
+
+def parse_calls(result: object, names: dict[str, str], now: int) -> dict:
+    """dlg.list -> the calls the live page shows."""
+    entries = [e for e in result if isinstance(e, dict)] if isinstance(result, list) else []
+    # A dialog that ended without being answered is a call setup that failed
+    # or was challenged for a password, not a call ending: Kamailio lists it
+    # for a few seconds, with no labels (RES-SBC-0006, update).
+    entries = [e for e in entries if not (as_int(e.get("state")) == 5 and not as_int(e.get("start_ts")))]
+    entries.sort(key=lambda e: as_int(e.get("init_ts")))
+    calls = []
+    for entry in entries[:MAX_CALLS]:
+        variables: dict[str, object] = {}
+        for item in entry.get("variables") or []:
+            if isinstance(item, dict):
+                variables.update(item)
+        direction = variables.get("sbc_dir")
+        direction = direction if direction in DIRECTIONS else ""
+        uuid = variables.get("sbc_trunk")
+        state = STATES.get(as_int(entry.get("state")), "unknown")
+        start = as_int(entry.get("start_ts"))
+        init = as_int(entry.get("init_ts"))
+        calls.append({
+            "direction": direction,
+            "trunk": names.get(uuid, "") if isinstance(uuid, str) else "",
+            "phone": address(variables.get("sbc_peer")),
+            "caller": uri_user(entry.get("from_uri")),
+            "callee": uri_user(entry.get("to_uri")),
+            "state": state,
+            "duration": max(0, as_int(entry.get("duration"))) if start else 0,
+            "ringing_for": max(0, now - init) if not start and init else 0,
+        })
+    return {"status": "ok", "total": len(entries), "calls": calls}
+
+
+def parse_statistics(result: object) -> dict[str, int]:
+    """'group:name = value' strings -> {name: int}."""
+    values: dict[str, int] = {}
+    for line in result if isinstance(result, list) else []:
+        if isinstance(line, str) and " = " in line:
+            name, value = line.split(" = ", 1)
+            values[name.strip()] = as_int(value)
+    return values
+
+
+def parse_rtpproxy(reply: str) -> dict[str, int]:
+    """rtpproxy 'I' reply -> active sessions and streams (RES-SBC-0006 F-9)."""
+    values = {}
+    for line in reply.splitlines():
+        name, _, value = line.partition(":")
+        values[name.strip()] = as_int(value)
+    return {"relay_sessions": values.get("active sessions", 0),
+            "relay_streams": values.get("active streams", 0)}
+
+
+def bans_count(result: object) -> int:
+    for table in result if isinstance(result, list) else []:
+        if isinstance(table, dict) and table.get("name") == "ipban":
+            return as_int(table.get("all"))
+    return 0
+
+
+def build_stats(statistics: object | None, tables: object | None, relay: str | None) -> dict:
+    """The load figures; a daemon that did not answer is reported as such."""
+    out: dict = {"status": "ok",
+                 "kamailio": "running" if statistics is not None else "not responding",
+                 "rtpproxy": "running" if relay is not None else "not responding",
+                 "stats": {}}
+    if statistics is not None:
+        values = parse_statistics(statistics)
+        for name, key in STATS.items():
+            out["stats"][name] = values.get(key, 0)
+        # Every INVITE the PBX challenges ends a dialog as failed, even when
+        # the call then succeeds (RES-SBC-0006 F-6).
+        failed = values.get("dialog:failed_dialogs", 0)
+        challenged = values.get("script:sbc:challenged_invites", 0)
+        out["stats"]["failed_calls"] = max(0, failed - challenged)
+        out["stats"]["banned_sources"] = bans_count(tables)
+    if relay is not None:
+        out["stats"].update(parse_rtpproxy(relay))
+    return out
+
+
+def parse_bans(result: object, ban_minutes: int) -> dict:
+    """htable.dump ipban -> addresses and when each ban ends (F-7)."""
+    bans = []
+    for entry in result if isinstance(result, list) else []:
+        for slot in entry.get("slot", []) if isinstance(entry, dict) else []:
+            if not isinstance(slot, dict):
+                continue
+            ip = address(slot.get("name"))
+            if not ip:
+                continue
+            since = as_int(slot.get("value"))
+            # Bans set before alpha.2 hold 1, not their start time.
+            since = since if since > 1_000_000_000 else 0
+            bans.append({"address": ip, "since": since,
+                         "until": since + ban_minutes * 60 if since else 0})
+    bans.sort(key=lambda b: (-b["since"], b["address"]))
+    return {"status": "ok", "ban_minutes": ban_minutes, "total": len(bans),
+            "bans": bans[:MAX_BANS]}
+
+
+# --- Commands --------------------------------------------------------------
+
+
+def calls(config: str) -> dict:
+    names, _ = settings(config)
+    try:
+        result = rpc("dlg.list")
+    except Unavailable:
+        return {"status": "kamailio not responding", "total": 0, "calls": []}
+    return parse_calls(result, names, int(time.time()))
+
+
+def stats(_config: str) -> dict:
+    try:
+        statistics = rpc("stats.get_statistics", ("core:", "dialog:", "shmem:", "sl:", "script:"))
+        tables = rpc("htable.stats")
+    except Unavailable:
+        statistics = tables = None
+    try:
+        relay = rtpproxy("I")
+    except Unavailable:
+        relay = None
+    return build_stats(statistics, tables, relay)
+
+
+def bans(config: str) -> dict:
+    _, ban_minutes = settings(config)
+    try:
+        result = rpc("htable.dump", ("ipban",))
+    except Unavailable:
+        return {"status": "kamailio not responding", "ban_minutes": ban_minutes, "total": 0, "bans": []}
+    return parse_bans(result, ban_minutes)
+
+
+COMMANDS = {"calls": calls, "stats": stats, "bans": bans}
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("what", choices=sorted(COMMANDS))
+    ap.add_argument("--config", default=CONFIG, help=argparse.SUPPRESS)
+    args = ap.parse_args(argv)
+    print(json.dumps(COMMANDS[args.what](args.config)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

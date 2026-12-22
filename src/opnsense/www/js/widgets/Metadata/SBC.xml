@@ -1,0 +1,22 @@
+<metadata>
+    <!-- os-sbc dashboard widget (DES-SBC-0003 section 7). The dashboard hides
+         it from users whose ACL does not reach the endpoint. -->
+    <sbc>
+        <filename>SBC.js</filename>
+        <link>/ui/sbc/live</link>
+        <endpoints>
+            <endpoint>/api/sbc/live/stats</endpoint>
+        </endpoints>
+        <translations>
+            <title>SBC</title>
+            <kamailio>Kamailio (SIP)</kamailio>
+            <rtpproxy>rtpproxy (media)</rtpproxy>
+            <calls>Active calls</calls>
+            <relay>Active relay sessions</relay>
+            <bans>Banned sources</bans>
+            <running>Running</running>
+            <stopped>Not responding</stopped>
+            <unavailable>The SBC is not answering. Click to open its settings.</unavailable>
+        </translations>
+    </sbc>
+</metadata>

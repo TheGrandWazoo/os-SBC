@@ -38,7 +38,7 @@ several milestones gets an `epic` issue.
 - FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007, NFR-SBC-0010
 
 ### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
-- Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats); dashboard widget; log viewer integration; read-only live view; read-only ban list (#90, DES-SBC-0003)
+- ~~Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats); dashboard widget; log viewer integration; read-only live view; read-only ban list~~ (#90, DES-SBC-0003, RES-SBC-0006)
 - Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts (#49)
 - FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013
 
