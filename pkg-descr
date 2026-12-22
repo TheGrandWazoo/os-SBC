@@ -3,4 +3,6 @@ LAN can take carrier calls and serve remote phones without being exposed
 to the internet. Kamailio handles SIP and rtpproxy relays call audio,
 opening media ports only while a call is up.
 
-Early development: settings can be saved, but no service uses them yet.
+Early development, not yet for production use: carrier trunks and remote
+phones pass through to the PBX with call audio relayed, and sources that
+keep failing the PBX's logins are banned.

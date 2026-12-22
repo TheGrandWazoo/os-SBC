@@ -24,7 +24,8 @@ phones register through the SBC and can call and be called; the PBX needs a
 few settings for that, in
 [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md). While the SBC is enabled it adds
 firewall rules on the external interface for SIP and the media range (can be
-turned off). Kamailio and
+turned off). Internet addresses that keep failing the PBX's logins are
+banned for a while (settings under General > Security). Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries
 our builds of them, made against OPNsense's own packages
 ([ADR-SBC-0010](docs/adr/ADR-SBC-0010-build-dependencies-on-hosted-freebsd-vms.md)).
