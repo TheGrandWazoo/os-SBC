@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -169,8 +169,8 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   minutes). The defaults are fail2ban's, with a longer ban.
 - **Admin view:** `kamcmd htable.dump ipban` lists bans;
   `kamcmd htable.delete ipban <address>` lifts one. Bans live in memory, so a
-  restart or Apply clears them. A page for bans comes with the live view
-  (alpha.2).
+  restart or Apply clears them. A read-only ban list comes with the live view
+  (alpha.2, DES-SBC-0003 section 5).
 - **Why not CrowdSec:** os-crowdsec would need a Kamailio parser and
   scenario that the CrowdSec hub does not have (it has Asterisk ones), and
   a second plugin. Feeding these log lines to CrowdSec, or bans into a pf
@@ -379,9 +379,15 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
 
 - `dlg_manage()` on initial INVITE. The dialog module counts active calls and
   exposes `dlg.list`.
-- `jsonrpcs` with a FIFO in `/var/run/kamailio/`. A small Python helper run
-  by configd sends `dlg.list` and `stats.get_statistics`, reads the reply FIFO,
-  and adds rtpproxy's session counts from its control socket.
+- Initial INVITEs set two dialog variables: `$dlg_var(sbc_dir)`
+  (`trunk-in`, `trunk-out`, `phone-in`, `phone-out`) and `$dlg_var(sbc_trunk)`
+  (the trunk's model UUID, never its free-text name; THR-SBC-0015).
+- `jsonrpcs` on a Unix datagram socket, `/var/run/kamailio/kamailio_rpc.sock`
+  (mode 0600). A small Python helper run by configd sends a fixed list of
+  read-only commands and adds rtpproxy's session counts from its control
+  socket. The `ctl` binrpc socket stays for `kamcmd`.
+- The helper, API, pages, widget, logs and read-only ACL are in
+  [DES-SBC-0003](DES-SBC-0003-monitoring.md) (#90).
 - Dialog default timeout: 6 hours, so a call that never sees a BYE does not
   stay in the live view forever.
 
