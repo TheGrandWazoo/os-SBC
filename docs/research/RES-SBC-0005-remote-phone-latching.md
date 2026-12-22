@@ -106,6 +106,36 @@ The options considered:
 4. **Keep asymmetric and document the limit** (chosen, with 1): remote phones need a NAT that
    keeps ports. Phones on mobile data break.
 
+## Review
+
+Two research reviews checked the decision on 2026-12-22. Both agreed
+with it.
+
+- rtpproxy master has no host-restricted latching flag. An unlatched
+  symmetric stream latches to any sender, which matches F-4.
+- The Kamailio rtpproxy module has no flag that adds one.
+- rtpengine supports only GNU/Linux, and FreeBSD has no port, so option 2
+  still needs a Linux machine. F-5's `strict source` details are still
+  from a summary.
+- Asterisk `strictrtp` waits for a few packets with consecutive sequence
+  numbers, then locks to that sender. It does not restrict the learning
+  to the signalled host, so it has the same race.
+- STUN, keepalives and the phones' "symmetric RTP" settings do not help a
+  NAT that changes ports. ICE would, but it needs rtpengine and phones
+  that support it.
+
+Kevin added three items to the plan from the review:
+
+- **A VPN runbook for phones on mobile data (#85).** OPNsense already has
+  WireGuard and OpenVPN, and the tunnel removes the port-changing NAT.
+- **A spike on symmetric latching restricted by a pf table of registered
+  addresses (#86).** If pf drops RTP from addresses that never
+  registered, an attacker's packet can't win the latch. The risk left is
+  an attacker who shares the phone's public address. The spike also
+  tests a NAT port change mid-call.
+- **A review date for #84: 2027-03-22.** If upstream hasn't moved by
+  then, choose between #86 and a remote rtpengine.
+
 
 ## Machine-readable
 

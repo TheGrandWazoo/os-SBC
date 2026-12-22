@@ -60,7 +60,9 @@ several milestones gets an `epic` issue.
 
 ## Parking lot (ideas, not yet scheduled)
 
-- Remote phones behind port-changing NATs: adopt host-restricted latching once rtpproxy has it (#84, sippy/rtpproxy#216)
+- Remote phones behind port-changing NATs: adopt host-restricted latching once rtpproxy has it (#84, sippy/rtpproxy#216; review on 2027-03-22)
+- Runbook: connect remote phones on mobile data or CGNAT over a VPN (WireGuard or OpenVPN on OPNsense) (#85)
+- Spike: symmetric latching for phones, restricted by a pf table of registered addresses (#86)
 - Call state replication across HA peers (Kamailio `dmq` + dialog sync)
 - Restrict the relay range to active peers with a pf table (ADR-SBC-0003 follow-up)
 - CDRs (Kamailio `acc`), CSV/syslog export

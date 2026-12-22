@@ -171,7 +171,8 @@ SBC is on the LAN and does the NAT work.
   (DES-SBC-0001 section 6). This is a known limit in 1.0, tracked in #84.
   Workarounds: put the phone on a network whose NAT keeps ports, such as
   most home and office routers, or turn off any port randomisation on the
-  phone's own firewall.
+  phone's own firewall. For phones on mobile data, a VPN to the firewall
+  (WireGuard or OpenVPN) avoids the NAT altogether (#85).
 - **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
   `sips:` (TLS), which comes with FR-SBC-SEC-0005.
 - **Carrier calls connect but have no audio, or audio stops after answer:**

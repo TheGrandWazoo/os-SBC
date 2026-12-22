@@ -364,7 +364,9 @@ to avoid file permission problems between the `rtpproxy` and `kamailio` users.
   F-4), and rtpproxy has no mode in between. **Decided 2026-12-22:** keep
   `ei` and document the limit. We asked rtpproxy upstream for latching
   restricted to the signalled host (sippy/rtpproxy#216), and #84 adopts it
-  when it ships.
+  when it ships (review on 2027-03-22). Meanwhile phones on mobile data
+  can use a VPN (#85). A pf-restricted symmetric latch is being spiked
+  (#86).
 
 ## 7. Dialog tracking and live data (FR-SBC-MON-0001/0002)
 
