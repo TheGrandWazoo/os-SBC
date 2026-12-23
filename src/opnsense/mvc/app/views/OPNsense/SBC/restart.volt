@@ -67,8 +67,8 @@
         $(document).ready(function () {
             $('#sbc_restart_button').click(function () {
                 const message = calls
-                    ? "{{ lang._('Restart the SBC now? Calls up now: %s. They are dropped.') }}".replace('%s', calls)
-                    : "{{ lang._('Restart the SBC now? Any call that is up is dropped.') }}";
+                    ? "{{ lang._('Restart the SBC now? Calls up now: %s. They are ended: both sides hang up.') }}".replace('%s', calls)
+                    : "{{ lang._('Restart the SBC now? Any call that is up is ended: both sides hang up.') }}";
                 stdDialogConfirm("{{ lang._('Restart the SBC') }}", message,
                     "{{ lang._('Restart') }}", "{{ lang._('Cancel') }}", function () {
                         $('#sbc_restart_button').prop('disabled', true);

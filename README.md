@@ -63,6 +63,9 @@ pending", with **Restart now**. On a site that is never idle it waits; after
 When the release notes say a release fixes a security issue, press
 **Restart now** rather than wait
 ([ADR-SBC-0016](docs/adr/ADR-SBC-0016-restart-after-an-upgrade-once-no-calls-are-up.md)).
+Any restart or stop ends the calls that are up cleanly: both sides hang
+up, and a phone that is still ringing stops. Before 1.0.0-beta.1 they were
+left up with no audio until someone hung up.
 
 **Upgrading from 1.0.0-alpha.1:** every trunk gets the default limits. A
 site with more than 10 outbound calls at once on a trunk, or more than 60
@@ -163,6 +166,12 @@ install `os-sbc`.
 - **"The SBC is running an older configuration"** with no upgrade: a
   change the running SBC hasn't loaded, such as a new time zone, or an
   update of Kamailio or rtpproxy alone. Press **Restart now**.
+- **A phone or the PBX still shows a call, with no audio, after the SBC
+  restarted.** The SBC ends every call before it stops, and logs
+  `os-sbc: ended N calls before stopping the SBC`. If the line says
+  `M still up`, those calls didn't answer within 2 seconds; they end when
+  either side hangs up. If there's no such line, Kamailio didn't answer
+  before the stop. Report it with the SBC log around the restart.
 - **Services > SBC > Log File is empty, and SBC messages are still in
   System > Log Files > General.** syslog-ng hasn't picked up the SBC's
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,

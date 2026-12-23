@@ -29,6 +29,7 @@
 # (FR-SBC-SVC-0002).
 
 SETUP=/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh
+HANGUP=/usr/local/opnsense/scripts/OPNsense/SBC/hangup.py
 KAMAILIO_CFG=/usr/local/etc/kamailio/kamailio.cfg
 RCD=/usr/local/etc/rc.d
 
@@ -57,6 +58,12 @@ sbc_start()
 
 sbc_stop()
 {
+    # End every call cleanly first, so a restart doesn't leave the phone, the
+    # PBX and the carrier in a silent call (DES-SBC-0001 section 2.2, #120).
+    # It waits at most about 2 seconds and never stops the stop.
+    if "${RCD}/kamailio" onestatus > /dev/null 2>&1; then
+        "${HANGUP}" > /dev/null 2>&1 || true
+    fi
     "${RCD}/kamailio" onestop 2>/dev/null
     "${RCD}/rtpproxy" onestop 2>/dev/null
     # Nothing runs, so nothing is stale (DES-SBC-0001 section 2.1).
