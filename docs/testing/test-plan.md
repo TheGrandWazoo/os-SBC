@@ -311,7 +311,7 @@ tests:
   - {id: I-SVC-5, level: integration, proves: [FR-SBC-SVC-0003], title: "upgrade with a call up",
      pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once (passed in the lab 2026-12-23 on os-sbc 1.0.0_162: restart 45 s after hangup; pages and read-only user checked by Kevin. Findings: #119 the notice counts one call as 2, #120 Restart now leaves the call up and silent instead of ending it)"}
   - {id: I-SVC-6, level: integration, proves: [FR-SBC-SVC-0003], title: "restart with answered and ringing calls up (#120)",
-     pass_when: "phone-in, phone-out, carrier-to-phone and a ringing phone: every side gets BYE or CANCEL and hangs up by itself within 2 s; the PBX gets 487 for the ringing call; the log says how many calls were ended; 0 relay sessions (spike runs passed 2026-12-23, RES-SBC-0009)"}
+     pass_when: "phone-in, phone-out, carrier-to-phone and a ringing phone: every side gets BYE or CANCEL and hangs up by itself within 2 s; the PBX gets 487 for the ringing call; the log says how many calls were ended; 0 relay sessions (passed in the lab 2026-12-23 on os-sbc 1.0.0_172 with configctl sbc restart: all four cases, restart about 1 s, nothing left on the SBC or the PBX; spike runs in RES-SBC-0009)"}
   - {id: I-NET-1, level: integration, proves: [FR-SBC-NET-0001], title: "SIP answered on WAN and LAN addresses only"}
   - {id: I-NET-2, level: integration, proves: [FR-SBC-NET-0002], title: "SDP and Via carry the advertised address"}
   - {id: I-NET-3, level: integration, proves: [FR-SBC-NET-0003], title: "register and call over UDP and over TCP"}
