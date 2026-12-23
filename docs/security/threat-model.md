@@ -288,6 +288,15 @@ threats:
     tests: [T-MON-2]
     residual: low
     note: "Anyone on the internet writes these headers. Raised while designing #90."
+  - id: THR-SBC-0031
+    boundary: B5
+    stride: [T, D]
+    title: "After an upgrade the SBC keeps running the old configuration: a fix, a security fix included, never takes effect, because nobody restarts it or because an attacker keeps a call up so it is never idle"
+    mitigation: "The SBC restarts itself once no calls are up; both pages show the stale configuration with Restart now; after 24 hours pending, os-sbc ALERT restart-pending, every 24 hours; release notes call out security fixes to restart at once (ADR-SBC-0016, DES-SBC-0001 section 2.1)."
+    requirements: [FR-SBC-SVC-0003]
+    tests: [T-SVC-2, I-SVC-3, I-SVC-5]
+    residual: low
+    note: "Found in the lab (#102): the kill switch was missing at runtime after an upgrade. The helper runs as root but sends only fixed read-only commands; its one action is configctl sbc restart. Raised while designing #111."
 
   # B6: Kamailio and rtpproxy control
   - id: THR-SBC-0018

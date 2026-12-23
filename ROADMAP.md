@@ -49,8 +49,9 @@ several milestones gets an `epic` issue.
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
 - Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
 - ~~Outbound kill switch~~ (#102); ~~time-of-day outbound policy~~ (#102, RES-SBC-0008)
+- Restart the SBC after an upgrade once no calls are up, with a "restart pending" notice (#111, ADR-SBC-0016)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
-- FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
+- FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-SVC-0003, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 
 ### 1.0.0 — Release
 - Interoperability: FreeSWITCH in the lab, a second carrier in the real world, a PBX and carrier settings matrix in the docs (#50, NFR-SBC-0009)
@@ -110,3 +111,4 @@ several milestones gets an `epic` issue.
 | 2026-12-22 | 1.0.0-alpha.2 "See what's happening, stop what shouldn't" released: signed tag `v1.0.0-alpha.2` on 805a9f7, pre-release with package os-sbc-1.0.0_146 (devel track: 1.0.0_145, same commit); milestone closed | RB-SBC-0001, ADR-SBC-0015, #100 |
 | 2026-12-23 | Outbound kill switch: one button on the settings and live pages blocks every outbound trunk call except emergency numbers at once, without a restart; saved in config.xml, audited, `os-sbc ALERT kill-switch` on change and on refused calls; banner for read-only users | DES-SBC-0004 section 6, #102 |
 | 2026-12-23 | Time-of-day outbound policy: one business-hours window per trunk (days, start, end) in the firewall's time zone; outside it, outbound calls raise an `after-hours` alert or get 403, emergency numbers exempt; `tmrec`, validated so hostile hours fall back to the default window | DES-SBC-0004 section 9, RES-SBC-0008, #102 |
+| 2026-12-23 | After an upgrade the SBC restarts itself once no calls are up, however long that takes; the pages show "restart pending" with Restart now, and `os-sbc ALERT restart-pending` after 24 hours. A call starting in the second before the restart is accepted as a loss; HA ordering goes to #108 | ADR-SBC-0016, DES-SBC-0001 section 2.1, #111 |

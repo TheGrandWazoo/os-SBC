@@ -55,7 +55,7 @@ The full, authoritative list with priorities and milestones is in the
 
 | Area | In plain words | Requirements |
 |---|---|---|
-| Service (`SVC`) | Turn the SBC on and off, start and stop it, see its status. A bad config is refused instead of breaking a running service. | SVC-0001, 0002 |
+| Service (`SVC`) | Turn the SBC on and off, start and stop it, see its status. A bad config is refused instead of breaking a running service. | SVC-0001, 0002, 0003 |
 | Network (`NET`) | Pick the outside and inside interfaces, SIP port and transports, and an advertised address for double-NAT sites. | NET-0001 to 0003 |
 | PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. | PBX-0001, TRK-0001 to 0003 |
 | Remote phones (`REG`) | Phones on the internet register through the SBC to the PBX and make and take calls through NAT. | REG-0001, 0002 |
@@ -134,6 +134,8 @@ requirements:
      title: "Enable/disable, start/stop/restart and status for Kamailio and rtpproxy from the UI and API"}
   - {id: FR-SBC-SVC-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Config generated from the OPNsense model; an invalid config is refused before restart (kamailio -c)"}
+  - {id: FR-SBC-SVC-0003, priority: must, milestone: 1.0.0-beta.1, status: draft, adr: [ADR-SBC-0016],
+     title: "After an upgrade the SBC restarts itself once no calls are up; the pages show a running configuration that is older than the rendered one, with Restart now"}
   - {id: FR-SBC-NET-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Choose external and internal interfaces; listen on their addresses or a CARP VIP"}
   - {id: FR-SBC-NET-0002, priority: should, milestone: 1.0.0-alpha.1, status: draft,
