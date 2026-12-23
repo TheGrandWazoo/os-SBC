@@ -165,13 +165,14 @@ switch" instead of "state unknown while the SBC is not running".
 **HA** is out of scope. On a CARP pair the backup should restart first.
 That belongs to #108.
 
-**[verify] in the lab, with I-SVC-4:**
+**Verified in the lab with I-SVC-4 (2026-12-23, 1.0.0_155 to 1.0.0_162):**
 
 1. A process that `daemon(8)` starts from `+POST_INSTALL.post` survives the
-   end of a System > Firmware upgrade.
+   end of a System > Firmware upgrade. The helper lived 63 seconds past the
+   end of the firmware job, then restarted the SBC.
 2. `pkg upgrade` doesn't run the old package's `+POST_DEINSTALL` in a way
-   that stops the SBC. The lab upgrades so far suggest it doesn't: the old
-   Kamailio kept running.
+   that stops the SBC. The old Kamailio kept the same PIDs through the
+   package swap, until the helper restarted it.
 
 ## 3. Listeners
 

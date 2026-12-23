@@ -300,7 +300,7 @@ tests:
   - {id: I-SVC-3, level: integration, proves: [FR-SBC-SVC-0003], title: "a template rendered without a restart is reported as stale; a restart clears it (CI, FreeBSD)",
      pass_when: "restart.py status says stale after configctl template reload with a changed setting, and not stale after configctl sbc restart (CI part in check-service.sh: a rendered file changed on disk, pending under daemon -p, restart.py wait restarts the idle SBC)"}
   - {id: I-SVC-4, level: integration, proves: [FR-SBC-SVC-0003, FR-SBC-PKG-0001], title: "upgrade from System > Firmware with no calls up",
-     pass_when: "within 2 minutes the SBC restarts on its own, the log shows why, and new runtime state is present (htable.get sbcctl outbound_block answers)"}
+     pass_when: "within 2 minutes the SBC restarts on its own, the log shows why, and new runtime state is present (htable.get sbcctl outbound_block answers) (passed in the lab 2026-12-23, os-sbc 1.0.0_155 to 1.0.0_162 through the firmware update action: restarted 72 s after the upgrade started; both DES-SBC-0001 s2.1 [verify] items hold)"}
   - {id: I-SVC-5, level: integration, proves: [FR-SBC-SVC-0003], title: "upgrade with a call up",
      pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once"}
   - {id: I-NET-1, level: integration, proves: [FR-SBC-NET-0001], title: "SIP answered on WAN and LAN addresses only"}
