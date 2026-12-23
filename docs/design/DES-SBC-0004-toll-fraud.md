@@ -24,8 +24,8 @@ related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, P
 > our own. The lab confirmed the design on 2026-12-22 (#97, RES-SBC-0007),
 > with changes to the number rules, the policy files and alert delivery.
 > Sections 1 to 5, 7 and 8 were built in alpha.2 (#49). The kill switch
-> (section 6) was built in beta.1 (#102); the time-of-day policy (section
-> 9) is still to come. Where
+> (section 6) and the time-of-day policy (section 9) were built in beta.1
+> (#102). Where
 > the build differs from the first plan, the section says so under
 > **As built**.
 
@@ -348,6 +348,7 @@ os-sbc ALERT <kind>: <details>
 | `ban-burst` | 5 or more bans in 10 minutes (setting) | count |
 | `auth-burst` | 20 or more authentication failures in 10 minutes from all sources together (setting): a spread-out guessing attack that stays under each source's ban limit | count, distinct sources |
 | `kill-switch` | turned on or off; a call refused while it is on (as built, #102) | on/off; or trunk address, method, PBX caller |
+| `after-hours` | a call outside the trunk's business hours, refused or let through (section 9, #102) | trunk address, method, refused or let through, PBX caller |
 
 - **Suppression:** an `htable` key per kind and trunk, with a 5-minute
   autoexpire. The first event logs `ALERT`. Repeats inside the window log at
@@ -449,7 +450,28 @@ kill switch is on.
 - **Decided** (Kevin, 2026-12-23): one business-hours window per trunk,
   set on the trunk: days, start time, end time, and outside them alert or
   refuse. A split day (closed at lunch) is not in 1.0.
-- **Still to decide:** holidays in 1.0, or later?
+- **Holidays:** later, not in 1.0 (Kevin, 2026-12-23); in the ROADMAP
+  parking lot.
+- **As built** (#102):
+  - **Settings:** four trunk fields (model 1.6.0), `hours_action` (off,
+    alert, refuse; off by default), `hours_days` (default Monday to
+    Friday), `hours_start` (08:00) and `hours_end` (18:00, or 24:00 for
+    the end of the day). The model refuses an end at or before the start.
+  - **Template:** renders `$var(hours_action)` (0, 1, 2) and
+    `$var(hours_rule)` per trunk, for example
+    `20200106T083000|PT8H45M|weekly|||MO,WE`. Unknown days are dropped. If
+    no day is left, or a time is invalid, or the end isn't after the start,
+    the template falls back to Monday to Friday, 08:00 to 18:00, and keeps
+    the action. A hostile value can never widen the window to every day
+    (RES-SBC-0008 F-6).
+  - **Check:** `tmrec_match("$var(hours_rule)")` in `FRAUD_POLICY`, after
+    the kill switch, for INVITE and MESSAGE. `route[AFTER_HOURS]` raises
+    `after-hours` and, for refuse, counts the call as refused and replies
+    403 "Outside business hours". A call let through still meets the
+    destination policy and the limits.
+  - **Alert lines:**
+    `os-sbc ALERT after-hours: trunk <address>, INVITE refused outside business hours, from <caller>`,
+    or `... outside business hours let through, ...`.
 
 ## 10. Settings summary
 
@@ -466,6 +488,8 @@ kill switch is on.
 | Trunk | Allow international | off |
 | Trunk | Allow premium rate | off |
 | Trunk | Allowed prefixes / Denied prefixes | empty |
+| Trunk | Outside business hours (off, alert, refuse) | off |
+| Trunk | Business days / start / end | Monday to Friday, 08:00 to 18:00 |
 
 **Validation:**
 - Prefixes match `^\+?[0-9]{1,15}$`.
@@ -526,7 +550,7 @@ replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redire
 alerts:
   form: "os-sbc ALERT <kind>: <details>"
   level: L_ALERT
-  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch]
+  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours]
   suppression_s: 300
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
   syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"
@@ -553,7 +577,11 @@ time_of_day:
   actions: {alert: "pass + ALERT after-hours", refuse: "403 Outside business hours"}
   windows_per_trunk: 1
   scope: per trunk
-  holidays: undecided
+  holidays: later (parking lot)
+  settings: {model_version: 1.6.0, fields: [hours_action, hours_days, hours_start, hours_end], defaults: [off, "MO-FR", "08:00", "18:00"]}
+  invalid_values: "fall back to MO-FR 08:00-18:00, action kept"
+  tests: [T-FRAUD-5, I-SEC-9]
+  issue: 102
   research: RES-SBC-0008
-tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
+tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, T-FRAUD-5, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
 ```

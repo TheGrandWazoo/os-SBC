@@ -51,6 +51,11 @@
           <allow_premium>PWNED</allow_premium>
           <allowed_prefixes>+44,+33:PWNED,+49&#10;9:9:allow</allowed_prefixes>
           <denied_prefixes>+53,+1876:allow,PWNED</denied_prefixes>
+          <!-- A valid action with hostile hours: the default window is used. -->
+          <hours_action>refuse</hours_action>
+          <hours_days>MO,XX,|||,PWNED</hours_days>
+          <hours_start>08:00|||||PWNED</hours_start>
+          <hours_end>25:00"; PWNED; "</hours_end>
         </trunk>
       </trunks>
     </SBC>

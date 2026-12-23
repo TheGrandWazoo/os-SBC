@@ -136,6 +136,15 @@ class SBC extends BaseModel
             $split = function ($value) {
                 return array_filter(array_map('trim', explode(',', (string)$value)), 'strlen');
             };
+            // Business hours can't run past midnight (RES-SBC-0008 F-3).
+            // "HH:MM" strings of equal length compare in time order.
+            if ((string)$trunk->hours_end <= (string)$trunk->hours_start) {
+                $messages->appendMessage(new Message(
+                    gettext('Business hours must end after they start, on the same day.'),
+                    $trunk->hours_end->__reference
+                ));
+            }
+
             $both = array_intersect($split($trunk->allowed_prefixes), $split($trunk->denied_prefixes));
             if (!empty($both)) {
                 $messages->appendMessage(new Message(

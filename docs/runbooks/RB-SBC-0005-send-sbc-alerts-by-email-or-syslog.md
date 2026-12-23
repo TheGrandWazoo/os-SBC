@@ -33,6 +33,7 @@ related: [DES-SBC-0004, DES-SBC-0003, RES-SBC-0007, FR-SBC-SEC-0013, THR-SBC-003
 | `ban-burst` | 5 or more addresses banned within 10 minutes (setting) |
 | `auth-burst` | 20 or more wrong passwords within 10 minutes from all addresses together (setting) |
 | `kill-switch` | the outbound kill switch was turned on or off, or a call was refused while it is on (1.0.0-beta.1, #102) |
+| `after-hours` | an outbound call outside a trunk's business hours, refused or let through (1.0.0-beta.1, #102) |
 
   Each kind sends at most one `ALERT` line per trunk every 5 minutes.
   Repeats are still logged, without the word `ALERT`, so one attack sends

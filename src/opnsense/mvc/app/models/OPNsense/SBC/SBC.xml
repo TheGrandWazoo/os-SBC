@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.5.0</version>
+    <version>1.6.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -178,6 +178,45 @@
                     <MaskPerItem>Y</MaskPerItem>
                     <ValidationMessage>Enter number prefixes of up to 15 digits, with or without a leading +, such as +1876.</ValidationMessage>
                 </denied_prefixes>
+                <!-- Business hours (FR-SBC-SEC-0015, DES-SBC-0004 section 9,
+                     RES-SBC-0008): one window per trunk, in the firewall's
+                     time zone, not past midnight. -->
+                <hours_action type="OptionField">
+                    <Default>off</Default>
+                    <Required>Y</Required>
+                    <OptionValues>
+                        <off>Off</off>
+                        <alert>Alert</alert>
+                        <refuse>Refuse</refuse>
+                    </OptionValues>
+                </hours_action>
+                <hours_days type="OptionField">
+                    <Default>MO,TU,WE,TH,FR</Default>
+                    <Required>Y</Required>
+                    <Multiple>Y</Multiple>
+                    <OptionValues>
+                        <MO>Monday</MO>
+                        <TU>Tuesday</TU>
+                        <WE>Wednesday</WE>
+                        <TH>Thursday</TH>
+                        <FR>Friday</FR>
+                        <SA>Saturday</SA>
+                        <SU>Sunday</SU>
+                    </OptionValues>
+                    <ValidationMessage>Choose at least one day.</ValidationMessage>
+                </hours_days>
+                <hours_start type="TextField">
+                    <Default>08:00</Default>
+                    <Required>Y</Required>
+                    <Mask>/^([01][0-9]|2[0-3]):[0-5][0-9]$/</Mask>
+                    <ValidationMessage>Enter a time as HH:MM, such as 08:00.</ValidationMessage>
+                </hours_start>
+                <hours_end type="TextField">
+                    <Default>18:00</Default>
+                    <Required>Y</Required>
+                    <Mask>/^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$/</Mask>
+                    <ValidationMessage>Enter a time as HH:MM, such as 18:00, or 24:00 for the end of the day.</ValidationMessage>
+                </hours_end>
             </trunk>
         </trunks>
     </items>
