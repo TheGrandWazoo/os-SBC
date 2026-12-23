@@ -33,7 +33,9 @@ use OPNsense\Core\Backend;
 
 /**
  * /api/sbc/live/{calls,stats,bans,trunks}: the live view (DES-SBC-0003,
- * DES-SBC-0004 section 8).
+ * DES-SBC-0004 section 8), and /api/sbc/live/restart_status: whether the
+ * running SBC is older than its files, after an upgrade (DES-SBC-0001
+ * section 2.1).
  *
  * Read-only. Each action runs one fixed configd action without parameters;
  * the helper (live.py) talks to Kamailio and rtpproxy and has already
@@ -49,7 +51,16 @@ class LiveController extends ApiControllerBase
      */
     private function live($action)
     {
-        $output = (new Backend())->configdRun('sbc live ' . $action);
+        return $this->helper('sbc live ' . $action);
+    }
+
+    /**
+     * @param string $command a fixed configd command, never user input
+     * @return array the helper's JSON, or an error status
+     */
+    private function helper($command)
+    {
+        $output = (new Backend())->configdRun($command);
         $data = json_decode((string)$output, true);
         if (!is_array($data) || !isset($data['status'])) {
             return ['status' => 'no answer from the live-view helper'];
@@ -75,5 +86,14 @@ class LiveController extends ApiControllerBase
     public function trunksAction()
     {
         return $this->live('trunks');
+    }
+
+    /**
+     * Read-only, like the rest of the live view: the restart itself is
+     * /api/sbc/service/restart, which needs the full Services: SBC ACL.
+     */
+    public function restartStatusAction()
+    {
+        return $this->helper('sbc restart_status');
     }
 }

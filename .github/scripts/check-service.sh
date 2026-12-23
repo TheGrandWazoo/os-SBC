@@ -32,6 +32,8 @@ echo ">>> Installing scripts and rendered configuration"
 mkdir -p "${SCRIPTS}" /usr/local/etc/sbc /usr/local/etc/kamailio
 cp "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.sh "${SRC}"/src/opnsense/scripts/OPNsense/SBC/*.py "${SCRIPTS}/"
 chmod 755 "${SCRIPTS}"/*.sh "${SCRIPTS}"/*.py
+# setup.sh runs restart.py by its shebang, as OPNsense has /usr/local/bin/python3.
+[ -x /usr/local/bin/python3 ] || ln -s "${PY}" /usr/local/bin/python3
 cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
 rm -rf /usr/local/etc/kamailio/sbc-policy
 cp -R "${SRC}/work/render/enabled/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
@@ -311,8 +313,48 @@ if [ -s "${ALERT_LOG}" ]; then
         fail "no alert for a call let through outside business hours"
 fi
 
+echo ">>> Restart when idle (I-SVC-3 in CI, T-SVC-2; #111, DES-SBC-0001 section 2.1)"
+# The business-hours case left Kamailio running an edited config, and the
+# original is back on disk: just like an upgrade that rendered new files.
+rs() { "${PY}" "${SCRIPTS}/restart.py" "$@"; }
+[ -s /var/run/sbc/running.sha256 ] || fail "setup.sh did not record the running configuration"
+RS="$(rs status)" || fail "restart.py status"
+echo "${RS}"
+echo "${RS}" | grep -qF '"stale": true' || fail "a config changed on disk is not reported as stale"
+echo "${RS}" | grep -qF '"pending": false' || fail "pending without a waiting helper"
+# The pid file daemon(8) keeps locked tells the pages a restart is pending.
+daemon -f -p /var/run/sbc/restart-wait.pid "${PY}" "${SCRIPTS}/restart.py" wait --interval 600
+sleep 1
+rs status | tee /dev/stderr | grep -qF '"pending": true' || fail "a waiting helper is not reported as pending"
+kill "$(cat /var/run/sbc/restart-wait.pid)"
+sleep 1
+rs status | grep -qF '"pending": false' || fail "still pending after the helper ended"
+# configd isn't here: a stand-in runs what "configctl sbc restart" runs.
+STUB=""
+if [ ! -x /usr/local/sbin/configctl ]; then
+    STUB=/usr/local/sbin/configctl
+    printf '#!/bin/sh\n[ "$1" = sbc ] && exec %s "$2"\nexit 1\n' "${SBC}" > "${STUB}"
+    chmod 755 "${STUB}"
+fi
+WAITED="$(timeout 120 "${PY}" "${SCRIPTS}/restart.py" wait --interval 1 --settle 1)" ||
+    fail "restart.py wait did not restart an idle SBC within 2 minutes: $(rs status)"
+[ -z "${STUB}" ] || rm -f "${STUB}"
+echo "${WAITED}"
+[ "${WAITED}" = "restarted" ] || fail "restart.py wait: ${WAITED}"
+sleep 2
+[ "$("${SBC}" status)" = "sbc is running" ] || fail "the SBC is not running after the restart"
+rs status | tee /dev/stderr | grep -qF '"stale": false' || fail "still stale after the restart"
+[ "$(rs wait --interval 1 --settle 1)" = "up to date" ] || fail "restart.py wait on an up-to-date SBC"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc: restarting the SBC to load the upgraded configuration' "${ALERT_LOG}" ||
+        fail "the restart was not logged"
+fi
+
 echo ">>> sbc.sh stop"
 "${SBC}" stop
+[ ! -e /var/run/sbc/running.sha256 ] || fail "sbc.sh stop left running.sha256 behind"
+rs status | grep -qF '"stale": false' || fail "a stopped SBC is reported as stale"
 STATUS="$("${SBC}" status)"
 echo "${STATUS}"
 [ "${STATUS}" = "sbc is not running" ] || fail "status after stop: ${STATUS}"

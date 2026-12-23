@@ -158,4 +158,11 @@ rtpproxy_paddr="${INT_IP}/${EXT_ADV}"
 rtpproxy_flags="-m ${SBC_RTP_MIN} -M ${SBC_RTP_MAX}"
 EOF
 
+# What Kamailio and rtpproxy are about to load, so the pages can tell when
+# the running SBC is older than the files on disk, after an upgrade
+# (ADR-SBC-0016, DES-SBC-0001 section 2.1). A failure here must not stop
+# the SBC from starting: the pages then show it as stale.
+"$(dirname "${SELF}")/restart.py" record ||
+    echo "os-sbc: could not record the running configuration; the pages may ask for a restart" >&2
+
 echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}"

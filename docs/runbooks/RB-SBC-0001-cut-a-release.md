@@ -5,7 +5,7 @@ kind: runbook
 status: active
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [ADR-SBC-0004, ADR-SBC-0005, ADR-SBC-0009, ADR-SBC-0011, ADR-SBC-0015]
+related: [ADR-SBC-0004, ADR-SBC-0005, ADR-SBC-0009, ADR-SBC-0011, ADR-SBC-0015, ADR-SBC-0016]
 ---
 
 # RB-SBC-0001: Cut a release
@@ -31,7 +31,10 @@ issue closures happen **before** the tag, as in freenas-proxmox RUNBOOK-002.
    the devel track already have the same build.
 5. Replace the generated notes: what the milestone delivered, what was
    tested in the lab and on which OPNsense, Kamailio and rtpproxy versions,
-   the known limits, and how to install it from the devel track.
+   the known limits, and how to install it from the devel track. If it
+   fixes a security issue, say so at the top, and tell admins to press
+   **Restart now** on Services > SBC instead of waiting for an idle moment
+   (ADR-SBC-0016).
    `gh release edit v1.0.0-alpha.1 --notes-file notes.md`
 6. Close the milestone and move its line in `ROADMAP.md` to **Resolved**.
 
@@ -64,7 +67,8 @@ issue closures happen **before** the tag, as in freenas-proxmox RUNBOOK-002.
 1. Same commit as the last good RC, or a later fix-only commit.
 2. Tag `vN.M.P` on `release/N.x` and push. CI publishes to `vN/stable`.
 3. Write the GitHub release: supported OPNsense series, bundled Kamailio and
-   rtpproxy versions, changes, upgrade notes.
+   rtpproxy versions, changes, upgrade notes. A security fix goes at the
+   top, with the advice to press **Restart now** (ADR-SBC-0016).
 4. Close the milestone. Close issues with version, SHA and doc pointers.
 5. Move items to **Resolved** in `ROADMAP.md`.
 

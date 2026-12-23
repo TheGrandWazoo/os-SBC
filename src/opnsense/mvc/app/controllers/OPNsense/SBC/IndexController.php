@@ -38,6 +38,8 @@ class IndexController extends \OPNsense\Base\IndexController
         // This page needs the full Services: SBC ACL, which reaches the
         // kill-switch endpoint too (DES-SBC-0004 section 6).
         $this->view->canBlock = true;
+        // And the service endpoints, for Restart now (DES-SBC-0001 2.1).
+        $this->view->canRestart = true;
         $this->view->generalForm = $this->getForm('general');
         $this->view->formDialogTrunk = $this->getForm('dialogTrunk');
         $this->view->formGridTrunk = $this->getFormGrid('dialogTrunk');

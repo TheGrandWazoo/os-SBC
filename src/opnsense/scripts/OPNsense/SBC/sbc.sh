@@ -59,6 +59,8 @@ sbc_stop()
 {
     "${RCD}/kamailio" onestop 2>/dev/null
     "${RCD}/rtpproxy" onestop 2>/dev/null
+    # Nothing runs, so nothing is stale (DES-SBC-0001 section 2.1).
+    rm -f /var/run/sbc/running.sha256
     return 0
 }
 

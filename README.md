@@ -48,12 +48,21 @@ Calls the PBX sends to a carrier are checked for toll fraud
 - business hours per trunk: outside them, outbound calls raise an alert or
   are refused, except emergency numbers (off by default; from
   1.0.0-beta.1). The hours are in the firewall's time zone. After you
-  change the time zone, restart the SBC.
+  change the time zone, restart the SBC: the settings page says so.
 
 Refusals and warnings are logged as `os-sbc ALERT` lines, which OPNsense's
 Monit can email and remote syslog can forward
 ([RB-SBC-0005](docs/runbooks/RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md)).
 The live calls page shows each trunk's calls against its limits.
+
+**Upgrading:** from 1.0.0-beta.1 on, the SBC restarts itself after an
+upgrade as soon as no calls are up, so the new version takes effect
+without dropping a call. Until then, Services > SBC shows "restart
+pending", with **Restart now**. On a site that is never idle it waits; after
+24 hours it logs `os-sbc ALERT restart-pending`, and again every 24 hours.
+When the release notes say a release fixes a security issue, press
+**Restart now** rather than wait
+([ADR-SBC-0016](docs/adr/ADR-SBC-0016-restart-after-an-upgrade-once-no-calls-are-up.md)).
 
 **Upgrading from 1.0.0-alpha.1:** every trunk gets the default limits. A
 site with more than 10 outbound calls at once on a trunk, or more than 60
@@ -144,6 +153,16 @@ install `os-sbc`.
   with a config from before the live view. Press **Apply** on Services >
   SBC > Settings, which restarts it. If it still says so, check
   **Services > SBC > Log File** for Kamailio's start-up errors.
+- **"Restart pending" stays on the page for hours after an upgrade.** The
+  SBC waits for a moment with no calls up and no ringing calls, checked
+  once a minute. The notice says how many calls are up. A call that never
+  ends, such as a stuck relay session, keeps it waiting: press **Restart
+  now** at a quiet time. If the log shows `os-sbc ALERT restart-pending:
+  the upgraded configuration fails Kamailio's check`, the SBC kept the old
+  configuration running on purpose: report it as a bug, with that line.
+- **"The SBC is running an older configuration"** with no upgrade: a
+  change the running SBC hasn't loaded, such as a new time zone, or an
+  update of Kamailio or rtpproxy alone. Press **Restart now**.
 - **Services > SBC > Log File is empty, and SBC messages are still in
   System > Log Files > General.** syslog-ng hasn't picked up the SBC's
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,
