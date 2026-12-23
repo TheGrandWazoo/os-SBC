@@ -29,6 +29,8 @@
 namespace OPNsense\SBC\Api;
 
 use OPNsense\Base\ApiMutableModelControllerBase;
+use OPNsense\Core\Backend;
+use OPNsense\Core\Config;
 
 /**
  * /api/sbc/settings/get and /api/sbc/settings/set
@@ -89,5 +91,37 @@ class SettingsController extends ApiMutableModelControllerBase
     public function toggleTrunkAction($uuid, $enabled = null)
     {
         return $this->toggleBase('trunks.trunk', $uuid, $enabled);
+    }
+
+    /**
+     * Kill switch (FR-SBC-SEC-0014, DES-SBC-0004 section 6):
+     * POST /api/sbc/settings/outbound_block with state=on or state=off.
+     *
+     * Saves the setting, so it holds after a restart and the audit log
+     * records who changed it, then has configd apply it to the running
+     * Kamailio at once (outbound.py), which also logs the alert. Under the
+     * full Services: SBC ACL only; the read-only live ACL does not reach it.
+     *
+     * @return array status, the state, and whether Kamailio took it
+     */
+    public function outboundBlockAction()
+    {
+        if (!$this->request->isPost()) {
+            return ['status' => 'failed', 'message' => 'POST required'];
+        }
+        $state = $this->request->getPost('state');
+        if ($state !== 'on' && $state !== 'off') {
+            return ['status' => 'failed', 'message' => 'state must be on or off'];
+        }
+        Config::getInstance()->lock();
+        $this->getModel()->general->outbound_block->setValue($state === 'on' ? '1' : '0');
+        $this->setSaveAuditMessage('SBC outbound kill switch turned ' . $state);
+        $this->save(false, true);
+        $output = (new Backend())->configdpRun('sbc outbound', [$state]);
+        $data = json_decode((string)$output, true);
+        if (!is_array($data) || !isset($data['applied'])) {
+            return ['status' => 'ok', 'outbound_block' => $state, 'applied' => false];
+        }
+        return ['status' => 'ok', 'outbound_block' => $state, 'applied' => $data['applied'] === true];
     }
 }

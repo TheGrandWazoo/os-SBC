@@ -212,8 +212,11 @@ def test_only_allow_listed_rtpproxy_commands():
 
 
 def test_allow_list_is_read_only():
-    assert {m for m, _ in live.ALLOWED} == {"dlg.list", "stats.get_statistics", "htable.stats", "htable.dump"}
+    assert {m for m, _ in live.ALLOWED} == {"dlg.list", "stats.get_statistics", "htable.stats", "htable.dump",
+                                            "htable.get"}
     assert {p for m, p in live.ALLOWED if m == "htable.dump"} == {("ipban",), ("fraud",)}
+    # The kill switch is read here, never set (outbound.py sets it, #102).
+    assert {p for m, p in live.ALLOWED if m == "htable.get"} == {("sbcctl", "outbound_block")}
 
 
 # --- Trunks table (DES-SBC-0004 section 8), from replies recorded on a running Kamailio
@@ -227,9 +230,28 @@ def test_trunks_from_recording():
     assert trunks == [{"uuid": CI_TRUNK, "name": "Carrier A", "concurrent_limit": 2, "hourly_limit": 8}]
     out = live.build_trunks(trunks, fixture("dlg-list-trunk-out.json"), fixture("htable-dump-fraud.json"), RECORDED_AT)
     # One call ringing; two ended calls are listed as ending (state 5) and not counted.
-    assert out == {"status": "ok", "trunks": [{
+    assert out == {"status": "ok", "outbound_block": None, "trunks": [{
         "name": "Carrier A", "outbound_now": 1, "concurrent_limit": 2,
         "last_hour": 3, "hourly_limit": 8, "refused_last_hour": 1}]}
+
+
+# Replies of htable.get sbcctl outbound_block, as Kamailio 6.0 sends them (#102).
+BLOCK_ON = {"item": {"name": "outbound_block", "value": 1, "flags": 0, "expire": "NEVER"}}
+BLOCK_OFF = {"item": {"name": "outbound_block", "value": 0, "flags": 0, "expire": "NEVER"}}
+
+
+def test_kill_switch_state_for_the_banner():
+    trunks = live.trunk_settings(str(CONFIGS / "enabled.xml"))
+    assert live.build_trunks(trunks, [], [], RECORDED_AT, BLOCK_ON)["outbound_block"] is True
+    assert live.build_trunks(trunks, [], [], RECORDED_AT, BLOCK_OFF)["outbound_block"] is False
+
+
+@pytest.mark.parametrize("reply", [
+    None, [], "1", {"item": None}, {"item": {"value": 2}}, {"item": {"value": True}},
+    {"item": {"value": "on"}}, {"item": {"value": -1}}, {"item": {"value": [1]}},
+])
+def test_kill_switch_state_unknown_for_anything_else(reply):
+    assert live.parse_block(reply) is None
 
 
 def test_trunks_count_only_the_last_twelve_buckets():
@@ -405,13 +427,14 @@ def test_read_only_acl_reaches_only_the_live_view():
     for url in ("ui/sbc", "ui/sbc/index", "api/sbc/settings/get", "api/sbc/settings/set",
                 "api/sbc/settings/del_trunk/x", "api/sbc/service/start", "api/sbc/service/stop",
                 "api/sbc/service/reconfigure", "api/sbc/service/status",
-                "ui/diagnostics/log/core/sbc", "api/diagnostics/log/core/sbc/clear"):
+                "ui/diagnostics/log/core/sbc", "api/diagnostics/log/core/sbc/clear",
+                "api/sbc/settings/outbound_block"):
         assert not allowed(readonly, url), url
 
 
 def test_admin_acl_includes_live_view_and_log():
     admin = acl_patterns("page-services-sbc")
-    for url in ("ui/sbc/live", "api/sbc/live/calls", "api/sbc/settings/set",
+    for url in ("ui/sbc/live", "api/sbc/live/calls", "api/sbc/settings/set", "api/sbc/settings/outbound_block",
                 "ui/diagnostics/log/core/sbc/x", "api/diagnostics/log/core/sbc/x"):
         assert allowed(admin, url), url
 
@@ -444,13 +467,18 @@ def test_syslog_filter():
     text = (SRC / "service/templates/OPNsense/Syslog/local/sbc.conf").read_text()
     assert "filter f_local_sbc {" in text
     assert 'program("kamailio")' in text
+    # The kill switch's on/off alerts come from outbound.py (#102).
+    assert 'program("os-sbc")' in text
+    hook = (ROOT / "src/etc/inc/plugins.inc.d/sbc.inc").read_text()
+    assert "['kamailio', 'rtpproxy', 'os-sbc']" in hook
     # rtpproxy's INFO lines are per call (RES-SBC-0006 F-11).
     assert '(program("rtpproxy") and level(notice..emerg))' in text
 
 
 def test_view_never_writes_html_from_data():
-    view = (SRC / "mvc/app/views/OPNsense/SBC/live.volt").read_text()
-    assert ".html(" not in view and "innerHTML" not in view
+    for name in ("live.volt", "killswitch.volt"):
+        view = (SRC / "mvc/app/views/OPNsense/SBC" / name).read_text()
+        assert ".html(" not in view and "innerHTML" not in view, name
     widget = (SRC / "www/js/widgets/SBC.js").read_text()
     for field in ("caller", "callee", "trunk", "address"):
         assert field not in widget

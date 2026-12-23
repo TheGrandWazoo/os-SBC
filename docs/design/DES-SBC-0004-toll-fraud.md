@@ -24,7 +24,8 @@ related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, P
 > our own. The lab confirmed the design on 2026-12-22 (#97, RES-SBC-0007),
 > with changes to the number rules, the policy files and alert delivery.
 > Sections 1 to 5, 7 and 8 were built in alpha.2 (#49). The kill switch
-> (section 6) and the time-of-day policy (section 9) come in beta.1. Where
+> (section 6) was built in beta.1 (#102); the time-of-day policy (section
+> 9) is still to come. Where
 > the build differs from the first plan, the section says so under
 > **As built**.
 
@@ -298,6 +299,36 @@ to place a call itself (THR-SBC-0028):
   under the full `Services: SBC` ACL, not the read-only one.
 - **Logging:** turning it on or off logs an alert, and OPNsense's audit log
   records who did it.
+- **As built** (#102):
+  - **Setting:** `general.outbound_block` (model 1.5.0, off). It is not on
+    the settings form: only `POST /api/sbc/settings/outbound_block` with
+    `state=on|off` changes it, so every change is applied at once and
+    logged. The endpoint saves the setting (audit message "SBC outbound
+    kill switch turned on"), then runs configd `sbc outbound on|off`.
+  - **Runtime:** `outbound.py` sets `sbcctl=>outbound_block` with
+    `htable.seti` and reads it back with `htable.get`. The value goes as a
+    number: jsonrpcs stores the text `"1"` as 0 (found on Kamailio 6.0).
+    Kamailio seeds the flag from the setting in
+    `event_route[htable:mod-init]`. If Kamailio is not running, the setting
+    is saved and takes effect when it starts; the page says so.
+  - **Check:** in `FRAUD_POLICY`, right after the emergency numbers, so a
+    MESSAGE is blocked too. A refusal gets 403 "Outbound calls blocked" and
+    counts as refused in the live view.
+  - **Alerts:** `outbound.py` logs `os-sbc ALERT kill-switch: on, ...` or
+    `off, ...` under the syslog program `os-sbc` (facility local0), which
+    the SBC log filter and `sbc_syslog()` now include. Calls refused while
+    the switch is on also raise `kill-switch`, once per trunk every 5
+    minutes (`trunk <address>, INVITE refused while outbound calls are
+    blocked, from <caller>`): calls that keep trying can be the attack
+    going on. These lines carry no number, as it isn't checked yet.
+  - **Buttons:** the settings page and the live calls page share
+    `killswitch.volt`: a red banner while the switch is on, and a
+    **Block outbound calls** / **Allow outbound calls** button with a
+    confirmation. The live page shows the button only to users whose ACL
+    reaches the endpoint; the read-only ACL doesn't. The state shown is
+    Kamailio's, from `outbound_block` in `/api/sbc/live/trunks`.
+  - **HA:** the setting is in `config.xml`; the runtime flag is per node.
+    Until HA sync (#108), set it on each node.
 
 ## 7. Alerts (FR-SBC-SEC-0013)
 
@@ -316,7 +347,7 @@ os-sbc ALERT <kind>: <details>
 | `refer-refused`, `redirect-refused` | section 5 | trunk address, the Refer-To or Contact user part |
 | `ban-burst` | 5 or more bans in 10 minutes (setting) | count |
 | `auth-burst` | 20 or more authentication failures in 10 minutes from all sources together (setting): a spread-out guessing attack that stays under each source's ban limit | count, distinct sources |
-| `kill-switch` | turned on or off | on/off |
+| `kill-switch` | turned on or off; a call refused while it is on (as built, #102) | on/off; or trunk address, method, PBX caller |
 
 - **Suppression:** an `htable` key per kind and trunk, with a 5-minute
   autoexpire. The first event logs `ALERT`. Repeats inside the window log at
@@ -382,7 +413,8 @@ kill switch is on.
 - **As built:** `live.py trunks`, configd `sbc live trunks` and
   `/api/sbc/live/trunks`, under the read-only ACL. The refused count adds up
   `ref:<trunk uuid>:<bucket>` counters, kept beside the hourly ones. The kill
-  switch banner comes with the kill switch (beta.1).
+  switch banner came with the kill switch (#102): `trunks` also returns
+  `outbound_block` (true, false, or null when Kamailio doesn't answer).
 - `trunk-out` calls are already labelled, which meets the "outbound calls
   flagged" part of FR-SBC-MON-0001.
 
@@ -431,7 +463,8 @@ kill switch is on.
    help for the PBX's Kari's Law notification. The PBX remains responsible
    for that notice.
 5. ~~Build order~~ **done** 2026-12-22: sections 1 to 5, 7 and 8 built in
-   alpha.2 (#49). Sections 6 and 9 stay on beta.1.
+   alpha.2 (#49). Sections 6 and 9 stay on beta.1. Section 6 built in
+   #102.
 
 ## Machine-readable
 
@@ -473,7 +506,19 @@ alerts:
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
   syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"
   monit_delay_after_midnight: "up to about 1 hour (latest.log moved by log_archive at minute 1)"
-kill_switch: {setting: general.outbound_block, runtime: "htable sbcctl=>outbound_block via htable.seti", acl: page-services-sbc, milestone: 1.0.0-beta.1}
+kill_switch:
+  setting: general.outbound_block
+  model_version: 1.5.0
+  api: "POST /api/sbc/settings/outbound_block state=on|off"
+  configd: "sbc outbound on|off -> outbound.py"
+  runtime: "htable sbcctl=>outbound_block via htable.seti (integer), seeded in event_route[htable:mod-init]"
+  check: "FRAUD_POLICY, after the emergency numbers"
+  reply: 403 Outbound calls blocked
+  alerts: ["os-sbc ALERT kill-switch: on|off (program os-sbc)", "os-sbc ALERT kill-switch: trunk ..., refused (per trunk, 5 min)"]
+  acl: page-services-sbc
+  milestone: 1.0.0-beta.1
+  issue: 102
+  tests: [T-FRAUD-4, I-SEC-8]
 build_conf_modules_added: [mtree, db_text]
-tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
+tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
 ```

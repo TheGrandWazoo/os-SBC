@@ -123,6 +123,6 @@ function sbc_services()
 function sbc_syslog()
 {
     $logfacilities = [];
-    $logfacilities['sbc'] = ['facility' => ['kamailio', 'rtpproxy']];
+    $logfacilities['sbc'] = ['facility' => ['kamailio', 'rtpproxy', 'os-sbc']];
     return $logfacilities;
 }

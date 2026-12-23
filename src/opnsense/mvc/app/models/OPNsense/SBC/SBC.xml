@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -58,6 +58,13 @@
                 <MaskPerItem>Y</MaskPerItem>
                 <ValidationMessage>Enter emergency numbers of 2 to 6 digits, such as 911.</ValidationMessage>
             </emergency_numbers>
+            <!-- Kill switch (FR-SBC-SEC-0014, DES-SBC-0004 section 6). Not on the
+                 settings form: only /api/sbc/service/outbound_block changes it,
+                 so every change is applied at once and logged. -->
+            <outbound_block type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </outbound_block>
         </general>
         <security>
             <auth_fail_limit type="IntegerField">

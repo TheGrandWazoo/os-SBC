@@ -234,6 +234,10 @@ is the last check before the carrier, not the only one.
   most home and office routers, or turn off any port randomisation on the
   phone's own firewall. For phones on mobile data, a VPN to the firewall
   (WireGuard or OpenVPN) avoids the NAT altogether (#85).
+- **Every outbound call gets 403 "Outbound calls blocked", but 911
+  works:** the outbound kill switch is on. Services > SBC > Live calls
+  shows a red banner. If you didn't turn it on, find out who did (System >
+  Log Files > Audit) before you press **Allow outbound calls**.
 - **Outbound calls get 403 "Destination not allowed":** the trunk's
   destination policy refused the number. **Services > SBC > Log File**,
   searched for `destination-denied`, shows the number as os-sbc read it and

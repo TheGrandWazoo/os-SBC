@@ -32,6 +32,7 @@ related: [DES-SBC-0004, DES-SBC-0003, RES-SBC-0007, FR-SBC-SEC-0013, THR-SBC-003
 | `refer-refused`, `redirect-refused` | the PBX tried to have the carrier place a call (transfer or redirect) |
 | `ban-burst` | 5 or more addresses banned within 10 minutes (setting) |
 | `auth-burst` | 20 or more wrong passwords within 10 minutes from all addresses together (setting) |
+| `kill-switch` | the outbound kill switch was turned on or off, or a call was refused while it is on (1.0.0-beta.1, #102) |
 
   Each kind sends at most one `ALERT` line per trunk every 5 minutes.
   Repeats are still logged, without the word `ALERT`, so one attack sends
@@ -70,8 +71,10 @@ related: [DES-SBC-0004, DES-SBC-0003, RES-SBC-0007, FR-SBC-SEC-0013, THR-SBC-003
 ### Remote syslog
 
 1. **System > Settings > Logging > Remote**: add a destination.
-2. **Applications**: choose **sbc (kamailio)**. os-sbc offers it from
-   1.0.0-alpha.2 on (RES-SBC-0007 F-13).
+2. **Applications**: choose **sbc (kamailio)**, and from 1.0.0-beta.1 on
+   also **sbc (os-sbc)**, which carries the kill switch's on and off
+   alerts (#102). os-sbc offers sbc (kamailio) from 1.0.0-alpha.2 on
+   (RES-SBC-0007 F-13).
 3. **Levels**: choose **alert** to send only the alert lines (and the
    `os-sbc: banned ...` lines, also at level alert). Leave **Levels** empty
    to send everything Kamailio logs.

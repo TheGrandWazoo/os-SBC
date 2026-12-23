@@ -35,6 +35,9 @@ class IndexController extends \OPNsense\Base\IndexController
 {
     public function indexAction()
     {
+        // This page needs the full Services: SBC ACL, which reaches the
+        // kill-switch endpoint too (DES-SBC-0004 section 6).
+        $this->view->canBlock = true;
         $this->view->generalForm = $this->getForm('general');
         $this->view->formDialogTrunk = $this->getForm('dialogTrunk');
         $this->view->formGridTrunk = $this->getFormGrid('dialogTrunk');

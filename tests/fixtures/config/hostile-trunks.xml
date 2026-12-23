@@ -17,6 +17,8 @@
         <sip_port>5070</sip_port>
         <rtp_port_min>30000</rtp_port_min>
         <rtp_port_max>31000</rtp_port_max>
+        <!-- A valid "on": Kamailio starts with the kill switch on (#102). -->
+        <outbound_block>1</outbound_block>
       </general>
       <pbx>
         <address>192.0.2.20</address>

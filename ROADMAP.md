@@ -48,7 +48,7 @@ several milestones gets an `epic` issue.
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
 - Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
-- Outbound kill switch; time-of-day outbound policy (#49, designed in DES-SBC-0004)
+- ~~Outbound kill switch~~ (#102); time-of-day outbound policy (#102, designed in DES-SBC-0004)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 
@@ -107,3 +107,4 @@ several milestones gets an `epic` issue.
 | 2026-12-22 | 1.0.0-alpha.1 "Calls pass through" released: signed tag `v1.0.0-alpha.1` on a89f0f2, pre-release with package os-sbc-1.0.0_129; milestone closed | RB-SBC-0001, ADR-SBC-0015, #87 |
 | 2026-12-22 | Toll-fraud controls on outbound calls: per-trunk concurrent and hourly limits, NANP destination classes and prefix lists in mtree trees, emergency exempt, REFER and 3xx to carriers refused, `os-sbc ALERT` lines for Monit and remote syslog, Trunks table on the live page | DES-SBC-0004, RB-SBC-0005, #49 |
 | 2026-12-22 | 1.0.0-alpha.2 "See what's happening, stop what shouldn't" released: signed tag `v1.0.0-alpha.2` on 805a9f7, pre-release with package os-sbc-1.0.0_146 (devel track: 1.0.0_145, same commit); milestone closed | RB-SBC-0001, ADR-SBC-0015, #100 |
+| 2026-12-23 | Outbound kill switch: one button on the settings and live pages blocks every outbound trunk call except emergency numbers at once, without a restart; saved in config.xml, audited, `os-sbc ALERT kill-switch` on change and on refused calls; banner for read-only users | DES-SBC-0004 section 6, #102 |

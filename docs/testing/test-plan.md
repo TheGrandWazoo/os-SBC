@@ -126,7 +126,7 @@ reply FIFO is left behind. In the lab:
    the ban list with when the ban ends, and leaves it after `kamcmd
    htable.delete ipban ADDRESS` (I-MON-5).
 
-**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-3, I-SEC-5 to I-SEC-10;
+**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-4, I-SEC-5 to I-SEC-10;
 DES-SBC-0004). The dialled numbers are checked on a running Kamailio, not on
 a copy of its rules in Python, so the test can't drift from the config:
 - **T-FRAUD-2** (`check-templates.sh`): the fixtures render the limits and
@@ -144,6 +144,16 @@ a copy of its rules in Python, so the test can't drift from the config:
   redirects, and bans two addresses. It checks each reply, one `ALERT` line
   per kind with its details, a repeat logged without `ALERT`, and a hostile
   From user cleaned. `live.py trunks` must then show the trunk's counts.
+- **T-FRAUD-4 and the CI part of I-SEC-8** (kill switch, #102):
+  `tests/test_outbound.py` checks that `outbound.py` takes only `on` or
+  `off`, sends only the fixed JSON-RPC calls with the value as a number,
+  reports whether Kamailio took it, and logs one alert either way.
+  `check-templates.sh` checks the switch starts off, starts on when set,
+  ignores a hostile value, and comes after the emergency numbers.
+  `check-service.sh` then runs `outbound.py on` against the service test's
+  Kamailio: INVITE and MESSAGE get 403, 911 passes, the live view shows the
+  switch on, and the on, off and refusal alerts are logged; `off` lets
+  calls through again.
 
 The same script runs by hand against any Kamailio rendered from the enabled
 fixture. The "Other" plan was checked by hand that way (2026-12-22). In the
@@ -167,6 +177,14 @@ numbers:
 5. From the PBX, blind-transfer a carrier call to an outside number: the
    REFER towards the trunk gets 403 and the PBX places the call itself
    (I-SEC-10).
+6. Kill switch (I-SEC-8, #102): on Services > SBC > Live calls, press
+   **Block outbound calls**. The red banner appears, an outbound call gets
+   403, 911 reaches the simulator, and the SBC log has
+   `os-sbc ALERT kill-switch: on` and one refusal alert. A call already up
+   stays up. System > Log Files > Audit names the user. Restart the SBC:
+   the switch is still on. Press **Allow outbound calls**: calls pass
+   again. Log in as the read-only user: the banner shows, the button
+   doesn't.
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
@@ -218,6 +236,7 @@ tests:
   - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match only, NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
   - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
+  - {id: T-FRAUD-4, level: template, proves: [FR-SBC-SEC-0014], title: "kill switch: starts as set, hostile values leave it off, checked after the emergency numbers; outbound.py takes only on or off, sends the value as a number and logs an alert"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
   - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
 
@@ -270,7 +289,8 @@ tests:
      pass_when: "domestic, toll-free, 911 and 933 reach the simulated carrier; +44, 011, Caribbean, 900, 976, 9115551234, 411, *67 and a MESSAGE to a Caribbean number get 403 and never reach it (passed in the lab 2026-12-22; allowed prefixes passed in CI)"}
   - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog",
      pass_when: "one ALERT line per kind, repeats logged without ALERT; 5 sources x 5 wrong passwords against FreePBX give auth-burst at 20 failures and ban-burst at 5 bans (passed in the lab 2026-12-22). Monit email per RB-SBC-0005 not yet run: needs an SMTP server"}
-  - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again"}
+  - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again",
+     pass_when: "on: INVITE and MESSAGE to a trunk get 403, 911 passes, banner shown, on and refusal alerts logged, audit log names the user, still on after a restart; off: calls pass; read-only user sees no button (CI part passes in check-service.sh; lab not yet run)"}
   - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting"}
   - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480",
      pass_when: "REFER inside an answered carrier call gets 403, the call stays up and ends with BYE, the carrier never sees the REFER; a 302 from the PBX reaches the carrier as 480 (passed in the lab 2026-12-22 with the spike-97 probe; real FreePBX blind transfer not run)"}
