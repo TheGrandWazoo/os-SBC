@@ -1,0 +1,59 @@
+--- kamailio.cfg.rendered
++++ kamailio.cfg.spike125
+@@ -93,6 +93,7 @@
+ # configd's "sbc outbound" (outbound.py, htable.seti) when an admin turns it
+ # on or off, without a restart.
+ modparam("htable", "htable", "sbcctl=>size=2;")
++modparam("htable", "htable", "spk125=>size=4;autoexpire=7200;")
+ # Concurrent outbound calls per trunk: ringing and answered calls, dropped
+ # however the call ends (RES-SBC-0007 F-8).
+ modparam("dialog", "profiles_with_value", "trunk_out")
+@@ -230,15 +231,16 @@
+     } else {
+         $var(sbc_dir) = "phone-in";
+         $var(sbc_peer) = $si;
++        # spike 125 run 2: alias before the dialog stores the Contact
++        if (is_method("INVITE") && nat_uac_test("19")) {
++            set_contact_alias();
++        }
+     }
+     route(DLG_START);
+     if ($var(trunk) > 0) {
+         $du = "sip:192.168.202.20:5062";
+         force_send_socket(udp:SBC_INT_IP:5062);
+     } else {
+-        if (is_method("INVITE") && nat_uac_test("19")) {
+-            set_contact_alias();
+-        }
+         $du = "sip:192.168.202.20:5060";
+     }
+     route(MEDIA);
+@@ -274,6 +276,28 @@
+     if ($var(sbc_peer) != "") {
+         $dlg_var(sbc_peer) = $var(sbc_peer);
+     }
++    # spike 125: where the phone really is
++    if ($var(sbc_dir) == "phone-in") {
++        $dlg_var(sbc_src) = "sip:" + $si + ":" + $sp + ";transport=" + $pr;
++    } else if ($var(sbc_dir) == "phone-out") {
++        $dlg_var(sbc_src) = $du;
++    }
++    if ($dlg_var(sbc_src) != $null) {
++        $sht(spk125=>$ci) = $dlg_var(sbc_src);
++    }
++    xlog("L_NOTICE", "spike125 start: dir=$var(sbc_dir) ci=$ci src=$dlg_var(sbc_src)\n");
++}
++
++# spike 125
++event_route[tm:local-request] {
++    xlog("L_NOTICE", "spike125 local: $rm ru=$ru rd=$rd du=$du ci=$ci dir=$dlg_var(sbc_dir) dv=$dlg_var(sbc_src) ht=$sht(spk125=>$ci)\n");
++    if (is_method("BYE") && $rd != "192.168.202.20") {
++        if (unforce_rtp_proxy()) {
++            xlog("L_NOTICE", "spike125 local: relay session removed\n");
++        } else {
++            xlog("L_NOTICE", "spike125 local: relay session NOT removed\n");
++        }
++    }
+ }
+ 
+ # 4.5: initial requests from the PBX.

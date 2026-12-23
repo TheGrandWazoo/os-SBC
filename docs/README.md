@@ -30,6 +30,8 @@
 | [Remote phone latching](research/RES-SBC-0005-remote-phone-latching.md) | How the relay can follow a remote phone behind a port-changing NAT without RTP bleed | RES-SBC-0005 | Concluded |
 | [Monitoring lab spike](research/RES-SBC-0006-monitoring-lab-spike.md) | The monitoring design checked on the lab firewall: JSON-RPC, dialog list, rtpproxy, widgets, syslog | RES-SBC-0006 | Concluded |
 | [Toll-fraud lab spike](research/RES-SBC-0007-toll-fraud-lab-spike.md) | The toll-fraud design checked on the lab firewall: mtree policy, dialog profiles, REFER, 3xx, Monit, remote syslog, Flowroute | RES-SBC-0007 | Concluded |
+| [Time-of-day lab spike](research/RES-SBC-0008-time-of-day-lab-spike.md) | Business hours with tmrec: rules, time zones, bad input, cost | RES-SBC-0008 | Concluded |
+| [Ending calls before a stop](research/RES-SBC-0009-ending-calls-before-a-stop.md) | How the SBC ends answered and ringing calls before it stops, phones behind NAT included | RES-SBC-0009 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 

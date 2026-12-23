@@ -235,6 +235,12 @@ lab:
    **Restart now**. Hang up: the SBC restarts within 2 minutes. Upgrade
    again with a call up and press **Restart now**: it restarts at once and
    the call drops (I-SVC-5).
+3. With calls up, restart the SBC (#120, DES-SBC-0001 section 2.2,
+   RES-SBC-0009): an answered call from a phone, one from the PBX to a
+   phone, a carrier call the PBX passes to a phone, and a phone left
+   ringing. Every side hangs up by itself within 2 seconds, the ringing
+   phone stops ringing and the PBX gets 487, the log says how many calls
+   were ended, and no relay session is left (I-SVC-6).
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
@@ -274,6 +280,7 @@ tests:
   - {id: L-ALL, level: static, proves: [], title: "php -l, phpcs, xmllint, shellcheck, ruff, actionlint, gitleaks, tools/check_docs.py"}
   - {id: T-SVC-1, level: template, proves: [FR-SBC-SVC-0001], title: "configd actions and rc.conf.d render for enabled and disabled"}
   - {id: T-SVC-2, level: template, proves: [FR-SBC-SVC-0003], title: "restart.py: stale when the hash differs or is missing, not when the SBC is stopped; busy on any call, ringing call, relay session or unreadable value; a call with its relay session counts once (#119); restarts only after two idle reads; restart-pending alert at 24 h and every 24 h"}
+  - {id: T-SVC-3, level: template, proves: [FR-SBC-SVC-0003], title: "hangup.py: dlg.end_dlg for answered calls, tm.cancel with the CSeq number as a string for ringing calls, nothing for state 5; stops waiting when no call is left or after 2 s; does nothing when Kamailio doesn't answer; refuses a Call-ID or number that fails validation"}
   - {id: T-CFG-1, level: template, proves: [FR-SBC-SVC-0002], title: "every fixture renders and passes kamailio -c"}
   - {id: T-CFG-2, level: template, proves: [FR-SBC-NET-0001], title: "listen lines match the chosen interfaces"}
   - {id: T-CFG-3, level: template, proves: [FR-SBC-NET-0002], title: "advertise present only when an advertised address is set"}
@@ -303,6 +310,8 @@ tests:
      pass_when: "within 2 minutes the SBC restarts on its own, the log shows why, and new runtime state is present (htable.get sbcctl outbound_block answers) (passed in the lab 2026-12-23, os-sbc 1.0.0_155 to 1.0.0_162 through the firmware update action: restarted 72 s after the upgrade started; both DES-SBC-0001 s2.1 [verify] items hold)"}
   - {id: I-SVC-5, level: integration, proves: [FR-SBC-SVC-0003], title: "upgrade with a call up",
      pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once (passed in the lab 2026-12-23 on os-sbc 1.0.0_162: restart 45 s after hangup; pages and read-only user checked by Kevin. Findings: #119 the notice counts one call as 2, #120 Restart now leaves the call up and silent instead of ending it)"}
+  - {id: I-SVC-6, level: integration, proves: [FR-SBC-SVC-0003], title: "restart with answered and ringing calls up (#120)",
+     pass_when: "phone-in, phone-out, carrier-to-phone and a ringing phone: every side gets BYE or CANCEL and hangs up by itself within 2 s; the PBX gets 487 for the ringing call; the log says how many calls were ended; 0 relay sessions (spike runs passed 2026-12-23, RES-SBC-0009)"}
   - {id: I-NET-1, level: integration, proves: [FR-SBC-NET-0001], title: "SIP answered on WAN and LAN addresses only"}
   - {id: I-NET-2, level: integration, proves: [FR-SBC-NET-0002], title: "SDP and Via carry the advertised address"}
   - {id: I-NET-3, level: integration, proves: [FR-SBC-NET-0003], title: "register and call over UDP and over TCP"}
