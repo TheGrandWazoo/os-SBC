@@ -159,8 +159,8 @@ The rule below means "Monday to Friday, 08:00 to 18:00":
   will.
 - **For Kevin to decide in design:**
   - Is one window per trunk enough? A split day (closed at lunch) needs
-    two.
-  - Should the hours be per trunk, or one set for the whole SBC?
+    two. **Decided 2026-12-23: one window, set per trunk** (DES-SBC-0004
+    section 9).
   - Should holidays be in 1.0? `tmrec` can express fixed dates, but
     entering them is UI work.
 

@@ -446,8 +446,10 @@ kill switch is on.
     - `alert`: the call passes and logs `os-sbc ALERT after-hours`, once
       per trunk every 5 minutes;
     - `refuse`: 403 "Outside business hours", counted as refused.
-- **Still to decide:** one window per trunk, or two for a split day?
-  Hours per trunk, or one set for the SBC? Holidays in 1.0?
+- **Decided** (Kevin, 2026-12-23): one business-hours window per trunk,
+  set on the trunk: days, start time, end time, and outside them alert or
+  refuse. A split day (closed at lunch) is not in 1.0.
+- **Still to decide:** holidays in 1.0, or later?
 
 ## 10. Settings summary
 
@@ -549,6 +551,9 @@ time_of_day:
   zone: "firewall's /etc/localtime at Kamailio start; restart after a change (RES-SBC-0008 F-9)"
   midnight: "not crossed; validation refuses end <= start"
   actions: {alert: "pass + ALERT after-hours", refuse: "403 Outside business hours"}
+  windows_per_trunk: 1
+  scope: per trunk
+  holidays: undecided
   research: RES-SBC-0008
 tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
 ```
