@@ -273,7 +273,7 @@ tests:
   # Static, template and build (every PR)
   - {id: L-ALL, level: static, proves: [], title: "php -l, phpcs, xmllint, shellcheck, ruff, actionlint, gitleaks, tools/check_docs.py"}
   - {id: T-SVC-1, level: template, proves: [FR-SBC-SVC-0001], title: "configd actions and rc.conf.d render for enabled and disabled"}
-  - {id: T-SVC-2, level: template, proves: [FR-SBC-SVC-0003], title: "restart.py: stale when the hash differs or is missing, not when the SBC is stopped; busy on any call, ringing call, relay session or unreadable value; restarts only after two idle reads; restart-pending alert at 24 h and every 24 h"}
+  - {id: T-SVC-2, level: template, proves: [FR-SBC-SVC-0003], title: "restart.py: stale when the hash differs or is missing, not when the SBC is stopped; busy on any call, ringing call, relay session or unreadable value; a call with its relay session counts once (#119); restarts only after two idle reads; restart-pending alert at 24 h and every 24 h"}
   - {id: T-CFG-1, level: template, proves: [FR-SBC-SVC-0002], title: "every fixture renders and passes kamailio -c"}
   - {id: T-CFG-2, level: template, proves: [FR-SBC-NET-0001], title: "listen lines match the chosen interfaces"}
   - {id: T-CFG-3, level: template, proves: [FR-SBC-NET-0002], title: "advertise present only when an advertised address is set"}

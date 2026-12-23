@@ -158,7 +158,11 @@ def relay_returning(reply):
     (stats(active=1), IDLE_RELAY, 1),
     (stats(early=2), IDLE_RELAY, 2),
     (stats(), IDLE_RELAY.replace("active sessions: 0", "active sessions: 1"), 1),
-    (stats(active=1), IDLE_RELAY.replace("active sessions: 0", "active sessions: 1"), 2),
+    # One call is a dialog and a relay session: counted once (#119).
+    (stats(active=1), IDLE_RELAY.replace("active sessions: 0", "active sessions: 1"), 1),
+    (stats(active=2, early=1), IDLE_RELAY.replace("active sessions: 0", "active sessions: 2"), 3),
+    (stats(active=1), IDLE_RELAY.replace("active sessions: 0", "active sessions: 3"), 3),
+    (stats(), IDLE_RELAY.replace("active sessions: 0", "active sessions: -1"), 0),
     (stats(), live.Unavailable("no reply"), None),           # rtpproxy silent: busy
     (stats(), "garbage", None),                              # unreadable: busy
     (["dialog:active_dialogs = 0"], IDLE_RELAY, None),       # a value missing: busy
