@@ -68,6 +68,7 @@ ALLOWED = {
     ("htable.stats", ()),
     ("htable.dump", ("ipban",)),
     ("htable.dump", ("fraud",)),
+    ("htable.get", ("sbcctl", "outbound_block")),
 }
 RTPPROXY_ALLOWED = {"I"}
 
@@ -127,7 +128,8 @@ def as_int(value: object) -> int:
 # --- Kamailio and rtpproxy -------------------------------------------------
 
 
-def rpc(method: str, params: tuple[str, ...] = (), timeout: float = TIMEOUT):
+def rpc(method: str, params: tuple[str | int, ...] = (), timeout: float = TIMEOUT,
+        allowed: set[tuple[str, tuple[str | int, ...]]] = ALLOWED):
     """One JSON-RPC call to Kamailio over its FIFO; returns its result.
 
     Kamailio writes the reply to a FIFO this helper creates in
@@ -135,7 +137,7 @@ def rpc(method: str, params: tuple[str, ...] = (), timeout: float = TIMEOUT):
     transport is not used: FreeBSD caps a Unix datagram at 8 KB, about 11
     calls of dlg.list (RES-SBC-0006, update of 2026-12-22).
     """
-    if (method, tuple(params)) not in ALLOWED:
+    if (method, tuple(params)) not in allowed:
         raise ValueError(f"RPC not allowed: {method}")
     # jsonrpcs takes only letters, digits and "_" in a reply name, and opens
     # it in its reply directory.
@@ -404,7 +406,17 @@ def last_hour(result: object, now: int) -> dict[tuple[str, str], int]:
     return totals
 
 
-def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int) -> dict:
+def parse_block(result: object) -> bool | None:
+    """htable.get sbcctl outbound_block -> True, False, or None if unknown."""
+    item = result.get("item") if isinstance(result, dict) else None
+    value = item.get("value") if isinstance(item, dict) else None
+    if isinstance(value, bool) or value not in (0, 1, "0", "1"):
+        return None
+    return int(value) == 1
+
+
+def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int,
+                 block: object = None) -> dict:
     """The live page's Trunks table (DES-SBC-0004 section 8)."""
     up = outbound_now(dialogs)
     hour = last_hour(fraud, now)
@@ -419,7 +431,8 @@ def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int) -
             "hourly_limit": trunk["hourly_limit"],
             "refused_last_hour": hour.get(("ref", uuid), 0),
         })
-    return {"status": "ok", "trunks": rows}
+    # The kill switch as Kamailio holds it, for the page's banner (section 6).
+    return {"status": "ok", "outbound_block": parse_block(block), "trunks": rows}
 
 
 # --- Commands --------------------------------------------------------------
@@ -462,8 +475,12 @@ def trunks(config: str) -> dict:
         dialogs = rpc("dlg.list")
         fraud = rpc("htable.dump", ("fraud",))
     except Unavailable:
-        return {"status": "kamailio not responding", "trunks": []}
-    return build_trunks(settings_, dialogs, fraud, int(time.time()))
+        return {"status": "kamailio not responding", "outbound_block": None, "trunks": []}
+    try:
+        block = rpc("htable.get", ("sbcctl", "outbound_block"))
+    except Unavailable:
+        block = None  # a Kamailio from before the kill switch
+    return build_trunks(settings_, dialogs, fraud, int(time.time()), block)
 
 
 COMMANDS = {"calls": calls, "stats": stats, "bans": bans, "trunks": trunks}

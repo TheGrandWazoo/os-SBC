@@ -260,14 +260,16 @@ can't open is blanked. The default tick is 10 seconds.
 
   ```
   filter f_local_sbc {
-      program("kamailio") or (program("rtpproxy") and level(notice..emerg));
+      program("kamailio") or program("os-sbc") or (program("rtpproxy") and level(notice..emerg));
   };
   ```
 
   It sends the lines to `/var/log/sbc/sbc_YYYYMMDD.log`, which OPNsense
   rotates like its other logs, and the general system log stops getting
   them (F-13). Kamailio's program name is `/usr/local/sbin/kamailio`, and
-  `program("kamailio")` matches it.
+  `program("kamailio")` matches it. `program("os-sbc")` was added in
+  beta.1 for the kill switch's own alert lines (#102, DES-SBC-0004
+  section 6).
 - Kamailio's INFO lines are kept. Today they are lost, because the system
   log keeps only `notice` and above, while per-service filters have no level
   limit (F-12). rtpproxy's INFO lines are per call, so they are dropped

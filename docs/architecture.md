@@ -127,7 +127,9 @@ widget, but no settings or service control. Details:
 Every call the PBX sends to a carrier passes one Kamailio route, where the
 SBC checks it before it becomes a dialog:
 1. Emergency numbers always pass.
-2. The kill switch blocks everything else (beta.1).
+2. The kill switch blocks everything else while it is on. An admin turns it
+   on or off at once, without a restart: the API saves the setting and a
+   configd helper sets a flag in Kamailio (#102, DES-SBC-0004 section 6).
 3. The dialled number must be a plain number that the trunk's destination
    policy allows. The policy is two `mtree` prefix trees, rendered from the
    settings into `db_text` files in `/usr/local/etc/kamailio/sbc-policy/`:

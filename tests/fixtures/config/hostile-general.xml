@@ -21,6 +21,7 @@
         <advertised_address>203.0.113.10&#10;touch /tmp/os-sbc-PWNED</advertised_address>
         <numbering_plan>nanp" PWNED</numbering_plan>
         <emergency_numbers>911,112") || PWNED("</emergency_numbers>
+        <outbound_block>1; PWNED</outbound_block>
       </general>
       <security>
         <auth_fail_limit>3;autoexpire=0 PWNED</auth_fail_limit>

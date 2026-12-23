@@ -28,15 +28,23 @@
 
 namespace OPNsense\SBC;
 
+use OPNsense\Core\ACL;
+
 /**
  * Services > SBC > Live calls: live calls, load and bans (DES-SBC-0003).
  * Read-only; the read-only ACL page-services-sbc-live opens this page and
- * /api/sbc/live/* only.
+ * /api/sbc/live/* only. The kill-switch button (DES-SBC-0004 section 6) is
+ * shown only to users whose ACL reaches its endpoint; the endpoint checks
+ * that again.
  */
 class LiveController extends \OPNsense\Base\IndexController
 {
     public function indexAction()
     {
+        $this->view->canBlock = (new ACL())->isPageAccessible(
+            $this->getUserName(),
+            '/api/sbc/settings/outbound_block'
+        );
         $this->view->pick('OPNsense/SBC/live');
     }
 }

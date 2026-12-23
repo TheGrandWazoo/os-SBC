@@ -97,6 +97,16 @@ grep -qF '$var(limit_conc) = 2;' "${K}" || fail "kamailio.cfg concurrent limit"
 grep -qF '$var(limit_hour) = 8;' "${K}" || fail "kamailio.cfg hourly limit"
 grep -qF '$var(warn_conc) = 1;' "${K}" || fail "kamailio.cfg concurrent warning level"
 grep -qF '$var(warn_hour) = 4;' "${K}" || fail "kamailio.cfg hourly warning level"
+# Kill switch (#102, DES-SBC-0004 section 6): off unless set, checked after
+# the emergency numbers.
+grep -qF 'modparam("htable", "htable", "sbcctl=>size=2;")' "${K}" || fail "kamailio.cfg kill-switch table"
+grep -qF '    $sht(sbcctl=>outbound_block) = 0;' "${K}" || fail "kamailio.cfg kill switch does not start off"
+grep -qF 'if ($sht(sbcctl=>outbound_block) == 1) {' "${K}" || fail "kamailio.cfg kill-switch check"
+"${PY}" - "${K}" <<'ORDER' || fail "kamailio.cfg checks the kill switch before the emergency numbers"
+import sys
+cfg = open(sys.argv[1]).read()
+assert cfg.index('$var(emergency) = 1;') < cfg.index('if ($sht(sbcctl=>outbound_block) == 1) {')
+ORDER
 grep -qF 'if ($var(num) == "933") {' "${K}" || fail "kamailio.cfg emergency number 933"
 grep -qF 'if ($var(n) >= 6) {' "${K}" || fail "kamailio.cfg auth-burst threshold"
 grep -qF 'if ($var(bans) >= 2) {' "${K}" || fail "kamailio.cfg ban-burst threshold"
@@ -130,10 +140,12 @@ HG="${OUT}/hostile-general/usr/local/etc/kamailio/kamailio.cfg"
 grep -q 'no PBX address is configured' "${HG}" || fail "an invalid PBX address did not give the no-PBX config"
 grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did not fall back to 5060"
 grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
+grep -qF '    $sht(sbcctl=>outbound_block) = 0;' "${HG}" || fail "an invalid kill-switch value did not leave it off"
 HT_P="${OUT}/hostile-trunks/usr/local/etc/kamailio/sbc-policy/trunks"
 [ "$(grep -c . "${HT_P}")" -eq 3 ] || fail "hostile prefixes reached the trunks policy"
 grep -qxF '1:001+53:deny' "${HT_P}" && grep -qxF '2:001+44:allow' "${HT_P}" || fail "valid prefixes of Carrier C were dropped"
 HT="${OUT}/hostile-trunks/usr/local/etc/kamailio/kamailio.cfg"
+grep -qF '    $sht(sbcctl=>outbound_block) = 1;' "${HT}" || fail "the kill switch set on did not start Kamailio blocked"
 grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
 grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"
 grep -qF '$var(limit_conc) = 10;' "${HT}" && grep -qF '$var(limit_hour) = 60;' "${HT}" &&

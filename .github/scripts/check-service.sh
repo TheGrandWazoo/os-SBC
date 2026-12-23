@@ -222,7 +222,34 @@ assert out["status"] == "ok", out
 # 8 calls let through and 18 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
 assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, "last_hour": 8,
                  "hourly_limit": 8, "refused_last_hour": 18}, trunk
+assert out["outbound_block"] is False, out
 CHECK
+echo ">>> Kill switch (I-SEC-8 in CI, T-FRAUD-4; #102, DES-SBC-0004 section 6)"
+# What configd runs after the API saves the setting. The hourly limit is
+# used up by now, so a call that passes the kill switch gets 503, not 486.
+ob() { "${PY}" "${SCRIPTS}/outbound.py" "$1"; }
+pbx() {
+    probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method "$1" \
+        --uri "sip:$2@198.51.100.5:5060" --expect "$3" || fail "$1 to $2: expected $3"
+}
+ob on | tee /dev/stderr | grep -qF '"applied": true' || fail "outbound.py on was not applied"
+pbx INVITE 2125551234 403
+pbx MESSAGE 2125551234 403
+pbx INVITE 911 486
+live trunks | grep -qF '"outbound_block": true' || fail "the live view does not show the kill switch on"
+ob off | grep -qF '"applied": true' || fail "outbound.py off was not applied"
+pbx INVITE 2125551234 503
+live trunks | grep -qF '"outbound_block": false' || fail "the live view does not show the kill switch off"
+if ob maybe 2>/dev/null; then
+    fail "outbound.py took a value other than on or off"
+fi
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc ALERT kill-switch: on, outbound trunk calls are blocked' "${ALERT_LOG}" || fail "no alert for turning it on"
+    grep -q 'os-sbc ALERT kill-switch: off, outbound trunk calls are allowed again' "${ALERT_LOG}" || fail "no alert for turning it off"
+    grep -q 'os-sbc ALERT kill-switch: trunk 198.51.100.5, INVITE refused while outbound calls are blocked, from probe$' "${ALERT_LOG}" ||
+        fail "no alert for a call refused by the kill switch"
+fi
 kc htable.delete ipban 198.51.100.66 || fail "kamcmd htable.delete"
 probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.66 --expect 200 ||
     fail "the ban was not lifted"

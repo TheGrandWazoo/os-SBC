@@ -40,7 +40,11 @@ Calls the PBX sends to a carrier are checked for toll fraud
   allows them, with allowed and denied prefixes per trunk;
 - emergency numbers (911, 933) always pass;
 - the carrier can't be made to dial for the PBX by a transfer (REFER) or a
-  redirect.
+  redirect;
+- a kill switch, **Block outbound calls** on the settings and live calls
+  pages, refuses every outbound call except emergency numbers at once,
+  without a restart, until you press **Allow outbound calls** (from
+  1.0.0-beta.1).
 
 Refusals and warnings are logged as `os-sbc ALERT` lines, which OPNsense's
 Monit can email and remote syslog can forward
@@ -140,6 +144,10 @@ install `os-sbc`.
   System > Log Files > General.** syslog-ng hasn't picked up the SBC's
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,
   apply **System > Settings > Logging**, or run `configctl syslog restart`.
+- **Every outbound call gets 403 "Outbound calls blocked".** The kill switch
+  is on: a red banner says so on Services > SBC > Live calls. If nobody on
+  your team turned it on, check System > Log Files > Audit before turning
+  it off.
 - **Outbound calls get 403 "Destination not allowed" or 503 "Outbound call
   limit reached".** The toll-fraud checks refused them. **Services > SBC >
   Log File**, searched for `ALERT`, says why: the number as os-sbc read it
