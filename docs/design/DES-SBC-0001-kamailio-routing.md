@@ -5,13 +5,13 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004.
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111; designed, not built).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -64,6 +64,93 @@ or a bug, and both generated files are trusted: Kamailio runs
 
 Template test T-CFG-6 renders fixtures with hostile values in every field
 and checks that none of them reach a generated file.
+
+### 2.1 Upgrades and a stale running configuration (FR-SBC-SVC-0003)
+
+An upgrade renders the templates again but restarts nothing (#111). After
+an upgrade, the SBC restarts itself once no calls are up (ADR-SBC-0016).
+Any other change the running SBC hasn't loaded is shown on the pages, and
+the admin restarts it.
+
+**What is running.** At every start, `setup.sh` writes
+`/var/run/sbc/running.sha256`: one SHA-256 over these files, in a fixed
+order. It runs at boot too, through the rc `_setup` hook.
+
+- `kamailio.cfg`, `sbc.conf` and every file under `sbc-policy/`, the files
+  in `+TARGETS`;
+- `/etc/localtime`, because a running Kamailio keeps the time zone it
+  started with (DES-SBC-0004 section 9, RES-SBC-0008 F-9).
+
+`/var/run` is emptied at boot, and the SBC starts fresh then.
+`sbc.sh stop` removes the file.
+
+**Stale.** The running configuration is stale when Kamailio is running and
+either the hash of the files now differs from `running.sha256`, or
+`running.sha256` is missing. It is missing on the first upgrade to this
+version, because the old `setup.sh` didn't write it. When the SBC is
+disabled or stopped, nothing is stale: the next start reads the new files.
+
+**The helper.** `restart.py`, next to `live.py`, reuses its fixed JSON-RPC
+and rtpproxy commands. It has two subcommands:
+
+- `status` prints JSON for the pages: `stale`, `pending` (a restart is
+  waiting for an idle moment), `since` (when the helper started waiting)
+  and `calls`. A configd action, `sbc restart.status`, runs it. It takes no
+  parameters, like the live actions.
+- `wait` is the waiting loop below.
+
+**After an upgrade.** `+POST_INSTALL.post` runs after OPNsense has
+restarted configd and reloaded the templates. It starts the helper with
+`daemon -f -p /var/run/sbc/restart-wait.pid restart.py wait`. The pid file
+lock keeps a single helper running. The script doesn't use `configctl` to
+start it, because configd has only just restarted.
+
+**The wait loop.** Once a minute:
+
+1. If the SBC is disabled or Kamailio isn't running, exit: the next start
+   reads the new files.
+2. If the configuration isn't stale, exit. Someone pressed Apply or
+   Restart.
+3. Read `dialog:active_dialogs` and `dialog:early_dialogs` from Kamailio
+   over JSON-RPC, and the active sessions from rtpproxy (`I`). Any value
+   above 0 means busy. A value that can't be read means busy too. There's
+   one exception: if Kamailio doesn't answer JSON-RPC at all (a build from
+   before alpha.2), rtpproxy decides alone. Every call has a relay session
+   (ADR-SBC-0003).
+4. Idle: wait 5 seconds and read again. If it's still idle, log
+   `os-sbc: restarting the SBC to load the upgraded configuration` and run
+   `configctl sbc restart`, then exit.
+5. After 24 hours pending, log `os-sbc ALERT restart-pending: <hours> h`
+   once, and again every 24 hours. It goes to syslog under program `os-sbc`, so it
+   reaches `/var/log/sbc/` and Monit (DES-SBC-0004 section 7, RB-SBC-0005).
+
+There's no deadline, and no 503 drain: a call that starts in the second or
+so between the second read and the restart is dropped (ADR-SBC-0016).
+
+**The pages.** The settings and live pages read `restart.status` and show
+a notice while the configuration is stale:
+
+- pending: "The SBC was upgraded. It restarts on its own when no calls are
+  up (N calls now)."
+- stale, not pending: "The SBC is running an older configuration. Restart
+  it to load the new one."
+
+**Restart now** calls the existing `/api/sbc/service/restart`. It shows
+only to users with `page-services-sbc`. The live page's read-only users see
+the notice without the button. When Kamailio answers but has no `sbcctl`
+table, the kill-switch partial says "restart the SBC to use the kill
+switch" instead of "state unknown while the SBC is not running".
+
+**HA** is out of scope. On a CARP pair the backup should restart first.
+That belongs to #108.
+
+**[verify] in the lab, with I-SVC-4:**
+
+1. A process that `daemon(8)` starts from `+POST_INSTALL.post` survives the
+   end of a System > Firmware upgrade.
+2. `pkg upgrade` doesn't run the old package's `+POST_DEINSTALL` in a way
+   that stops the SBC. The lab upgrades so far suggest it doesn't: the old
+   Kamailio kept running.
 
 ## 3. Listeners
 

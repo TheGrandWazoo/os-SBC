@@ -11,7 +11,7 @@
 |---|---|---|---|
 | [PRD](prd/PRD-SBC-0001-os-sbc-1.0.md) | What 1.0 must do, for whom, and how we know it worked | PRD-SBC-0001 | Draft |
 | [Architecture overview](architecture.md) | How the pieces fit, ports, data flows | ARC-SBC-0001 | Draft |
-| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0015 | 0001, 0002, 0004–0013, 0015 Accepted; 0003 Proposed; 0014 Draft |
+| [ADRs](adr/README.md) | Why we chose each approach | ADR-SBC-0001 to 0016 | 0001, 0002, 0004–0013, 0015, 0016 Accepted; 0003 Proposed; 0014 Draft |
 | [Kamailio routing design](design/DES-SBC-0001-kamailio-routing.md) | How each SIP message is routed and media relayed | DES-SBC-0001 | Draft |
 | [Test lab design](design/DES-SBC-0002-test-lab.md) | The Proxmox lab: VMs, networks, addresses | DES-SBC-0002 | Draft |
 | [Monitoring design](design/DES-SBC-0003-monitoring.md) | Live calls, load, dashboard widget, logs, read-only view | DES-SBC-0003 | Draft |

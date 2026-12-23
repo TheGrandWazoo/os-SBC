@@ -349,6 +349,7 @@ os-sbc ALERT <kind>: <details>
 | `auth-burst` | 20 or more authentication failures in 10 minutes from all sources together (setting): a spread-out guessing attack that stays under each source's ban limit | count, distinct sources |
 | `kill-switch` | turned on or off; a call refused while it is on (as built, #102) | on/off; or trunk address, method, PBX caller |
 | `after-hours` | a call outside the trunk's business hours, refused or let through (section 9, #102) | trunk address, method, refused or let through, PBX caller |
+| `restart-pending` | an upgrade is still waiting for an idle moment to restart the SBC, after 24 hours and every 24 hours after that. `restart.py` logs it at alert level under program `os-sbc`, not Kamailio (DES-SBC-0001 section 2.1, #111) | hours pending |
 
 - **Suppression:** an `htable` key per kind and trunk, with a 5-minute
   autoexpire. The first event logs `ALERT`. Repeats inside the window log at
@@ -550,7 +551,7 @@ replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redire
 alerts:
   form: "os-sbc ALERT <kind>: <details>"
   level: L_ALERT
-  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours]
+  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours, restart-pending]
   suppression_s: 300
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
   syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"
