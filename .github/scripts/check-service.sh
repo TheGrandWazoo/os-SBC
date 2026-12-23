@@ -336,10 +336,23 @@ if [ ! -x /usr/local/sbin/configctl ]; then
     printf '#!/bin/sh\n[ "$1" = sbc ] && exec %s "$2"\nexit 1\n' "${SBC}" > "${STUB}"
     chmod 755 "${STUB}"
 fi
-WAITED="$(timeout 120 "${PY}" "${SCRIPTS}/restart.py" wait --interval 1 --settle 1)" ||
+# Not timeout(1): FreeBSD's makes itself the reaper of everything below it,
+# so it waits for the Kamailio and rtpproxy that the stand-in starts, and
+# kills them at the deadline. On OPNsense configd starts them instead.
+"${PY}" "${SCRIPTS}/restart.py" wait --interval 1 --settle 1 > /tmp/restart-wait.out 2>&1 &
+WAIT_PID=$!
+WAITED_FOR=0
+while kill -0 "${WAIT_PID}" 2>/dev/null && [ "${WAITED_FOR}" -lt 120 ]; do
+    sleep 1
+    WAITED_FOR=$((WAITED_FOR + 1))
+done
+if kill -0 "${WAIT_PID}" 2>/dev/null; then
+    kill "${WAIT_PID}"
     fail "restart.py wait did not restart an idle SBC within 2 minutes: $(rs status)"
+fi
 [ -z "${STUB}" ] || rm -f "${STUB}"
-echo "${WAITED}"
+WAITED="$(cat /tmp/restart-wait.out)"
+echo "${WAITED} after ${WAITED_FOR} s"
 [ "${WAITED}" = "restarted" ] || fail "restart.py wait: ${WAITED}"
 sleep 2
 [ "$("${SBC}" status)" = "sbc is running" ] || fail "the SBC is not running after the restart"
