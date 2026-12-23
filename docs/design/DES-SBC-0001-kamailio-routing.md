@@ -224,7 +224,9 @@ adds the alias before the module stores the answer's Contact (F-5).
 Carriers and the PBX have reachable Contacts (F-6, F-13).
 
 **Relay sessions.** Kamailio's own BYE skips `route[MEDIA]`, so
-`event_route[tm:local-request]` calls `unforce_rtp_proxy()` for it (F-7).
+`event_route[tm:local-request]` calls `unforce_rtp_proxy()` for it (F-7),
+once per call: on the BYE that doesn't go to the PBX, since every call has
+the PBX on one side.
 Today `sbc.sh` stops rtpproxy anyway, but a remote relay (#109) would keep
 the session until its idle timeout.
 
