@@ -6,12 +6,12 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111).
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -174,6 +174,62 @@ That belongs to #108.
 2. `pkg upgrade` doesn't run the old package's `+POST_DEINSTALL` in a way
    that stops the SBC. The old Kamailio kept the same PIDs through the
    package swap, until the helper restarted it.
+
+### 2.2 Stopping with calls up (#120)
+
+A stop or restart throws away Kamailio's calls and rtpproxy's relay
+sessions. Until #120 it told neither side, so the phone, the PBX and the
+carrier sat in a silent call until one gave up, holding a PBX channel and
+a billed carrier channel (lab I-SVC-5). Now `sbc.sh stop` ends every call
+first. **Restart now**, Apply, the service restart and the unattended
+restart (section 2.1) all go through it, so they all behave the same
+(Kevin, 2026-12-23). Spike #125 checked each step in the lab
+(RES-SBC-0009).
+
+**The helper.** `hangup.py`, next to `live.py`, reuses its JSON-RPC
+client. `sbc.sh stop` runs it while Kamailio is running, before it stops
+Kamailio and rtpproxy:
+
+1. Read `dlg.list`.
+2. Answered calls (states 3 and 4): `dlg.end_dlg <h_entry> <h_id>`. The
+   dialog module sends a BYE to both sides.
+3. Ringing calls (states 1 and 2): `tm.cancel <call-id> <cseq>`, the CSeq
+   number alone, sent as a string. tm cancels the callee's branch and
+   passes its 487 on to the caller. `dlg.end_dlg` can't end a ringing
+   call: it logs "transaction not longer available" and sends nothing
+   (RES-SBC-0009 F-9, F-10).
+4. Skip anything else. A state-5 record is a call already ending, such as
+   an INVITE the PBX challenged (F-12).
+5. Read `dlg.list` again every 100 ms until no call in states 1 to 4 is
+   left, for at most 2 seconds. In the lab every reply took under 13 ms
+   (F-11). Then return; `sbc.sh` stops the daemons whatever happened.
+6. Log `os-sbc: ended N calls before stopping the SBC` under program
+   `os-sbc` when N is above 0.
+
+If Kamailio doesn't answer, the helper does nothing and the stop goes on,
+as before #120. Its JSON-RPC commands are fixed in the code, like
+`live.py`'s (THR-SBC-0018). The only values from a call are the numbers
+`h_entry`, `h_id` and the CSeq, which must be digits, and the Call-ID,
+which must be at most 255 printable characters. Everything goes in JSON
+strings or numbers, never into a command line.
+
+**Phones behind NAT.** A BYE the dialog module sends doesn't run the
+script, and `$du` set in `event_route[tm:local-request]` is ignored
+(F-1). The module does restore our `alias=` parameter from the Contact it
+stored, when that leg has no route set (F-2). So `route[FROM_WAN]` calls
+`set_contact_alias()` before `route(DLG_START)` for a phone's INVITE,
+not after, and the call record keeps the phone's real address (F-3, F-4).
+Calls from the PBX to a phone already work: `onreply_route[MANAGE_REPLY]`
+adds the alias before the module stores the answer's Contact (F-5).
+Carriers and the PBX have reachable Contacts (F-6, F-13).
+
+**Relay sessions.** Kamailio's own BYE skips `route[MEDIA]`, so
+`event_route[tm:local-request]` calls `unforce_rtp_proxy()` for it (F-7).
+Today `sbc.sh` stops rtpproxy anyway, but a remote relay (#109) would keep
+the session until its idle timeout.
+
+**The pages.** The Restart now prompt says the calls are ended, not
+dropped.
 
 ## 3. Listeners
 
