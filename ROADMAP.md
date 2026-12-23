@@ -37,7 +37,7 @@ several milestones gets an `epic` issue.
 - ~~Lab carrier profiles that run as regression tests: baseline and split media~~ (#58)
 - FR-SBC-SVC-0001/0002, FR-SBC-NET-0001/0002/0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001/0002/0003, FR-SBC-REG-0001/0002, FR-SBC-MEDIA-0001/0002, FR-SBC-PKG-0001, FR-SBC-SEC-0006/0007, NFR-SBC-0007, NFR-SBC-0010
 
-### 1.0.0-alpha.2 — See what's happening, stop what shouldn't
+### 1.0.0-alpha.2 — See what's happening, stop what shouldn't (released 2026-12-22 as `v1.0.0-alpha.2`)
 - ~~Live calls page and load statistics (Kamailio JSON-RPC, rtpproxy stats); dashboard widget; log viewer integration; read-only live view; read-only ban list~~ (#90, DES-SBC-0003, RES-SBC-0006)
 - ~~Toll-fraud controls: outbound limits per trunk, destination policy (emergency always allowed), alerts, no carrier-placed calls through REFER or redirects~~ (#49, DES-SBC-0004, RES-SBC-0007, RB-SBC-0005)
 - FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013/0016
@@ -106,3 +106,4 @@ several milestones gets an `epic` issue.
 | 2026-12-22 | Alpha and beta milestones are signed pre-release tags on `next`; packages stay on the devel track | ADR-SBC-0015, RB-SBC-0001, #87 |
 | 2026-12-22 | 1.0.0-alpha.1 "Calls pass through" released: signed tag `v1.0.0-alpha.1` on a89f0f2, pre-release with package os-sbc-1.0.0_129; milestone closed | RB-SBC-0001, ADR-SBC-0015, #87 |
 | 2026-12-22 | Toll-fraud controls on outbound calls: per-trunk concurrent and hourly limits, NANP destination classes and prefix lists in mtree trees, emergency exempt, REFER and 3xx to carriers refused, `os-sbc ALERT` lines for Monit and remote syslog, Trunks table on the live page | DES-SBC-0004, RB-SBC-0005, #49 |
+| 2026-12-22 | 1.0.0-alpha.2 "See what's happening, stop what shouldn't" released: signed tag `v1.0.0-alpha.2` on 805a9f7, pre-release with package os-sbc-1.0.0_146 (devel track: 1.0.0_145, same commit); milestone closed | RB-SBC-0001, ADR-SBC-0015, #100 |
