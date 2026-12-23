@@ -149,7 +149,8 @@
         }
 
         function showTrunks(data) {
-            window.sbcKillSwitch.show(data && data.status === 'ok' ? data.outbound_block : null);
+            window.sbcKillSwitch.show(data && data.status === 'ok' ? data.outbound_block : null,
+                !!(data && data.status === 'ok'));
             const $body = $('#sbc_live_trunks tbody').empty();
             if (!data || data.status !== 'ok') {
                 $body.append($('<tr/>').append(cell(data && data.status ? data.status : "{{ lang._('no answer') }}").attr('colspan', 4)));
@@ -189,6 +190,7 @@
 </script>
 
 <div id="sbc_live_status" class="alert alert-info" role="status">{{ lang._('Loading...') }}</div>
+{{ partial('OPNsense/SBC/restart') }}
 {{ partial('OPNsense/SBC/killswitch') }}
 
 <section class="page-content-main">

@@ -49,7 +49,7 @@ several milestones gets an `epic` issue.
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
 - Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
 - ~~Outbound kill switch~~ (#102); ~~time-of-day outbound policy~~ (#102, RES-SBC-0008)
-- Restart the SBC after an upgrade once no calls are up, with a "restart pending" notice (#111, ADR-SBC-0016)
+- ~~Restart the SBC after an upgrade once no calls are up, with a "restart pending" notice~~ (#111, ADR-SBC-0016, DES-SBC-0001 section 2.1)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-SVC-0003, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 

@@ -35,15 +35,22 @@ use OPNsense\Core\ACL;
  * Read-only; the read-only ACL page-services-sbc-live opens this page and
  * /api/sbc/live/* only. The kill-switch button (DES-SBC-0004 section 6) is
  * shown only to users whose ACL reaches its endpoint; the endpoint checks
- * that again.
+ * that again. So is the Restart now button of the restart notice
+ * (DES-SBC-0001 section 2.1).
  */
 class LiveController extends \OPNsense\Base\IndexController
 {
     public function indexAction()
     {
-        $this->view->canBlock = (new ACL())->isPageAccessible(
+        $acl = new ACL();
+        $this->view->canBlock = $acl->isPageAccessible(
             $this->getUserName(),
             '/api/sbc/settings/outbound_block'
+        );
+        // Restart now, on the restart-pending notice (DES-SBC-0001 2.1).
+        $this->view->canRestart = $acl->isPageAccessible(
+            $this->getUserName(),
+            '/api/sbc/service/restart'
         );
         $this->view->pick('OPNsense/SBC/live');
     }

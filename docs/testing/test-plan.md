@@ -208,6 +208,34 @@ numbers:
    firewall's time zone to another zone and check the help text's advice:
    the hours follow the new zone only after an SBC restart.
 
+**Restart after an upgrade** (T-SVC-2, I-SVC-3 to I-SVC-5; #111,
+ADR-SBC-0016, DES-SBC-0001 section 2.1): `tests/test_restart.py` checks
+that any change to a rendered file, the time zone, the programs or a module
+changes the fingerprint; stale and not stale; busy on a call, a ringing
+call, a relay session or anything unreadable; the waiting loop with a fake
+clock, including the alerts at 24, 48 and 72 hours and a configuration
+Kamailio refuses; the pid-file lock; and the configd action, the ACL and
+the install script. In CI, `check-service.sh` runs it after the
+business-hours cases, which leave Kamailio running an edited file while
+the original is back on disk. `status` says stale. A helper under
+`daemon -p` shows as pending until it ends. `wait --interval 1` then
+restarts the idle SBC through a stand-in `configctl`, logs why, and
+`status` says up to date. After `sbc.sh stop`, nothing is stale. In the
+lab:
+
+1. With no calls up, upgrade os-sbc from System > Firmware. Within 2
+   minutes the SBC log shows `os-sbc: restarting the SBC to load the
+   upgraded configuration`, and `htable.get sbcctl outbound_block` answers
+   (I-SVC-4). This also checks the two [verify] items in DES-SBC-0001
+   section 2.1. To repeat it without a new release, reinstall the same
+   package: `pkg install -f os-sbc`, edit a rendered file, then start the
+   helper as `+POST_INSTALL.post` does.
+2. Hold a call up, then upgrade. The call keeps two-way audio. Both pages
+   show the pending notice with 1 call; the read-only user sees no
+   **Restart now**. Hang up: the SBC restarts within 2 minutes. Upgrade
+   again with a call up and press **Restart now**: it restarts at once and
+   the call drops (I-SVC-5).
+
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
 restore it afterwards. Carrier calls cost money and touch production
@@ -270,7 +298,7 @@ tests:
   - {id: I-SVC-2, level: integration, proves: [FR-SBC-SVC-0002], title: "invalid config refused",
      pass_when: "apply reports the kamailio -c error and the previous config keeps running"}
   - {id: I-SVC-3, level: integration, proves: [FR-SBC-SVC-0003], title: "a template rendered without a restart is reported as stale; a restart clears it (CI, FreeBSD)",
-     pass_when: "restart.py status says stale after configctl template reload with a changed setting, and not stale after configctl sbc restart"}
+     pass_when: "restart.py status says stale after configctl template reload with a changed setting, and not stale after configctl sbc restart (CI part in check-service.sh: a rendered file changed on disk, pending under daemon -p, restart.py wait restarts the idle SBC)"}
   - {id: I-SVC-4, level: integration, proves: [FR-SBC-SVC-0003, FR-SBC-PKG-0001], title: "upgrade from System > Firmware with no calls up",
      pass_when: "within 2 minutes the SBC restarts on its own, the log shows why, and new runtime state is present (htable.get sbcctl outbound_block answers)"}
   - {id: I-SVC-5, level: integration, proves: [FR-SBC-SVC-0003], title: "upgrade with a call up",

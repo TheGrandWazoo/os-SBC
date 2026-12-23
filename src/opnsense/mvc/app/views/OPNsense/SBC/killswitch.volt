@@ -37,19 +37,24 @@
         const canBlock = {{ canBlock ? 'true' : 'false' }};
         let current = null;
 
-        function show(block) {
+        // up: Kamailio answered. Up with no state means it has no sbcctl
+        // table: it started before the kill switch was installed, and needs
+        // a restart (DES-SBC-0001 section 2.1).
+        function show(block, up) {
             current = block === true ? true : (block === false ? false : null);
             $('#sbc_block_banner').toggle(current === true);
             const $btn = $('#sbc_block_button');
             $btn.toggle(canBlock && current !== null);
             $btn.toggleClass('btn-danger', current === false).toggleClass('btn-default', current === true);
             $btn.text(current === true ? "{{ lang._('Allow outbound calls') }}" : "{{ lang._('Block outbound calls') }}");
-            $('#sbc_block_unknown').toggle(current === null);
+            $('#sbc_block_unknown').toggle(current === null && !up);
+            $('#sbc_block_restart').toggle(current === null && !!up);
         }
 
         function refresh() {
             ajaxGet('/api/sbc/live/trunks', {}, function (data) {
-                show(data && data.status === 'ok' ? data.outbound_block : null);
+                const up = !!(data && data.status === 'ok');
+                show(up ? data.outbound_block : null, up);
             });
         }
 
@@ -84,4 +89,5 @@
 <p>
     <button id="sbc_block_button" type="button" class="btn btn-danger" style="display: none;"></button>
     <span id="sbc_block_unknown" class="text-muted" style="display: none;">{{ lang._('Outbound kill switch: state unknown while the SBC is not running.') }}</span>
+    <span id="sbc_block_restart" class="text-muted" style="display: none;">{{ lang._('Outbound kill switch: restart the SBC to use the kill switch.') }}</span>
 </p>

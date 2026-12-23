@@ -6,3 +6,12 @@ rm -f /etc/rc.conf.d/asterisk
 # rendered OPNsense/Syslog with the plugin's filter; restart syslog-ng so SIP
 # and media lines go to /var/log/sbc/ without a reboot.
 /usr/local/sbin/configctl syslog restart > /dev/null
+
+# The templates were just rendered again, but Kamailio and rtpproxy still run
+# the old configuration. Restart them once no calls are up (ADR-SBC-0016,
+# DES-SBC-0001 section 2.1). The helper exits at once when the SBC is off or
+# already up to date; the locked pid file keeps a single helper running.
+# daemon(8), not configctl: configd has only just been restarted.
+mkdir -p /var/run/sbc
+/usr/sbin/daemon -f -p /var/run/sbc/restart-wait.pid \
+    /usr/local/opnsense/scripts/OPNsense/SBC/restart.py wait || true
