@@ -302,7 +302,7 @@ tests:
   - {id: I-SVC-4, level: integration, proves: [FR-SBC-SVC-0003, FR-SBC-PKG-0001], title: "upgrade from System > Firmware with no calls up",
      pass_when: "within 2 minutes the SBC restarts on its own, the log shows why, and new runtime state is present (htable.get sbcctl outbound_block answers) (passed in the lab 2026-12-23, os-sbc 1.0.0_155 to 1.0.0_162 through the firmware update action: restarted 72 s after the upgrade started; both DES-SBC-0001 s2.1 [verify] items hold)"}
   - {id: I-SVC-5, level: integration, proves: [FR-SBC-SVC-0003], title: "upgrade with a call up",
-     pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once"}
+     pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once (passed in the lab 2026-12-23 on os-sbc 1.0.0_162: restart 45 s after hangup; pages and read-only user checked by Kevin. Findings: #119 the notice counts one call as 2, #120 Restart now leaves the call up and silent instead of ending it)"}
   - {id: I-NET-1, level: integration, proves: [FR-SBC-NET-0001], title: "SIP answered on WAN and LAN addresses only"}
   - {id: I-NET-2, level: integration, proves: [FR-SBC-NET-0002], title: "SDP and Via carry the advertised address"}
   - {id: I-NET-3, level: integration, proves: [FR-SBC-NET-0003], title: "register and call over UDP and over TCP"}
