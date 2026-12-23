@@ -114,4 +114,44 @@
             <visible>false</visible>
         </grid_view>
     </field>
+    <field>
+        <type>header</type>
+        <label>Business hours</label>
+    </field>
+    <field>
+        <id>trunk.hours_action</id>
+        <label>Outside business hours</label>
+        <type>dropdown</type>
+        <help>What happens to outbound calls on this trunk outside the hours below: nothing (Off), an "os-sbc ALERT after-hours" log line while the call goes through (Alert), or refused with 403 and an alert (Refuse). Emergency numbers always go through. A call already up is not ended when the hours end.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.hours_days</id>
+        <label>Business days</label>
+        <type>select_multiple</type>
+        <help>The days the hours below apply to. Every other day is outside business hours.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.hours_start</id>
+        <label>Business hours start</label>
+        <type>text</type>
+        <help>HH:MM, in the firewall's time zone (System > Settings > General). After changing the time zone, restart the SBC: a running SBC keeps the zone it started with.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.hours_end</id>
+        <label>Business hours end</label>
+        <type>text</type>
+        <help>HH:MM, later than the start on the same day; 24:00 for the end of the day. Hours can't run past midnight.</help>
+        <grid_view>
+            <visible>false</visible>
+        </grid_view>
+    </field>
 </form>

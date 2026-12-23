@@ -106,7 +106,14 @@ grep -qF 'if ($sht(sbcctl=>outbound_block) == 1) {' "${K}" || fail "kamailio.cfg
 import sys
 cfg = open(sys.argv[1]).read()
 assert cfg.index('$var(emergency) = 1;') < cfg.index('if ($sht(sbcctl=>outbound_block) == 1) {')
+# Business hours come after the kill switch (DES-SBC-0004 section 9).
+assert cfg.index('if ($sht(sbcctl=>outbound_block) == 1) {') < cfg.index('!tmrec_match("$var(hours_rule)")')
 ORDER
+# Business hours (T-FRAUD-5; #102, RES-SBC-0008): trunk A's window renders
+# to the minute, off as the fixture says.
+grep -qF 'loadmodule "tmrec.so"' "${K}" || fail "kamailio.cfg does not load tmrec"
+grep -qF '$var(hours_rule) = "20200106T083000|PT8H45M|weekly|||MO,WE";' "${K}" || fail "kamailio.cfg business-hours rule"
+grep -qF '$var(hours_action) = 0;' "${K}" || fail "kamailio.cfg business hours not off"
 grep -qF 'if ($var(num) == "933") {' "${K}" || fail "kamailio.cfg emergency number 933"
 grep -qF 'if ($var(n) >= 6) {' "${K}" || fail "kamailio.cfg auth-burst threshold"
 grep -qF 'if ($var(bans) >= 2) {' "${K}" || fail "kamailio.cfg ban-burst threshold"
@@ -145,6 +152,9 @@ HT_P="${OUT}/hostile-trunks/usr/local/etc/kamailio/sbc-policy/trunks"
 [ "$(grep -c . "${HT_P}")" -eq 3 ] || fail "hostile prefixes reached the trunks policy"
 grep -qxF '1:001+53:deny' "${HT_P}" && grep -qxF '2:001+44:allow' "${HT_P}" || fail "valid prefixes of Carrier C were dropped"
 HT="${OUT}/hostile-trunks/usr/local/etc/kamailio/kamailio.cfg"
+grep -qF '$var(hours_action) = 2;' "${HT}" &&
+    grep -qF '$var(hours_rule) = "20200106T080000|PT10H0M|weekly|||MO,TU,WE,TH,FR";' "${HT}" ||
+    fail "hostile business hours did not fall back to the default window"
 grep -qF '    $sht(sbcctl=>outbound_block) = 1;' "${HT}" || fail "the kill switch set on did not start Kamailio blocked"
 grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
 grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"

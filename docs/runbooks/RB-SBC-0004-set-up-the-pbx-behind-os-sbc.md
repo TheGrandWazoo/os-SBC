@@ -238,6 +238,10 @@ is the last check before the carrier, not the only one.
   works:** the outbound kill switch is on. Services > SBC > Live calls
   shows a red banner. If you didn't turn it on, find out who did (System >
   Log Files > Audit) before you press **Allow outbound calls**.
+- **Outbound calls get 403 "Outside business hours":** the trunk refuses
+  calls outside its business hours (Trunks > edit > Business hours). The
+  hours are in the firewall's time zone, as it was when the SBC last
+  started. If you changed the time zone since, restart the SBC.
 - **Outbound calls get 403 "Destination not allowed":** the trunk's
   destination policy refused the number. **Services > SBC > Log File**,
   searched for `destination-denied`, shows the number as os-sbc read it and

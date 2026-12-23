@@ -130,6 +130,8 @@ SBC checks it before it becomes a dialog:
 2. The kill switch blocks everything else while it is on. An admin turns it
    on or off at once, without a restart: the API saves the setting and a
    configd helper sets a flag in Kamailio (#102, DES-SBC-0004 section 6).
+   Next, outside the trunk's business hours, the call raises an alert or
+   is refused (`tmrec`, DES-SBC-0004 section 9, RES-SBC-0008).
 3. The dialled number must be a plain number that the trunk's destination
    policy allows. The policy is two `mtree` prefix trees, rendered from the
    settings into `db_text` files in `/usr/local/etc/kamailio/sbc-policy/`:

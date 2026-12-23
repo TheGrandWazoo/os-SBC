@@ -46,6 +46,12 @@
           <allow_premium>0</allow_premium>
           <allowed_prefixes>+44,+1268555</allowed_prefixes>
           <denied_prefixes>+4420,+12125550199</denied_prefixes>
+          <!-- Business hours (#102): off, so the toll-fraud checks run at any
+               time; check-service.sh switches them on in the rendered config. -->
+          <hours_action>off</hours_action>
+          <hours_days>MO,WE</hours_days>
+          <hours_start>08:30</hours_start>
+          <hours_end>17:15</hours_end>
         </trunk>
         <trunk uuid="66666666-7777-8888-9999-000000000000">
           <enabled>0</enabled>

@@ -272,6 +272,45 @@ if ps -axo user,comm | awk '$2 == "kamailio" { print $1 }' | grep -qx root; then
     fail "a Kamailio process runs as root"
 fi
 
+echo ">>> Business hours (I-SEC-9 in CI, T-FRAUD-5; #102, DES-SBC-0004 section 9)"
+# The enabled fixture renders trunk A's hours but leaves them off, so the
+# toll-fraud checks above work at any time of day. Here the rendered config
+# gets a window on a day that isn't today, or all of today, and Kamailio is
+# restarted for each case. Kamailio and date(1) both read the system zone.
+CFG=/usr/local/etc/kamailio/kamailio.cfg
+cp "${CFG}" /tmp/kamailio.cfg.hours
+DAYS="MO TU WE TH FR SA SU"
+TODAY="$(echo ${DAYS} | cut -d' ' -f "$(date +%u)")"
+OTHER="$(echo ${DAYS} | cut -d' ' -f "$(( $(date +%u) % 7 + 1 ))")"
+hours() {
+    sed -e "s/^\( *\$var(hours_action) = \)0;/\1$1;/" \
+        -e "s/^\( *\$var(hours_rule) = \)\".*\";/\1\"$2\";/" /tmp/kamailio.cfg.hours > "${CFG}"
+    grep -q "hours_action) = $1;" "${CFG}" || fail "could not set business hours in the rendered config"
+    "${SBC}" restart > /dev/null
+    sleep 2
+}
+"${PY}" "${SRC}/tests/sip_responder.py" carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
+RESPONDER_PID=$!
+sleep 1
+hours 2 "20200106T080000|PT10H0M|weekly|||${OTHER}"
+pbx INVITE 2125551234 403
+pbx MESSAGE 2125551234 403
+pbx INVITE 911 486
+hours 1 "20200106T080000|PT10H0M|weekly|||${OTHER}"
+pbx INVITE 2125551234 486
+hours 2 "20200106T000000|PT24H0M|weekly|||${TODAY}"
+pbx INVITE 2125551234 486
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+cp /tmp/kamailio.cfg.hours "${CFG}"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc ALERT after-hours: trunk 198.51.100.5, INVITE refused outside business hours, from probe$' "${ALERT_LOG}" ||
+        fail "no alert for a call refused outside business hours"
+    grep -q 'os-sbc ALERT after-hours: trunk 198.51.100.5, INVITE outside business hours let through, from probe$' "${ALERT_LOG}" ||
+        fail "no alert for a call let through outside business hours"
+fi
+
 echo ">>> sbc.sh stop"
 "${SBC}" stop
 STATUS="$("${SBC}" status)"

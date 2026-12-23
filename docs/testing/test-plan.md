@@ -126,7 +126,7 @@ reply FIFO is left behind. In the lab:
    the ban list with when the ban ends, and leaves it after `kamcmd
    htable.delete ipban ADDRESS` (I-MON-5).
 
-**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-4, I-SEC-5 to I-SEC-10;
+**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-5, I-SEC-5 to I-SEC-10;
 DES-SBC-0004). The dialled numbers are checked on a running Kamailio, not on
 a copy of its rules in Python, so the test can't drift from the config:
 - **T-FRAUD-2** (`check-templates.sh`): the fixtures render the limits and
@@ -154,6 +154,18 @@ a copy of its rules in Python, so the test can't drift from the config:
   Kamailio: INVITE and MESSAGE get 403, 911 passes, the live view shows the
   switch on, and the on, off and refusal alerts are logged; `off` lets
   calls through again.
+- **T-FRAUD-5 and the CI part of I-SEC-9** (business hours, #102):
+  `check-templates.sh` checks that trunk A's window renders to the minute
+  (`20200106T083000|PT8H45M|weekly|||MO,WE`), that hostile hours fall
+  back to the default window with the action kept, that `tmrec` is loaded,
+  and that the check comes after the kill switch. `check-service.sh` then
+  edits the rendered rule and restarts Kamailio for three cases:
+  - a window on tomorrow, set to refuse: INVITE and MESSAGE get 403
+    "Outside business hours", and 911 passes;
+  - the same window set to alert: the call passes;
+  - all of today, set to refuse: the call passes.
+
+  It also checks both `after-hours` alert lines.
 
 The same script runs by hand against any Kamailio rendered from the enabled
 fixture. The "Other" plan was checked by hand that way (2026-12-22). In the
@@ -185,6 +197,16 @@ numbers:
    the switch is still on. Press **Allow outbound calls**: calls pass
    again. Log in as the read-only user: the banner shows, the button
    doesn't.
+7. Business hours (I-SEC-9, #102): on the lab trunk, set business days to
+   a day that isn't today and **Outside business hours** to Refuse, then
+   Apply.
+   - An outbound call gets 403 "Outside business hours".
+   - 911 reaches the simulator.
+   - One `os-sbc ALERT after-hours` line is logged.
+
+   Set it to Alert: the call goes through and the alert is logged. Set the
+   firewall's time zone to another zone and check the help text's advice:
+   the hours follow the new zone only after an SBC restart.
 
 **Carrier tests** use the HA backup firewall. Prepare it first with
 [RB-SBC-0002](../runbooks/RB-SBC-0002-prepare-ha-backup-for-testing.md), and
@@ -237,6 +259,7 @@ tests:
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
   - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
   - {id: T-FRAUD-4, level: template, proves: [FR-SBC-SEC-0014], title: "kill switch: starts as set, hostile values leave it off, checked after the emergency numbers; outbound.py takes only on or off, sends the value as a number and logs an alert"}
+  - {id: T-FRAUD-5, level: template, proves: [FR-SBC-SEC-0015], title: "business-hours window renders as a tmrec rule to the minute; hostile hours fall back to the default window with the action kept; checked after the kill switch"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
   - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
 
@@ -291,7 +314,8 @@ tests:
      pass_when: "one ALERT line per kind, repeats logged without ALERT; 5 sources x 5 wrong passwords against FreePBX give auth-burst at 20 failures and ban-burst at 5 bans (passed in the lab 2026-12-22). Monit email per RB-SBC-0005 not yet run: needs an SMTP server"}
   - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again",
      pass_when: "on: INVITE and MESSAGE to a trunk get 403, 911 passes, banner shown, on and refusal alerts logged, audit log names the user, still on after a restart; off: calls pass; read-only user sees no button (CI part passes in check-service.sh; passed in the lab 2026-12-23 on os-sbc 1.0.0_150: CLI run, then the browser checks by Kevin)"}
-  - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting"}
+  - {id: I-SEC-9, level: integration, proves: [FR-SBC-SEC-0015], title: "outbound call outside business hours alerts or is blocked, per setting",
+     pass_when: "refuse: INVITE and MESSAGE outside the window get 403, 911 passes, one after-hours ALERT; alert: call passes with an ALERT; inside the window: no alert (CI part in check-service.sh; lab not yet run)"}
   - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480",
      pass_when: "REFER inside an answered carrier call gets 403, the call stays up and ends with BYE, the carrier never sees the REFER; a 302 from the PBX reaches the carrier as 480 (passed in the lab 2026-12-22 with the spike-97 probe; real FreePBX blind transfer not run)"}
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}

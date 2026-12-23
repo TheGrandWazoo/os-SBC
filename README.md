@@ -44,7 +44,11 @@ Calls the PBX sends to a carrier are checked for toll fraud
 - a kill switch, **Block outbound calls** on the settings and live calls
   pages, refuses every outbound call except emergency numbers at once,
   without a restart, until you press **Allow outbound calls** (from
-  1.0.0-beta.1).
+  1.0.0-beta.1);
+- business hours per trunk: outside them, outbound calls raise an alert or
+  are refused, except emergency numbers (off by default; from
+  1.0.0-beta.1). The hours are in the firewall's time zone. After you
+  change the time zone, restart the SBC.
 
 Refusals and warnings are logged as `os-sbc ALERT` lines, which OPNsense's
 Monit can email and remote syslog can forward
@@ -144,6 +148,10 @@ install `os-sbc`.
   System > Log Files > General.** syslog-ng hasn't picked up the SBC's
   filter. Installing or upgrading os-sbc restarts it; to do it by hand,
   apply **System > Settings > Logging**, or run `configctl syslog restart`.
+- **Outbound calls get 403 "Outside business hours".** The trunk refuses
+  calls outside its business hours. Check the trunk's days and times. If
+  the hours look right but are off by some hours, the time zone changed
+  after the SBC started: restart the SBC.
 - **Every outbound call gets 403 "Outbound calls blocked".** The kill switch
   is on: a red banner says so on Services > SBC > Live calls. If nobody on
   your team turned it on, check System > Log Files > Audit before turning

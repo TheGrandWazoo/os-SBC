@@ -221,7 +221,7 @@ threats:
     requirements: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015]
     tests: [T-FRAUD-1, T-FRAUD-2, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9]
     residual: medium
-    note: "The PBX's own controls come first; the SBC limits the damage and raises the alarm. Raised by Kevin 2026-12-21 (#49). Limits and the hourly window live in each node's memory and restart from zero after an HA failover. Built in alpha.2 (#49) except the kill switch and the time-of-day policy (FR-SBC-SEC-0014, FR-SBC-SEC-0015), which come in beta.1. The kill switch was built in #102; its endpoint is under the full Services: SBC ACL only, and every change is audited and alerted."
+    note: "The PBX's own controls come first; the SBC limits the damage and raises the alarm. Raised by Kevin 2026-12-21 (#49). Limits and the hourly window live in each node's memory and restart from zero after an HA failover. Built in alpha.2 (#49) except the kill switch and the time-of-day policy (FR-SBC-SEC-0014, FR-SBC-SEC-0015), which come in beta.1. The kill switch was built in #102; its endpoint is under the full Services: SBC ACL only, and every change is audited and alerted. The time-of-day policy was built in #102 too: hostile hours fall back to the default window, never to every day (RES-SBC-0008 F-6)."
 
   - id: THR-SBC-0028
     boundary: B3
