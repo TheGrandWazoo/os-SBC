@@ -129,7 +129,8 @@ start it, because configd has only just restarted.
    above 0 means busy. A value that can't be read means busy too. There's
    one exception: if Kamailio doesn't answer JSON-RPC at all (a build from
    before alpha.2), rtpproxy decides alone. Every call has a relay session
-   (ADR-SBC-0003).
+   (ADR-SBC-0003), so the two counts aren't added: the larger one is the
+   number of calls the pages show (#119).
 4. Idle: wait 5 seconds and read again. If it's still idle, check the new
    configuration with `kamailio -c`, as `sbc.sh` does. If Kamailio refuses
    it, log `os-sbc ALERT restart-pending: the upgraded configuration fails

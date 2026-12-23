@@ -173,21 +173,25 @@ def is_stale(running: bool, current: str, last: str | None) -> bool:
 
 
 def calls_up(rpc=None, relay=None, fifo: str = live.RPC_FIFO) -> int | None:
-    """Calls up or ringing, and relay sessions; None when it can't be told.
+    """Calls up or ringing; None when it can't be told.
 
-    A value that can't be read counts as busy. There's one exception: a
+    Every call has a Kamailio dialog and a relay session, so the two counts
+    are compared, not added: the larger is the number of calls (#119). A
+    relay session left without a dialog still counts, so the SBC is busy
+    whenever either count is above 0. A value that can't be read counts as
+    busy. There's one exception: a
     Kamailio with no JSON-RPC FIFO at all (built before alpha.2) leaves it to
     rtpproxy, which has a session for every call (ADR-SBC-0003).
     """
     rpc = rpc or live.rpc
     relay = relay or live.rtpproxy
-    total = 0
+    dialogs = 0
     try:
         values = live.parse_statistics(rpc(*STATISTICS, allowed=ALLOWED))
         missing = [name for name in BUSY_STATS if name not in values]
         if missing:
             return None
-        total += sum(max(0, values[name]) for name in BUSY_STATS)
+        dialogs = sum(max(0, values[name]) for name in BUSY_STATS)
     except live.Unavailable:
         if os.path.exists(fifo):
             return None
@@ -202,7 +206,7 @@ def calls_up(rpc=None, relay=None, fifo: str = live.RPC_FIFO) -> int | None:
             sessions = live.as_int(value)
     if sessions is None:
         return None
-    return total + max(0, sessions)
+    return max(dialogs, sessions)
 
 
 # --- The waiting helper ----------------------------------------------------
