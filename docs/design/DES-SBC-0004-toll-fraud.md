@@ -6,7 +6,7 @@ status: draft
 date: 2026-12-22
 owners: [Kevin Adams]
 delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016]
-related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007]
+related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007, RES-SBC-0008]
 ---
 
 # DES-SBC-0004: Toll-fraud controls
@@ -423,8 +423,31 @@ kill switch is on.
 - **Setting:** per trunk, business hours (days and times), and what happens
   to outbound calls outside them: **alert** or **refuse**. Emergency numbers
   are exempt.
-- **Matching:** `tmrec` (in the lab build) matches iCalendar-style
-  recurrences. **[verify]** in the beta.1 spike.
+- **Matching:** `tmrec_match()` (iCalendar-style recurrences). Checked
+  in the lab on 2026-12-23 (#112, RES-SBC-0008):
+  - **Rule:** one window renders as
+    `20200106T<HHMM>00|PT<h>H<m>M|weekly|||<days>`. The start is
+    included and the end is not, to the minute (F-2). The start date is a
+    fixed Monday in the past, because a future one never matches (F-4).
+    No `Z` suffix: a `Z` makes the rule never match (F-5).
+  - **Midnight:** a window can't run past midnight (F-3). Validation
+    refuses an end time earlier than the start time.
+  - **Bad input:** some malformed rules match everything (F-6). Only
+    validated days (MO to SU) and `HH:MM` times reach the config, checked
+    in the model and again in the template (THR-SBC-0015).
+    `time_period_match()` is not used: garbage matches everything (F-7).
+  - **Time zone:** the firewall's own time zone (System > Settings >
+    General), daylight saving included (F-8). A running Kamailio keeps the
+    time zone it started with, so a change of time zone needs an SBC
+    restart (F-9). The help text and the README say so until #111.
+  - **Cost:** about 12 µs a match (F-10).
+  - **Place:** in `FRAUD_POLICY`, after the emergency numbers and the kill
+    switch.
+    - `alert`: the call passes and logs `os-sbc ALERT after-hours`, once
+      per trunk every 5 minutes;
+    - `refuse`: 403 "Outside business hours", counted as refused.
+- **Still to decide:** one window per trunk, or two for a split day?
+  Hours per trunk, or one set for the SBC? Holidays in 1.0?
 
 ## 10. Settings summary
 
@@ -519,6 +542,13 @@ kill_switch:
   milestone: 1.0.0-beta.1
   issue: 102
   tests: [T-FRAUD-4, I-SEC-8]
-build_conf_modules_added: [mtree, db_text]
+build_conf_modules_added: [mtree, db_text, tmrec]
+time_of_day:
+  function: tmrec_match
+  rule: "20200106T<HHMM>00|PT<h>H<m>M|weekly|||<days>"
+  zone: "firewall's /etc/localtime at Kamailio start; restart after a change (RES-SBC-0008 F-9)"
+  midnight: "not crossed; validation refuses end <= start"
+  actions: {alert: "pass + ALERT after-hours", refuse: "403 Outside business hours"}
+  research: RES-SBC-0008
 tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
 ```

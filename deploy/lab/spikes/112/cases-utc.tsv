@@ -1,0 +1,42 @@
+# Weekdays 08:00-18:00 (startdate a Monday in 2020)
+mon 07:59	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T07:59	nomatch
+mon 08:00	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T08:00	match
+mon 17:59	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T17:59	match
+mon 18:00	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T18:00	nomatch
+fri 12:00	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2027-01-01T12:00	match
+sat 10:00	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2027-01-02T10:00	nomatch
+sun 10:00	20200106T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2027-01-03T10:00	nomatch
+# startdate on a Sunday, byday Mon-Fri
+sun-start mon 10:00	20200105T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T10:00	match
+sun-start sun 10:00	20200105T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2027-01-03T10:00	nomatch
+# daily + byday
+daily mon 10:00	20200106T080000|PT10H|daily|||MO,TU,WE,TH,FR	2026-12-28T10:00	match
+daily sat 10:00	20200106T080000|PT10H|daily|||MO,TU,WE,TH,FR	2027-01-02T10:00	nomatch
+# minutes: 08:30-17:15
+0830 mon 08:29	20200106T083000|PT8H45M|weekly|||MO,TU,WE,TH,FR	2026-12-28T08:29	nomatch
+0830 mon 08:30	20200106T083000|PT8H45M|weekly|||MO,TU,WE,TH,FR	2026-12-28T08:30	match
+0830 mon 17:14	20200106T083000|PT8H45M|weekly|||MO,TU,WE,TH,FR	2026-12-28T17:14	match
+0830 mon 17:15	20200106T083000|PT8H45M|weekly|||MO,TU,WE,TH,FR	2026-12-28T17:15	nomatch
+# overnight: Mon 22:00 for 8 hours
+night mon 23:00	20200106T220000|PT8H|weekly|||MO	2026-12-28T23:00	any
+night tue 05:00	20200106T220000|PT8H|weekly|||MO	2026-12-29T05:00	any
+night tue 06:00	20200106T220000|PT8H|weekly|||MO	2026-12-29T06:00	any
+night tue 23:00	20200106T220000|PT8H|weekly|||MO	2026-12-29T23:00	any
+# startdate after the time
+future start	20270104T080000|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T10:00	any
+# UTC marker on startdate
+Z start mon 10:00	20200106T080000Z|PT10H|weekly|||MO,TU,WE,TH,FR	2026-12-28T10:00	any
+# whole day, 24h
+24h mon 23:59	20200106T000000|PT24H|weekly|||MO	2026-12-28T23:59	any
+24h tue 00:00	20200106T000000|PT24H|weekly|||MO	2026-12-29T00:00	any
+# bad input
+garbage	garbage	2026-12-28T10:00	any
+empty-ish	|||||	2026-12-28T10:00	any
+bad duration	20200106T080000|10h|weekly|||MO	2026-12-28T10:00	any
+bad day	20200106T080000|PT10H|weekly|||XX	2026-12-28T10:00	any
+# time_period_match
+period mon 17:59	period:wd {mon-fri} hr {8-17}	2026-12-28T17:59	match
+period mon 18:00	period:wd {mon-fri} hr {8-17}	2026-12-28T18:00	nomatch
+period sat	period:wd {mon-fri} hr {8-17}	2027-01-02T10:00	nomatch
+period minutes	period:wd {mon-fri} hr {8-17} min {30-59}	2026-12-28T09:10	any
+period garbage	period:zz {x}	2026-12-28T10:00	any
