@@ -136,6 +136,20 @@ echo "${OUT}" | grep -qF 'Contact: <sip:1001@10.0.0.9:5070;transport=tcp>' || fa
 grep -qE 'stored Contact: <sip:1001@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~2;sbco=10.0.0.9~5070;sbct=tcp>' /tmp/sip_responder.log ||
     fail "TCP Contact not stored with alias proto 2 and sbct"
 
+echo ">>> Contacts without parameters, or with transport only, rewrite without errors (#131)"
+for C in '<sip:1003@10.0.0.11:5090>' '<sip:1004@10.0.0.12:5090;transport=udp>'; do
+    OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --expect 200 --show contact --contact "${C}")" ||
+        fail "REGISTER ${C}: ${OUT}"
+    echo "${OUT}" | grep -qF "Contact: ${C}" || fail "the phone did not get its Contact ${C} back: ${OUT}"
+done
+grep -qE 'stored Contact: <sip:1003@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~1;sbco=10.0.0.11~5090>$' /tmp/sip_responder.log ||
+    fail "a Contact without parameters was not stored as it is"
+grep -qE 'stored Contact: <sip:1004@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~1;sbco=10.0.0.12~5090;sbct=udp>$' /tmp/sip_responder.log ||
+    fail "a Contact with transport only was not stored with sbct alone"
+if grep -h 'lval_assign' /var/log/messages "${ALERT_LOG}" 2>/dev/null; then
+    fail "Kamailio logged a failed assignment while rewriting Contacts (#131)"
+fi
+
 echo ">>> PBX to a registered phone (I-REG-2 routing)"
 "${PY}" "${SRC}/tests/sip_responder.py" phone=127.0.0.1:40001 > /tmp/sip_phone.log 2>&1 &
 PHONE_PID=$!

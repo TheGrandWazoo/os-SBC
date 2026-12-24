@@ -42,3 +42,16 @@ def test_other_methods_towards_another_host_still_get_403():
     check = wan_check()
     assert check.index('if (is_method("ACK")) {') < check.index('sl_send_reply("403", "Forbidden");')
     assert 'os-sbc: in-dialog $rm from $si:$sp towards $var(nh) refused' in check
+
+
+# --- #131: Contact parameter rewrites never feed re.subst an empty string ----
+
+
+def test_contact_parameter_rewrites_use_the_sentinel():
+    text = TEMPLATE.read_text()
+    # The old chained form failed (ERROR lval_assign) when a step left "".
+    assert "{uri.params}{re.subst" not in text
+    assert text.count('$var(ps) = "x;" + $(var(cu){uri.params});') == 2
+    assert text.count("if ($(var(cu){uri.params}{s.len}) > 0) {") == 2
+    assert text.count('if ($var(ps) != "x") {') == 2
+    assert text.count("$vn(up) = $(var(ps){s.substr,2,0});") == 2
