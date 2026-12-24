@@ -69,6 +69,7 @@ several milestones gets an `epic` issue.
 - CDRs (Kamailio `acc`), CSV/syslog export
 - Per-trunk statistics and health checks (OPTIONS pings), trunk failover
 - Prometheus exporter / OPNsense monitoring integration
+- Live calls page pushed instead of polled: a "Live" checkbox switches the page from its 5-second poll to server-sent events, from a configd stream action fed by Kamailio dialog events (as OPNsense's firewall Live View streams its log); one held connection per open page, read-only users see only what they see today (idea from Kevin, 2026-12-23, not needed yet)
 - "Report a problem" widget in the GUI: gathers what the #63 issue form requires (os-sbc, OPNsense, Kamailio and rtpproxy versions, HA state, a short SIP trace with credentials and numbers removed) so a report never lands as `needs-info` (low priority, Kevin 2026-12-21)
 - Auto-ban attackers into a pf table (fail2ban style), fed by the SBC's own auth-failure bans (#57)
 - IPv6
