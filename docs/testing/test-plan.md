@@ -362,6 +362,8 @@ tests:
      pass_when: "refuse: INVITE and MESSAGE outside the window get 403, 911 passes, one after-hours ALERT; alert: call passes with an ALERT; inside the window: no alert (CI part in check-service.sh; passed in the lab 2026-12-23 on os-sbc 1.0.0_155: five windows from the CLI, then the trunk dialog and its validation in the browser by Kevin)"}
   - {id: I-SEC-10, level: integration, proves: [FR-SBC-SEC-0016], title: "a REFER from the PBX towards a trunk gets 403; a 3xx from the PBX to a carrier's INVITE reaches the carrier as 480",
      pass_when: "REFER inside an answered carrier call gets 403, the call stays up and ends with BYE, the carrier never sees the REFER; a 302 from the PBX reaches the carrier as 480 (passed in the lab 2026-12-22 with the spike-97 probe; real FreePBX blind transfer not run)"}
+  - {id: I-SEC-11, level: integration, proves: [FR-SBC-REG-0002], title: "a phone with an outbound proxy set: its ACK for the PBX's 401 (Route to the SBC, original R-URI) is absorbed, never answered (#122)",
+     pass_when: "no reply to the ACK and no retransmitted 401; the call goes on with the authenticated INVITE; in-dialog requests from the WAN that are not ACKs and don't go to the PBX still get 403 (CI part in check-service.sh with sip_probe --ack-route)"}
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}
