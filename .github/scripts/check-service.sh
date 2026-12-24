@@ -208,8 +208,8 @@ for ban in banned.values():
 assert stats["kamailio"] == "running" and stats["rtpproxy"] == "running", stats
 s = stats["stats"]
 assert s["banned_sources"] >= 3 and s["active_calls"] == 0 and s["sip_requests"] > 0, s
-# Three INVITEs failed (486) and three were challenged (401), which are not failures.
-assert s["failed_calls"] == 3, s
+# Four INVITEs failed (486: trunk, phone, the #122 ACK check, PBX to phone) and three were challenged (401), which are not failures.
+assert s["failed_calls"] == 4, s
 assert calls == {"status": "ok", "total": 0, "calls": []}, calls
 CHECK
 ls -l /var/run/kamailio
