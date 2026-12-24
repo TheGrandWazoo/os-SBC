@@ -102,6 +102,14 @@ echo "${OUT}" | grep -q 'pbx-trunk from 127.0.0.3:5080' || fail "trunk INVITE no
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail "non-trunk INVITE: ${OUT}"
 echo "${OUT}"
 echo "${OUT}" | grep -q 'Busy pbx from' || fail "non-trunk INVITE not sent to the PBX phone port"
+
+echo ">>> ACK for a negative reply, with a preloaded Route, is absorbed (#122, I-SEC-11)"
+# A phone with an outbound proxy set routes that ACK through the SBC with the
+# original R-URI; the SBC must neither answer it nor keep retransmitting.
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:*43@voip.example.com' \
+    --expect 486 --ack-route '<sip:127.0.0.1:5070;lr>' --ack-wait 3)" ||
+    fail "ACK with a preloaded Route: ${OUT}"
+echo "${OUT}"
 OUT="$(probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
     fail "PBX OPTIONS to the trunk: ${OUT}"
 echo "${OUT}"
@@ -127,6 +135,20 @@ OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --tcp --expect 200 -
 echo "${OUT}" | grep -qF 'Contact: <sip:1001@10.0.0.9:5070;transport=tcp>' || fail "TCP phone did not get its Contact back"
 grep -qE 'stored Contact: <sip:1001@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~2;sbco=10.0.0.9~5070;sbct=tcp>' /tmp/sip_responder.log ||
     fail "TCP Contact not stored with alias proto 2 and sbct"
+
+echo ">>> Contacts without parameters, or with transport only, rewrite without errors (#131)"
+for C in '<sip:1003@10.0.0.11:5090>' '<sip:1004@10.0.0.12:5090;transport=udp>'; do
+    OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --expect 200 --show contact --contact "${C}")" ||
+        fail "REGISTER ${C}: ${OUT}"
+    echo "${OUT}" | grep -qF "Contact: ${C}" || fail "the phone did not get its Contact ${C} back: ${OUT}"
+done
+grep -qE 'stored Contact: <sip:1003@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~1;sbco=10.0.0.11~5090>$' /tmp/sip_responder.log ||
+    fail "a Contact without parameters was not stored as it is"
+grep -qE 'stored Contact: <sip:1004@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~1;sbco=10.0.0.12~5090;sbct=udp>$' /tmp/sip_responder.log ||
+    fail "a Contact with transport only was not stored with sbct alone"
+if grep -h 'lval_assign' /var/log/messages "${ALERT_LOG}" 2>/dev/null; then
+    fail "Kamailio logged a failed assignment while rewriting Contacts (#131)"
+fi
 
 echo ">>> PBX to a registered phone (I-REG-2 routing)"
 "${PY}" "${SRC}/tests/sip_responder.py" phone=127.0.0.1:40001 > /tmp/sip_phone.log 2>&1 &
@@ -200,8 +222,8 @@ for ban in banned.values():
 assert stats["kamailio"] == "running" and stats["rtpproxy"] == "running", stats
 s = stats["stats"]
 assert s["banned_sources"] >= 3 and s["active_calls"] == 0 and s["sip_requests"] > 0, s
-# Three INVITEs failed (486) and three were challenged (401), which are not failures.
-assert s["failed_calls"] == 3, s
+# Four INVITEs failed (486: trunk, phone, the #122 ACK check, PBX to phone) and three were challenged (401), which are not failures.
+assert s["failed_calls"] == 4, s
 assert calls == {"status": "ok", "total": 0, "calls": []}, calls
 CHECK
 ls -l /var/run/kamailio

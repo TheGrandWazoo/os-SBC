@@ -359,6 +359,16 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 - `loose_route()`. If it succeeds and the request came from the LAN with an
   `alias` in the R-URI: `handle_ruri_alias()` (sends it to the remote phone's
   real address). Then MEDIA for INVITE/UPDATE/ACK/BYE, then RELAY.
+- From the WAN, the next hop after `loose_route()` must be the PBX
+  (THR-SBC-0001, THR-SBC-0008). Anything else gets 403, except an ACK: the
+  SBC never answers an ACK. An ACK goes to `t_check_trans()`, which absorbs
+  the ACK for a negative reply, such as the PBX's 401, by its Via branch.
+  An ACK that matches nothing is dropped and logged. This matters for
+  phones with an outbound proxy set (MicroSIP's Proxy, a desk phone's
+  outbound proxy): they put `Route: <sip:SBC;lr>` on that ACK too, so
+  `loose_route()` succeeds and leaves the original request URI, such as
+  `sip:*43@<the phone's account domain>`, as the next hop. Until #122 the
+  SBC answered that ACK with 403 and kept retransmitting the 401.
 - ACK without a route: relay only if it matches a transaction.
 - Otherwise 404 and stop.
 - **Planned (#49):** a REFER from the PBX whose next hop is a trunk gets
@@ -393,6 +403,10 @@ The SBC counts the PBX's authentication failures per WAN source instead.
     the SBC, so a `transport=` parameter is moved to `sbct=` and put back
     (at the end of the parameters) in the 200 OK and when the PBX sends to
     the phone.
+  - A Contact with no parameters, or with `transport=` alone, is handled
+    without Kamailio errors (#131): `re.subst` fails on an empty string, so
+    the parameter strip always works on `x;` plus the parameters and drops
+    the `x` after.
   - A `sips:` Contact is refused with 400 until TLS (FR-SBC-SEC-0005). IPv6
     is out of scope for 1.0.
   - Lab and CI evidence: os-SBC #56.
