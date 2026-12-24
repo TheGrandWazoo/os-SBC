@@ -102,6 +102,14 @@ echo "${OUT}" | grep -q 'pbx-trunk from 127.0.0.3:5080' || fail "trunk INVITE no
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail "non-trunk INVITE: ${OUT}"
 echo "${OUT}"
 echo "${OUT}" | grep -q 'Busy pbx from' || fail "non-trunk INVITE not sent to the PBX phone port"
+
+echo ">>> ACK for a negative reply, with a preloaded Route, is absorbed (#122, I-SEC-11)"
+# A phone with an outbound proxy set routes that ACK through the SBC with the
+# original R-URI; the SBC must neither answer it nor keep retransmitting.
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:*43@voip.example.com' \
+    --expect 486 --ack-route '<sip:127.0.0.1:5070;lr>' --ack-wait 3)" ||
+    fail "ACK with a preloaded Route: ${OUT}"
+echo "${OUT}"
 OUT="$(probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
     fail "PBX OPTIONS to the trunk: ${OUT}"
 echo "${OUT}"

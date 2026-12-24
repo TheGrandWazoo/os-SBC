@@ -166,6 +166,11 @@ install `os-sbc`.
 - **"The SBC is running an older configuration"** with no upgrade: a
   change the running SBC hasn't loaded, such as a new time zone, or an
   update of Kamailio or rtpproxy alone. Press **Restart now**.
+- **`os-sbc: in-dialog ACK ... refused` at the start of calls from a phone
+  with an outbound proxy set** (MicroSIP's Proxy, a desk phone's outbound
+  proxy), before 1.0.0-beta.1: the SBC refused the phone's ACK for the PBX's
+  401 and kept resending the 401. Calls still worked. Fixed in #122; a
+  `... dropped` line now means an ACK that matched no call.
 - **A phone or the PBX still shows a call, with no audio, after the SBC
   restarted.** The SBC ends every call before it stops, and logs
   `os-sbc: ended N calls before stopping the SBC`. If the line says

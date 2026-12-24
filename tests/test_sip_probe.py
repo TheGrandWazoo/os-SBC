@@ -185,3 +185,56 @@ def test_tcp_reads_several_replies_in_one_segment() -> None:
     srv.close()
     assert result.returncode == 0, result.stdout + result.stderr
     assert "Via: SIP/2.0/TCP 127.0.0.1:" in got["request"]
+
+
+class AckWatcher:
+    """Answers an INVITE with 486 and To tag, then records the ACK; if asked,
+    retransmits the 486 afterwards, as an SBC that never absorbed it would."""
+
+    def __init__(self, retransmit: bool) -> None:
+        self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.settimeout(5)
+        self.port = self.sock.getsockname()[1]
+        self.retransmit = retransmit
+        self.invite = ""
+        self.ack = ""
+        self.thread = threading.Thread(target=self._serve, daemon=True)
+        self.thread.start()
+
+    def _serve(self) -> None:
+        try:
+            data, peer = self.sock.recvfrom(4096)
+        except TimeoutError:
+            return
+        self.invite = data.decode()
+        busy = b"SIP/2.0 486 Busy\r\nTo: <sip:100@x>;tag=uas1\r\nContent-Length: 0\r\n\r\n"
+        self.sock.sendto(busy, peer)
+        try:
+            self.ack = self.sock.recvfrom(4096)[0].decode()
+        except TimeoutError:
+            return
+        if self.retransmit:
+            self.sock.sendto(busy, peer)
+
+    def close(self) -> None:
+        self.thread.join(5)
+        self.sock.close()
+
+
+@pytest.mark.parametrize("retransmit, code", [(False, 0), (True, 1)])
+def test_ack_with_a_preloaded_route(retransmit: bool, code: int) -> None:
+    w = AckWatcher(retransmit)
+    result = probe("--host", "127.0.0.1", "--port", str(w.port), "--method", "INVITE",
+                   "--uri", "sip:*43@voip.example.com", "--expect", "486",
+                   "--ack-route", "<sip:127.0.0.1;lr>", "--ack-wait", "1")
+    w.close()
+    assert result.returncode == code, result.stdout + result.stderr
+    lines = w.ack.split("\r\n")
+    assert lines[0] == "ACK sip:*43@voip.example.com SIP/2.0"
+    assert "Route: <sip:127.0.0.1;lr>" in lines
+    assert "To: <sip:100@x>;tag=uas1" in lines
+    assert "CSeq: 1 ACK" in lines
+    via = next(line for line in w.invite.split("\r\n") if line.startswith("Via:"))
+    assert via in lines  # same branch, so tm can match it (RFC 3261 17.1.1.3)
+    assert ("absorbed" in result.stdout) is (not retransmit)

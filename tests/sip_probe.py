@@ -9,6 +9,10 @@ reach --host (127.0.0.1 for loopback targets), or --bind ADDR[:PORT].
 the named reply headers, --tcp sends over TCP, --to-tag makes the request
 look like one inside a dialog, --to and --from-user set those headers. Provisional (1xx) replies are skipped. Exit 0 if the final reply's status
 code equals --expect, or if --expect none and nothing answers; 1 otherwise.
+--ack-route ROUTE (UDP, INVITE) then ACKs a negative final reply with that
+Route header, as a phone with an outbound proxy does, and fails if the ACK
+is answered or the final reply is retransmitted within --ack-wait seconds
+(#122).
 """
 
 from __future__ import annotations
@@ -55,6 +59,10 @@ def main() -> int:
     ap.add_argument("--to-tag", help="To tag, for a request inside a dialog")
     ap.add_argument("--to", help="To URI, if not the request URI")
     ap.add_argument("--from-user", default="probe", help="user part of the From URI")
+    ap.add_argument("--ack-route", metavar="ROUTE",
+                    help="ACK a negative final reply with this Route header (UDP INVITE only)")
+    ap.add_argument("--ack-wait", type=float, default=3.0,
+                    help="seconds to watch for retransmissions after the ACK")
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
@@ -68,10 +76,11 @@ def main() -> int:
     uri = f"sip:{target}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{target}:{args.port}"
     uri = args.uri or uri
     contacts = args.contact or [f"<sip:probe@{laddr}:{lport}>"]
+    via = f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
     msg = (
         f"{args.method} {uri} SIP/2.0\r\n"
-        f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
-        f"Max-Forwards: 70\r\n"
+        + via
+        + f"Max-Forwards: 70\r\n"
         f"From: <sip:{args.from_user}@{laddr}>;tag={tag}\r\n"
         f"To: <{args.to or uri}>{';tag=' + args.to_tag if args.to_tag else ''}\r\n"
         f"Call-ID: {call_id}\r\n"
@@ -109,7 +118,46 @@ def main() -> int:
                 break
             if line.split(":", 1)[0].strip().lower() in wanted:
                 print(line)
-        return 0 if code == args.expect else 1
+        if code != args.expect:
+            return 1
+        if args.ack_route and not args.tcp and args.method == "INVITE" and code >= "300":
+            return send_ack(sock, args, uri, via, tag, call_id, reply)
+        return 0
+
+
+def send_ack(sock, args, uri, via, tag, call_id, reply) -> int:
+    """ACK a negative final reply hop by hop, with a preloaded Route (#122).
+
+    The ACK uses the INVITE's Via branch and the reply's To header, as
+    RFC 3261 section 17.1.1.3 says. Then nothing should come back: no reply
+    to the ACK, and no retransmission of the final reply.
+    """
+    to = next((line for line in reply.split("\r\n") if line.lower().startswith(("to:", "t:"))), "")
+    laddr = sock.getsockname()[0]
+    ack = (
+        f"ACK {uri} SIP/2.0\r\n"
+        + via
+        + "Max-Forwards: 70\r\n"
+        f"Route: {args.ack_route}\r\n"
+        f"From: <sip:{args.from_user}@{laddr}>;tag={tag}\r\n"
+        f"{to}\r\n"
+        f"Call-ID: {call_id}\r\n"
+        "CSeq: 1 ACK\r\n"
+        "Content-Length: 0\r\n\r\n"
+    )
+    sock.sendto(ack.encode(), (args.host, args.port))
+    sock.settimeout(args.ack_wait)
+    late = []
+    while True:
+        try:
+            late.append(sock.recv(65535).decode(errors="replace").split("\r\n", 1)[0])
+        except TimeoutError:
+            break
+    if late:
+        print(f"ACK -> {len(late)} message(s) after the ACK: {'; '.join(late)}")
+        return 1
+    print(f"ACK -> absorbed: nothing came back in {args.ack_wait:g} s")
+    return 0
 
 
 if __name__ == "__main__":
