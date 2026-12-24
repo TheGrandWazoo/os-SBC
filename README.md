@@ -87,7 +87,9 @@ our builds of them, made against OPNsense's own packages
 
    Then open **System > Firmware > Plugins**, find `os-ksa-repo` (it shows as
    *misconfigured*, because `pkg add` does not tell OPNsense it was chosen)
-   and click **reinstall**. That registers it and records its repository.
+   and click **reinstall**. That registers it with OPNsense. It does not
+   reinstall anything: OPNsense's Reinstall only works for its own
+   packages (see Troubleshooting).
 
 2. Until 1.0 ships, os-sbc exists only on the **devel** track, which is off
    by default so production firewalls only ever see releases
@@ -124,6 +126,21 @@ install `os-sbc`.
   and its dependencies from the KSA repository (**System > Firmware >
   Updates** lists them), or remove os-sbc, kamailio, rtpproxy and openssl35
   first. A firewall already broken this way needs a reinstall or a restore.
+- **Reinstall in System > Firmware does nothing for os-sbc** (or for
+  kamailio, rtpproxy, or any other package from the KSA repository). The
+  progress log shows `Fetching os-sbc.pkg: ... Not Found] failed`, then
+  `Nothing to do` and done. OPNsense's Reinstall runs `opnsense-revert`,
+  which only fetches packages from OPNsense's own mirror, so it can't find
+  third-party packages. The failure is not reported (#121). Reinstall from
+  a shell instead, naming the repository (`KSA` for releases, `KSA-devel`
+  for the devel track):
+
+  ```sh
+  pkg install -f -r KSA-devel os-sbc
+  ```
+
+  That runs the package's install scripts. If the reinstall changed what
+  the SBC runs, it restarts itself once no calls are up, as after an upgrade.
 - **No audio, or SIP from the internet never reaches the SBC.** Check that
   **Firewall > Rules** on the external interface shows the automatic rules
   "os-sbc: SIP" and "os-sbc: media relay". They exist only while the SBC is
