@@ -58,7 +58,8 @@ standing in for the PBX and a carrier. It covers the routing half of I-TRK-1
 (to the PBX trunk port, from the trunk socket), I-TRK-3 (PBX to the default
 trunk), I-NEG-2 (REGISTER from the PBX gets 403), I-SEC-4 (non-PBX LAN
 sender dropped), the Contact rewrite of I-REG-1 (several Contacts,
-`Contact: *`, no user or port, TCP, `sips:` refused) and the routing of
+`Contact: *`, no user or port, TCP, `sips:` refused, no parameters or
+`transport=` only without a Kamailio error, #131) and the routing of
 I-REG-2 (the PBX reaches a registered phone with the phone's own URI).
 Since #57 it also runs S-3: wrong passwords, INVITE failures and 403s ban a
 source, while first challenges, stale nonces and a trunk do not; a ban is

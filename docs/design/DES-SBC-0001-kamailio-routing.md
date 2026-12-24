@@ -403,6 +403,10 @@ The SBC counts the PBX's authentication failures per WAN source instead.
     the SBC, so a `transport=` parameter is moved to `sbct=` and put back
     (at the end of the parameters) in the 200 OK and when the PBX sends to
     the phone.
+  - A Contact with no parameters, or with `transport=` alone, is handled
+    without Kamailio errors (#131): `re.subst` fails on an empty string, so
+    the parameter strip always works on `x;` plus the parameters and drops
+    the `x` after.
   - A `sips:` Contact is refused with 400 until TLS (FR-SBC-SEC-0005). IPv6
     is out of scope for 1.0.
   - Lab and CI evidence: os-SBC #56.
