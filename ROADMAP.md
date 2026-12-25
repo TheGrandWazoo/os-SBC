@@ -72,6 +72,9 @@ several milestones gets an `epic` issue.
 - Live calls page pushed instead of polled: a "Live" checkbox switches the page from its 5-second poll to server-sent events, from a configd stream action fed by Kamailio dialog events (as OPNsense's firewall Live View streams its log); one held connection per open page, read-only users see only what they see today (idea from Kevin, 2026-12-23, not needed yet)
 - "Report a problem" widget in the GUI: gathers what the #63 issue form requires (os-sbc, OPNsense, Kamailio and rtpproxy versions, HA state, a short SIP trace with credentials and numbers removed) so a report never lands as `needs-info` (low priority, Kevin 2026-12-21)
 - Auto-ban attackers into a pf table (fail2ban style), fed by the SBC's own auth-failure bans (#57)
+- Remote-phone allow-list from OPNsense aliases, kept in step when an alias changes (Kevin, 2026-12-25: own network list for beta.1, #103, DES-SBC-0001 4.1.4)
+- Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
+- Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)

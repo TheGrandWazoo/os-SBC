@@ -119,19 +119,20 @@ threats:
     boundary: B1
     stride: [D]
     title: "Flood of REGISTER, INVITE or OPTIONS"
-    mitigation: "pike rate limit plus temporary bans; pf state limits."
+    mitigation: "pike counts requests per WAN source that is neither a trunk nor on the remote-phone allow-list; over the flood limit (default 20 a second) the source joins the same temporary bans as authentication failures, and counts towards the ban-burst alert (DES-SBC-0001 4.1.2)."
     requirements: [FR-SBC-SEC-0001]
     tests: [S-1]
     residual: medium
-    note: "A large distributed flood still saturates the WAN link."
+    note: "Built in beta.1 (#103). A large distributed flood still saturates the WAN link, and an attacker spread over many addresses stays under the limit for each (#51). Forged sources: THR-SBC-0032."
   - id: THR-SBC-0005
     boundary: B1
     stride: [I]
     title: "Scanning and fingerprinting"
-    mitigation: "Silent drop for scanner user agents; generic Server/User-Agent headers."
-    requirements: [FR-SBC-SEC-0002]
-    tests: [S-2]
+    mitigation: "Silent drop for an editable list of scanner user agents, matched case-insensitively on part of the header; with a remote-phone allow-list set, silent drop for every source outside it and the trunks; generic Server/User-Agent headers (DES-SBC-0001 4.1.3, 4.1.4)."
+    requirements: [FR-SBC-SEC-0002, FR-SBC-SEC-0003]
+    tests: [S-2, I-SEC-1]
     residual: low
+    note: "Built in beta.1 (#103). A scanner that changes its User-Agent is not caught by the list; the flood limit and authentication bans still apply to it."
   - id: THR-SBC-0006
     boundary: B1
     stride: [I]
@@ -279,6 +280,15 @@ threats:
     requirements: [FR-SBC-SEC-0010]
     tests: [I-MON-4, T-MON-3]
     residual: low
+  - id: THR-SBC-0032
+    boundary: B1
+    stride: [S, D]
+    title: "Forged UDP sources get a third party's address flood-banned"
+    mitigation: "Trunks and allow-listed networks are never flood-banned; scanner user agents are dropped, not banned, so a forged one bans nobody; bans end after the ban time and can be lifted (DES-SBC-0001 4.1.2, 4.1.3)."
+    requirements: [FR-SBC-SEC-0001, FR-SBC-SEC-0003]
+    tests: [S-1]
+    residual: low
+    note: "Added with #103. A forged flood costs only the forged address's own remote phones, for the ban time. Offices that matter belong on the allow-list."
   - id: THR-SBC-0027
     boundary: B4
     stride: [T, I]

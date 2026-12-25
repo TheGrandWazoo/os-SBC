@@ -64,7 +64,14 @@ I-REG-2 (the PBX reaches a registered phone with the phone's own URI).
 Since #57 it also runs S-3: wrong passwords, INVITE failures and 403s ban a
 source, while first challenges, stale nonces and a trunk do not; a ban is
 listed and lifted with `kamcmd`. Ban expiry is left to the lab, since the
-shortest ban is a minute. Media and calls with SIPp stay in the lab.
+shortest ban is a minute. Since #103 it also runs S-1, S-2 and the CI part of
+I-SEC-1. The enabled fixture sets an allow-list (127.0.0.0/8 and
+198.51.100.64/28, which hold the earlier tests' sources) and a flood limit
+of 20 a second. `tests/sip_flood.py` sends a burst from an unlisted
+address, which gets it banned, and the same burst from the trunk and from a
+listed address, which bans nothing. Scanner User-Agents get no reply, and an
+unlisted address is dropped without being banned. Media and calls with SIPp
+stay in the lab.
 
 **S-3 in the lab** (2026-12-22, os-sbc 1.0.0_117, FreePBX 17). Digest
 REGISTERs for extension 1001 went through the SBC from lab-WAN phone
@@ -347,7 +354,8 @@ tests:
   - {id: I-MON-2, level: integration, proves: [FR-SBC-MON-0003], title: "dashboard widget shows calls and service status"}
   - {id: I-MON-3, level: integration, proves: [FR-SBC-MON-0004], title: "SIP and media log lines appear in the log viewer"}
   - {id: I-MON-5, level: integration, proves: [FR-SBC-SEC-0006], title: "a banned source appears in the live page's ban list until the ban expires"}
-  - {id: I-SEC-1, level: integration, proves: [FR-SBC-SEC-0003], title: "REGISTER from outside the allow-list is dropped"}
+  - {id: I-SEC-1, level: integration, proves: [FR-SBC-SEC-0003], title: "REGISTER from outside the allow-list is dropped",
+     pass_when: "with an allow-list set, REGISTER, INVITE and OPTIONS from a source outside it and the trunks get no reply and one log line per 10 minutes; a listed source registers; a trunk outside the list still reaches the PBX (CI part in check-service.sh, #103; lab: a real phone outside, then inside, the list)"}
   - {id: I-SEC-2, level: integration, proves: [FR-SBC-SEC-0004], title: "no LAN addresses in messages sent to the carrier"}
   - {id: I-SEC-3, level: integration, proves: [FR-SBC-SEC-0005], title: "register and call over TLS"}
   - {id: I-SEC-4, level: integration, proves: [FR-SBC-SEC-0007], title: "requests on the LAN side from any address but the PBX's are dropped"}
@@ -379,8 +387,10 @@ tests:
   - {id: I-COV-1, level: static, proves: [NFR-SBC-0006], title: "tools/check_docs.py coverage check: every must requirement has a test"}
 
   # Security (lab)
-  - {id: S-1, level: security, proves: [FR-SBC-SEC-0001], title: "flood from one source is banned; other sources unaffected"}
-  - {id: S-2, level: security, proves: [FR-SBC-SEC-0002], title: "scanner user agents get no response"}
+  - {id: S-1, level: security, proves: [FR-SBC-SEC-0001], title: "flood from one source is banned; other sources unaffected",
+     pass_when: "a burst well over the flood limit from one unlisted source gets it banned: no reply, listed in the live ban list, one ban ALERT line; the same burst from a trunk or a listed source bans nothing; another source is still answered; the ban ends after the ban time (CI: all but expiry, check-service.sh with tests/sip_flood.py, #103; lab: sipp or sip_flood.py, including expiry)"}
+  - {id: S-2, level: security, proves: [FR-SBC-SEC-0002], title: "scanner user agents get no response",
+     pass_when: "OPTIONS and REGISTER with User-Agent friendly-scanner, or SIPVicious in other letter case, get no reply and the source is not banned; the same request with a phone's User-Agent is answered (CI part in check-service.sh, #103; lab: sipvicious svmap against the WAN address)"}
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
      pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh; lab: all including expiry, against FreePBX 17, passed 2026-12-22)"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
