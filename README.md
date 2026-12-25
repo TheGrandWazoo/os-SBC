@@ -85,11 +85,13 @@ our builds of them, made against OPNsense's own packages
    pkg add https://thegrandwazoo.github.io/opnsense-repo/os-ksa-repo.pkg
    ```
 
-   Then open **System > Firmware > Plugins**, find `os-ksa-repo` (it shows as
-   *misconfigured*, because `pkg add` does not tell OPNsense it was chosen)
-   and click **reinstall**. That registers it with OPNsense. It does not
-   reinstall anything: OPNsense's Reinstall only works for its own
-   packages (see Troubleshooting).
+   **System > Firmware > Plugins** now lists `os-ksa-repo` as
+   *misconfigured*, because `pkg add` does not tell OPNsense it was chosen.
+   On **System > Firmware > Status**, click **Resolve plugin conflicts**
+   (next to Audit; it shows only while there is a conflict) and choose
+   **Reset all local conflicts**. That registers every installed plugin
+   with OPNsense. (Reinstall on the Packages tab also clears it, but it
+   can't reinstall KSA packages; see Troubleshooting.)
 
 2. Until 1.0 ships, os-sbc exists only on the **devel** track, which is off
    by default so production firewalls only ever see releases
