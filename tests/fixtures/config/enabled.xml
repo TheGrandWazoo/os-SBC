@@ -30,6 +30,7 @@
              use (127.0.0.1, 198.51.100.66 to .81); the trunk, 198.51.100.5,
              is outside it on purpose. -->
         <flood_limit>20</flood_limit>
+        <scanner_drop>1</scanner_drop>
         <scanner_agents>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</scanner_agents>
         <phone_networks>127.0.0.0/8,198.51.100.64/27</phone_networks>
       </security>

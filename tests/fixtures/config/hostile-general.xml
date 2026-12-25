@@ -30,6 +30,7 @@
         <ban_burst>5;PWNED</ban_burst>
         <auth_burst>20&#10;PWNED</auth_burst>
         <flood_limit>20;PWNED</flood_limit>
+        <scanner_drop>0; PWNED</scanner_drop>
         <scanner_agents>friendly-scanner,sip") || PWNED("</scanner_agents>
         <phone_networks>203.0.113.0/24") PWNED</phone_networks>
       </security>

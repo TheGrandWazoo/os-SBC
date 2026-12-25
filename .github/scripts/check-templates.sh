@@ -98,7 +98,7 @@ grep -qF '$(ua{s.tolower}) =~ "friendly-scanner|sipvicious|sipcli|sip-scan|iwar|
     fail "kamailio.cfg scanner User-Agent match"
 grep -qF 'is_in_subnet("$si", "127.0.0.0/8")' "${K}" && grep -qF 'is_in_subnet("$si", "198.51.100.64/27")' "${K}" ||
     fail "kamailio.cfg remote-phone allow-list"
-grep -qF 'not on the remote-phone allow-list' "${K}" || fail "kamailio.cfg does not drop sources outside the allow-list"
+grep -qF '$var(drop_kind) = "unlisted";' "${K}" || fail "kamailio.cfg does not drop sources outside the allow-list"
 grep -qF 'after a flood of more than 20 requests a second' "${K}" || fail "kamailio.cfg flood ban"
 [ "$(grep -c 'route(BAN_BURST);' "${K}")" -eq 2 ] || fail "kamailio.cfg flood and authentication bans do not both count towards ban-burst"
 "${PY}" - "${K}" <<'ORDER' || fail "kamailio.cfg screening order"
@@ -176,6 +176,14 @@ grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did 
 grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
 grep -qF '    $sht(sbcctl=>outbound_block) = 0;' "${HG}" || fail "an invalid kill-switch value did not leave it off"
 grep -qF 'modparam("pike", "reqs_density_per_unit", 40)' "${HG}" || fail "an invalid flood limit did not fall back to 20"
+SO="${OUT}/scanners-off/usr/local/etc/kamailio/kamailio.cfg"
+grep -qF 'route(WAN_SCREEN);' "${SO}" || fail "scanners-off kamailio.cfg does not screen WAN requests"
+if grep -qF '$(ua{s.tolower})' "${SO}"; then
+    fail "Drop SIP scanners off still renders the User-Agent check"
+fi
+if grep -qF '$var(drop_kind) = "unlisted";' "${SO}"; then
+    fail "an empty allow-list still drops phones"
+fi
 HT_P="${OUT}/hostile-trunks/usr/local/etc/kamailio/sbc-policy/trunks"
 [ "$(grep -c . "${HT_P}")" -eq 3 ] || fail "hostile prefixes reached the trunks policy"
 grep -qxF '1:001+53:deny' "${HT_P}" && grep -qxF '2:001+44:allow' "${HT_P}" || fail "valid prefixes of Carrier C were dropped"
@@ -210,7 +218,7 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
 #!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
-for CFG in "${K}" "${HG}" "${HT}"; do
+for CFG in "${K}" "${HG}" "${HT}" "${SO}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

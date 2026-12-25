@@ -411,7 +411,9 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   `sip-scan`, `iWar`, `sundayddr`, `VaxSIPUserAgent`, `SIVuS`, `pplsip`.
   Kamailio's sample config drops the first two, `sipcli` and
   `VaxSIPUserAgent`. The rest are well-known SIP scanning tools. The list
-  is editable, and an empty list turns the check off.
+  is editable. **Drop SIP scanners** (on by default) turns the check off.
+  The list can't be emptied to do that, because OPNsense's model lint only
+  allows a default on a required field.
 - **Not a ban:** the source is not banned, because a forged packet with
   such a User-Agent would otherwise ban its forged address. Dropping
   each request is cheap.

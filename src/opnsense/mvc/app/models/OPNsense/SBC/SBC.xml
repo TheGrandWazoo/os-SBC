@@ -111,8 +111,13 @@
                 <MaximumValue>1000</MaximumValue>
                 <ValidationMessage>Choose between 1 and 1000 requests a second.</ValidationMessage>
             </flood_limit>
+            <scanner_drop type="BooleanField">
+                <Default>1</Default>
+                <Required>Y</Required>
+            </scanner_drop>
             <scanner_agents type="CSVListField">
                 <Default>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</Default>
+                <Required>Y</Required>
                 <Mask>/^[A-Za-z0-9 ._\/-]{2,64}$/</Mask>
                 <MaskPerItem>Y</MaskPerItem>
                 <ValidationMessage>Enter User-Agent text of 2 to 64 letters, digits, spaces, dots, slashes, underscores or hyphens, such as friendly-scanner.</ValidationMessage>
