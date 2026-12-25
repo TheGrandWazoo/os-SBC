@@ -205,6 +205,51 @@ echo "${BANS}" | grep -q '198\.51\.100\.66' || fail "kamcmd htable.dump ipban do
 if echo "${BANS}" | grep -qE '198\.51\.100\.(5|67)([^0-9]|$)'; then
     fail "a trunk, a first challenge or a stale nonce led to a ban"
 fi
+echo ">>> Scanners, remote-phone allow-list and flood bans (S-2, I-SEC-1, S-1; #103, DES-SBC-0001 4.1.2 to 4.1.4)"
+# The enabled fixture lists 127.0.0.0/8 and 198.51.100.64/27; the trunk
+# (198.51.100.5) and 198.51.100.120 to .122 are outside the list.
+flood() { "${PY}" "${SRC}/tests/sip_flood.py" --host 127.0.0.1 --port 5070 "$@"; }
+for A in 70 120 121; do
+    ifconfig lo0 alias "198.51.100.${A}/32"
+done
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --header 'User-Agent: friendly-scanner' \
+    --expect none --timeout 2 || fail "a scanner User-Agent was answered"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --header 'User-Agent: SIPVicious 0.3.4' \
+    --expect none --timeout 2 || fail "a scanner User-Agent in other letter case was answered"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --header 'User-Agent: MicroSIP/3.21.3' \
+    --expect 200 || fail "a phone's User-Agent was dropped, or the scanner check banned its source"
+for M in OPTIONS REGISTER INVITE; do
+    probe --host 127.0.0.1 --port 5070 --method "${M}" --bind 198.51.100.121 --expect none --timeout 2 ||
+        fail "${M} from outside the allow-list was answered"
+done
+probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 198.51.100.70 --expect 200 ||
+    fail "a phone on the allow-list could not register"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.5 --expect 200 ||
+    fail "a trunk outside the allow-list was dropped"
+flood --bind 198.51.100.120 || fail "sip_flood.py"
+flood --bind 198.51.100.70 || fail "sip_flood.py"
+flood --bind 198.51.100.5 || fail "sip_flood.py"
+sleep 1
+BANS="$(kc htable.dump ipban)"
+echo "${BANS}"
+echo "${BANS}" | grep -q '198\.51\.100\.120' || fail "a flood from outside the allow-list was not banned"
+if echo "${BANS}" | grep -qE '198\.51\.100\.(5|70|121)([^0-9]|$)|127\.0\.0\.1([^0-9]|$)'; then
+    fail "a trunk, a listed source, a dropped source or a scanner was banned"
+fi
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.70 --expect 200 ||
+    fail "a flood from a listed source got it dropped"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --bind 198.51.100.5 --expect 200 ||
+    fail "a flood from a trunk got it dropped"
+probe --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "a flood ban affected another source"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc: banned 198.51.100.120 for 30 minutes after a flood of more than 20 requests a second' "${ALERT_LOG}" ||
+        fail "the flood ban was not logged"
+    [ "$(grep -c 'os-sbc: dropped [A-Z]* from 198.51.100.121:[0-9]*, not on the remote-phone allow-list' "${ALERT_LOG}")" -eq 1 ] ||
+        fail "drops outside the allow-list were not logged exactly once"
+    [ "$(grep -c "os-sbc: dropped [A-Z]* from 127.0.0.1:[0-9]*, a scanner's User-Agent" "${ALERT_LOG}")" -eq 1 ] ||
+        fail "scanner drops were not logged exactly once"
+fi
 echo ">>> Live view helper against this Kamailio (T-MON-1, DES-SBC-0003)"
 live() { "${PY}" "${SCRIPTS}/live.py" "$@" --config "${SRC}/tests/fixtures/config/enabled.xml"; }
 LIVE_BANS="$(live bans)" || fail "live.py bans"
@@ -216,12 +261,12 @@ import json, sys, time
 bans, stats, calls = (json.loads(a) for a in sys.argv[1:4])
 banned = {b["address"]: b for b in bans["bans"]}
 assert bans["status"] == "ok" and bans["ban_minutes"] == 30, bans
-assert {"198.51.100.66", "198.51.100.68", "198.51.100.69"} <= set(banned), banned
+assert {"198.51.100.66", "198.51.100.68", "198.51.100.69", "198.51.100.120"} <= set(banned), banned
 for ban in banned.values():
     assert abs(ban["since"] - time.time()) < 600 and ban["until"] == ban["since"] + 1800, ban
 assert stats["kamailio"] == "running" and stats["rtpproxy"] == "running", stats
 s = stats["stats"]
-assert s["banned_sources"] >= 3 and s["active_calls"] == 0 and s["sip_requests"] > 0, s
+assert s["banned_sources"] >= 4 and s["active_calls"] == 0 and s["sip_requests"] > 0, s
 # Four INVITEs failed (486: trunk, phone, the #122 ACK check, PBX to phone) and three were challenged (401), which are not failures.
 assert s["failed_calls"] == 4, s
 assert calls == {"status": "ok", "total": 0, "calls": []}, calls

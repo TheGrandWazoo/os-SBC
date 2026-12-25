@@ -86,6 +86,32 @@ grep -qF 'modparam("jsonrpcs", "fifo_mode", 0600)' "${K}" || fail "kamailio.cfg 
 grep -qF '$var(trunk_uuid) = "11111111-2222-3333-4444-555555555555";' "${K}" || fail "kamailio.cfg trunk A UUID"
 grep -qF 'update_stat("sbc:challenged_invites", "+1");' "${K}" || fail "kamailio.cfg challenged INVITE counter"
 grep -qF '$sht(ipban=>$si) = $Ts;' "${K}" || fail "kamailio.cfg bans do not store their start time"
+# Flood bans, scanner drop and the remote-phone allow-list (#103, DES-SBC-0001
+# 4.1.2 to 4.1.4): 20 requests a second in 2-second units, the default
+# scanner list lowercased with dots escaped, the fixture's two networks, all
+# screened before max-forwards and never for trunks.
+grep -qF 'loadmodule "pike.so"' "${K}" || fail "kamailio.cfg does not load pike"
+grep -qF 'modparam("pike", "sampling_time_unit", 2)' "${K}" || fail "kamailio.cfg pike sampling unit"
+grep -qF 'modparam("pike", "reqs_density_per_unit", 40)' "${K}" || fail "kamailio.cfg flood limit"
+grep -qF 'modparam("htable", "htable", "dropped=>size=8;autoexpire=600;updateexpire=0;")' "${K}" || fail "kamailio.cfg drop-log table"
+grep -qF '$(ua{s.tolower}) =~ "friendly-scanner|sipvicious|sipcli|sip-scan|iwar|sundayddr|vaxsipuseragent|sivus|pplsip")' "${K}" ||
+    fail "kamailio.cfg scanner User-Agent match"
+grep -qF 'is_in_subnet("$si", "127.0.0.0/8")' "${K}" && grep -qF 'is_in_subnet("$si", "198.51.100.64/27")' "${K}" ||
+    fail "kamailio.cfg remote-phone allow-list"
+grep -qF 'not on the remote-phone allow-list' "${K}" || fail "kamailio.cfg does not drop sources outside the allow-list"
+grep -qF 'after a flood of more than 20 requests a second' "${K}" || fail "kamailio.cfg flood ban"
+[ "$(grep -c 'route(BAN_BURST);' "${K}")" -eq 2 ] || fail "kamailio.cfg flood and authentication bans do not both count towards ban-burst"
+"${PY}" - "${K}" <<'ORDER' || fail "kamailio.cfg screening order"
+import sys
+cfg = open(sys.argv[1]).read()
+start = cfg.index('route[WAN_SCREEN] {')
+body = cfg[start:cfg.index('\n}\n', start)]
+# Trunks first, then scanners, then the flood check, then the allow-list.
+order = ['route(TRUNK_SOURCE);', '$(ua{s.tolower})', 'pike_check_req()', '$var(drop_kind) = "unlisted";']
+assert [body.index(x) for x in order] == sorted(body.index(x) for x in order), body
+reqinit = cfg[cfg.index('route[REQINIT] {'):]
+assert reqinit.index('route(WAN_SCREEN);') < reqinit.index('mf_process_maxfwd_header')
+ORDER
 
 # Toll fraud (DES-SBC-0004; T-FRAUD-2): the fixture's trunk A has small
 # limits and prefix lists, and every rendered policy file must parse
@@ -128,7 +154,8 @@ for FIXTURE in "${OUT}"/*/usr/local/etc/kamailio/sbc-policy; do
 done
 
 echo ">>> Hostile input (T-CFG-6)"
-if grep -rn PWNED "${OUT}"/hostile-*; then
+# Case-insensitive: scanner strings are lowercased when rendered (#103).
+if grep -rni PWNED "${OUT}"/hostile-*; then
     fail "a hostile value reached a generated file"
 fi
 rm -f /tmp/os-sbc-PWNED
@@ -148,6 +175,7 @@ grep -q 'no PBX address is configured' "${HG}" || fail "an invalid PBX address d
 grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did not fall back to 5060"
 grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
 grep -qF '    $sht(sbcctl=>outbound_block) = 0;' "${HG}" || fail "an invalid kill-switch value did not leave it off"
+grep -qF 'modparam("pike", "reqs_density_per_unit", 40)' "${HG}" || fail "an invalid flood limit did not fall back to 20"
 HT_P="${OUT}/hostile-trunks/usr/local/etc/kamailio/sbc-policy/trunks"
 [ "$(grep -c . "${HT_P}")" -eq 3 ] || fail "hostile prefixes reached the trunks policy"
 grep -qxF '1:001+53:deny' "${HT_P}" && grep -qxF '2:001+44:allow' "${HT_P}" || fail "valid prefixes of Carrier C were dropped"
@@ -157,6 +185,12 @@ grep -qF '$var(hours_action) = 2;' "${HT}" &&
     fail "hostile business hours did not fall back to the default window"
 grep -qF '    $sht(sbcctl=>outbound_block) = 1;' "${HT}" || fail "the kill switch set on did not start Kamailio blocked"
 grep -qF 'is_in_subnet("$si", "198.51.100.7/32")' "${HT}" || fail "the valid network of Carrier C was dropped"
+grep -qF 'modparam("pike", "reqs_density_per_unit", 40)' "${HT}" || fail "a flood limit over 1000 did not fall back to 20"
+grep -qF '$(ua{s.tolower}) =~ "friendly-scanner|iwar")' "${HT}" || fail "hostile scanner strings were not left out"
+grep -qF 'is_in_subnet("$si", "203.0.113.0/24")' "${HT}" || fail "the valid allow-list network was dropped"
+if grep -qF '10.9.9.0/24' "${HT}"; then
+    fail "kamailio.cfg includes a hostile allow-list network"
+fi
 grep -qF 'if ($var(host) == "198.51.100.7") {' "${HT}" || fail "Carrier C was dropped"
 grep -qF '$var(limit_conc) = 10;' "${HT}" && grep -qF '$var(limit_hour) = 60;' "${HT}" &&
     grep -qF '$var(allow_intl) = 0;' "${HT}" || fail "invalid trunk limits did not fall back to the defaults"

@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- Minimal OPNsense config for template tests: SBC enabled, WAN vtnet0, LAN vtnet1,
-     double NAT (advertised address), ban settings, a PBX and two trunks. Trunk A has
+     double NAT (advertised address), ban, flood and scanner settings, a remote-phone allow-list, a PBX and two trunks. Trunk A has
      small toll-fraud limits and prefix lists for the CI service test (DES-SBC-0004). Documentation addresses only. -->
 <opnsense>
   <interfaces>
@@ -26,6 +26,12 @@
         <ban_time>30</ban_time>
         <ban_burst>2</ban_burst>
         <auth_burst>6</auth_burst>
+        <!-- #103: the allow-list holds every WAN source the other CI checks
+             use (127.0.0.1, 198.51.100.66 to .81); the trunk, 198.51.100.5,
+             is outside it on purpose. -->
+        <flood_limit>20</flood_limit>
+        <scanner_agents>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</scanner_agents>
+        <phone_networks>127.0.0.0/8,198.51.100.64/27</phone_networks>
       </security>
       <pbx>
         <address>192.0.2.20</address>

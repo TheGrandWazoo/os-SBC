@@ -66,7 +66,7 @@ source, while first challenges, stale nonces and a trunk do not; a ban is
 listed and lifted with `kamcmd`. Ban expiry is left to the lab, since the
 shortest ban is a minute. Since #103 it also runs S-1, S-2 and the CI part of
 I-SEC-1. The enabled fixture sets an allow-list (127.0.0.0/8 and
-198.51.100.64/28, which hold the earlier tests' sources) and a flood limit
+198.51.100.64/27, which hold the earlier tests' sources) and a flood limit
 of 20 a second. `tests/sip_flood.py` sends a burst from an unlisted
 address, which gets it banned, and the same burst from the trunk and from a
 listed address, which bans nothing. Scanner User-Agents get no reply, and an

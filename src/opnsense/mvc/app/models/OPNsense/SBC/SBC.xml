@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.6.0</version>
+    <version>1.7.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -102,6 +102,26 @@
                 <MaximumValue>10000</MaximumValue>
                 <ValidationMessage>Choose between 1 and 10000 failures.</ValidationMessage>
             </auth_burst>
+            <!-- Flood bans, scanner drop and the remote-phone allow-list
+                 (FR-SBC-SEC-0001..0003, #103, DES-SBC-0001 4.1.2 to 4.1.4). -->
+            <flood_limit type="IntegerField">
+                <Default>20</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>1000</MaximumValue>
+                <ValidationMessage>Choose between 1 and 1000 requests a second.</ValidationMessage>
+            </flood_limit>
+            <scanner_agents type="CSVListField">
+                <Default>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</Default>
+                <Mask>/^[A-Za-z0-9 ._\/-]{2,64}$/</Mask>
+                <MaskPerItem>Y</MaskPerItem>
+                <ValidationMessage>Enter User-Agent text of 2 to 64 letters, digits, spaces, dots, slashes, underscores or hyphens, such as friendly-scanner.</ValidationMessage>
+            </scanner_agents>
+            <phone_networks type="NetworkField">
+                <AsList>Y</AsList>
+                <AddressFamily>ipv4</AddressFamily>
+                <ValidationMessage>Enter IPv4 addresses or networks, such as 203.0.113.0/24.</ValidationMessage>
+            </phone_networks>
         </security>
         <pbx>
             <address type="NetworkField">
