@@ -1,0 +1,27 @@
+<?xml version="1.0"?>
+<!-- #103 (DES-SBC-0001 4.1.3): a valid PBX with "Drop SIP scanners" off, so no
+     User-Agent check is rendered whatever the list holds. Documentation
+     addresses only. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.7.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+      </general>
+      <security>
+        <scanner_drop>0</scanner_drop>
+        <scanner_agents>friendly-scanner,sipvicious</scanner_agents>
+      </security>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+      </pbx>
+    </SBC>
+  </OPNsense>
+</opnsense>

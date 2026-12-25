@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <!-- Template test T-CFG-6 (NFR-SBC-0007): a valid PBX and hostile values in every
-     trunk field. Each carries the marker PWNED; none may reach a generated file.
+     trunk field, and in the scanner list and allow-list. Each carries the marker PWNED; none may reach a generated file.
      Trunks with a hostile address are left out; Carrier C stays, with only its
      valid network. -->
 <opnsense>
@@ -20,6 +20,13 @@
         <!-- A valid "on": Kamailio starts with the kill switch on (#102). -->
         <outbound_block>1</outbound_block>
       </general>
+      <!-- #103: hostile scanner strings and allow-list networks next to
+           valid ones; only friendly-scanner, iWar and 203.0.113.0/24 stay. -->
+      <security>
+        <flood_limit>99999</flood_limit>
+        <scanner_agents>friendly-scanner,x" =~ ".*PWNED,sipcli&#10;PWNED,Evil|PWNED,iWar</scanner_agents>
+        <phone_networks>203.0.113.0/24,10.9.9.0/24"); PWNED("</phone_networks>
+      </security>
       <pbx>
         <address>192.0.2.20</address>
         <port>5060</port>

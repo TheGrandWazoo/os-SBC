@@ -125,6 +125,15 @@ qualify_frequency=60
 wrote it. Keep the PBX's own NAT handling off for traffic from the SBC: the
 SBC is on the LAN and does the NAT work.
 
+**If your remote phones only work from known places** (offices, staff with
+fixed home addresses), list those public addresses or networks under
+Services > SBC > General > Security > **Remote-phone networks**. Anything
+else that is not one of your carriers then gets no answer at all, which
+keeps password guessers away from the PBX. Listed networks are also never
+flood-banned, so a whole office re-registering after a power cut is safe.
+Wrong passwords still ban them. Leave the list empty if phones roam (mobile
+data, hotels).
+
 ### 3. Let the SBC through the PBX's own bans
 
 Every request from the internet reaches the PBX from `SBC_LAN`. If the PBX
@@ -226,6 +235,21 @@ is the last check before the carrier, not the only one.
 
   Fix the phone's password first, or it is banned again after the next
   few tries. A phone's first login challenge and a stale nonce never count.
+  `os-sbc: banned ADDRESS ... after a flood` means the address sent more
+  requests a second than the **Flood limit**. That happens with many phones
+  behind one NAT starting at once: add that network to **Remote-phone
+  networks**, or raise the limit.
+- **A remote phone gets no answer at all, and its address is not banned:**
+  look in **Services > SBC > Log File** for `os-sbc: dropped ... from
+  ADDRESS` (logged once every 10 minutes per address):
+  - `not on the remote-phone allow-list`: add the phone's public address or
+    network to **Remote-phone networks**, or empty the list;
+  - `a scanner's User-Agent`: the phone's User-Agent contains one of the
+    **Scanner User-Agents** entries. Remove that entry, or change the
+    phone's User-Agent.
+
+  These lines are at level informational: if the log viewer is filtered by
+  level, include it.
 - **A remote phone registers and calls connect, but it hears nothing
   (often on mobile data, or behind a particular firewall):** its NAT changes
   the RTP port, and os-sbc sends audio to the port in the phone's SDP

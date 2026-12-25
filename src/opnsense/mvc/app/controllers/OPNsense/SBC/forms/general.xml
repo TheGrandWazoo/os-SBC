@@ -108,6 +108,34 @@
         <help>Log an "os-sbc ALERT auth-burst" line when this many wrong passwords arrive within 10 minutes from all addresses together: a guessing attack spread over many addresses stays under each one's ban limit.</help>
     </field>
     <field>
+        <id>sbc.security.flood_limit</id>
+        <label>Flood limit (requests a second)</label>
+        <type>text</type>
+        <help>Ban an internet address that sends more SIP requests than this, for the ban time above. The limit is approximate: up to three times this many may pass first. One phone sends a few a second at most; scanners send hundreds. Your carriers and the remote-phone networks below are never flood-banned.</help>
+    </field>
+    <field>
+        <id>sbc.security.scanner_drop</id>
+        <label>Drop SIP scanners</label>
+        <type>checkbox</type>
+        <help>Give no answer at all to requests from known SIP scanners, recognised by the User-Agents below. Scanners learn nothing, not even that a SIP service is here. The address is not banned.</help>
+    </field>
+    <field>
+        <id>sbc.security.scanner_agents</id>
+        <label>Scanner User-Agents</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>A request whose User-Agent contains any of these, in any letter case, is dropped while Drop SIP scanners is on. If one of your phones matches, remove that entry.</help>
+    </field>
+    <field>
+        <id>sbc.security.phone_networks</id>
+        <label>Remote-phone networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Optional: the only internet addresses or networks remote phones may use, such as your offices' public addresses. Anything else that is not one of your carriers gets no answer. These networks are never flood-banned, but wrong passwords still ban them. Leave empty to let phones in from anywhere.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>PBX</label>
     </field>

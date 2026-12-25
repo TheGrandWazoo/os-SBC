@@ -11,7 +11,7 @@ related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, R
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120).
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -261,7 +261,7 @@ both would bind the same socket. Only UDP is relayed to the PBX for now.
 
 ```mermaid
 flowchart TD
-    A[Request received] --> B[REQINIT<br/>bans, flood, scanners,<br/>max-forwards, sanity]
+    A[Request received] --> B[REQINIT<br/>bans, scanners, flood,<br/>allow-list, max-forwards,<br/>sanity]
     B -->|dropped| X[exit silently]
     B --> C{CANCEL?}
     C -->|yes| C1[media teardown, t_relay] --> Z[exit]
@@ -275,7 +275,7 @@ flowchart TD
     G -->|no| G2[TO_TRUNK]
     F -->|no, from WAN| H{source is a trunk?}
     H -->|yes| H1[$du = PBX trunk port]
-    H -->|no: remote phone| H2[allow-list check,<br/>$du = PBX port]
+    H -->|no: remote phone| H2[$du = PBX port]
     G1 --> M[MEDIA, dlg_manage, RELAY]
     G2 --> M
     H1 --> M
@@ -284,13 +284,22 @@ flowchart TD
 
 ### 4.1 REQINIT (all requests)
 
-For traffic received on the WAN only:
+For traffic received on the WAN only, in this order (#103):
 
-- Drop sources in the ban table (`htable` `ipban`, auto-expiring).
-- Flood check with `pike`; a source over the limit is added to `ipban`
-  (FR-SBC-SEC-0001).
-- Drop known scanner user agents silently (FR-SBC-SEC-0002). Silent drop gives
-  scanners nothing to learn from.
+1. Drop sources in the ban table (`htable` `ipban`, auto-expiring).
+2. Find out whether the source is a trunk (`route(TRUNK_SOURCE)`, section
+   4.4). **Trunk sources skip steps 3 to 5.** A carrier is never dropped or
+   banned by these checks, since that would stop inbound calls.
+3. Drop known scanner user agents silently (section 4.1.3).
+4. Flood check with `pike`, except for sources on the remote-phone
+   allow-list. A source over the limit goes into `ipban` (section 4.1.2).
+5. When the allow-list is set, drop sources outside it silently
+   (section 4.1.4).
+
+Silent means no reply at all: a scanner learns nothing, not even that a
+SIP service is there. The flood check comes before the allow-list check,
+so a source outside the list that floods is banned (and shows in the ban
+list) instead of being dropped request by request.
 
 For all traffic: `maxfwd` check (483), `sanity_check`, and answer
 `OPTIONS` addressed to the SBC itself with 200 (trunk keepalives), but only
@@ -321,7 +330,11 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   usually authenticate.
 - **Phones behind one NAT share a ban.** One phone with a wrong password
   bans the whole office's address. Allow-listed phone networks
-  (FR-SBC-SEC-0003, beta.1) are the place to exempt a known office.
+  (FR-SBC-SEC-0003) are **not** exempt from these bans (decided
+  2026-12-25, #103): password guessing from a listed network is still
+  stopped. They are exempt from flood bans only (section 4.1.2). The fix
+  for a banned office is to lift the ban (RB-SBC-0004) and correct the
+  phone.
 - **Counting:** `htable` `authfail`, keyed by source address. Its
   `autoexpire` is the window (M minutes) and `updateexpire=0`, so the
   window starts at the first failure and is not extended by later ones.
@@ -354,6 +367,92 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   REGISTERs was never banned, and a one-minute ban expired on time
   (TST-SBC-0001).
 
+#### 4.1.2 Flood bans (FR-SBC-SEC-0001, #103)
+
+- **What:** `pike` counts requests per WAN source address, including
+  retransmissions and requests inside a dialog. `sampling_time_unit` is 2
+  seconds, and `reqs_density_per_unit` is twice the setting, so the
+  setting reads as requests per second. It is approximate: pike's docs
+  put the real trip point for IPv4 between one and three times the
+  density, lower for an address it already holds (`remove_latency`, 120
+  seconds by default). When `pike_check_req()` fails (-2 on first
+  detection, -1 after), the
+  source goes into `ipban` with `$Ts`, like an authentication ban. One
+  ban time covers both kinds, and both show in the live ban list
+  (DES-SBC-0003 section 5).
+- **Who is checked:** WAN sources that are neither a trunk nor on the
+  remote-phone allow-list. A listed office is exempt (decided 2026-12-25):
+  fifty phones re-registering after a power cut, each challenged once,
+  would trip any limit low enough to matter. Requests from the LAN are
+  never checked.
+- **Logging and alerts:** the ban is logged once, at alert level
+  (`os-sbc: banned <address> for N minutes after a flood of more than R
+  requests a second`), and counts towards the ban-burst alert
+  (DES-SBC-0004 section 7). `pike_log_level` stays at Kamailio's default
+  of warning, so pike's own line is logged too.
+- **Setting:** Services > SBC > General > Security > Flood limit (requests
+  per second from one address, default 20, from 1 to 1000). One phone
+  sends a few at most, so 20 leaves room for a small office behind one
+  NAT and still bans a scanner, which sends hundreds a second.
+- **Limits:** this is not volumetric DDoS protection: the packets still
+  reach the firewall and Kamailio, and a flood spread over many
+  addresses stays under the limit for each one (THR-SBC-0004, #51). UDP
+  sources can be forged, so an attacker can get a third party's address
+  banned. Trunks and listed networks cannot be banned this way, and
+  other bans only cost the forged address's own phones, for the ban
+  time.
+
+#### 4.1.3 Scanner user agents (FR-SBC-SEC-0002, #103)
+
+- **What:** a request whose `User-Agent` contains one of the listed
+  strings, in any letter case, is dropped without a reply. Matching is
+  on part of the header: `sipvicious` matches `sipvicious 0.3.4`.
+- **Default list:** `friendly-scanner`, `sipvicious`, `sipcli`,
+  `sip-scan`, `iWar`, `sundayddr`, `VaxSIPUserAgent`, `SIVuS`, `pplsip`.
+  Kamailio's sample config drops the first two, `sipcli` and
+  `VaxSIPUserAgent`. The rest are well-known SIP scanning tools. The list
+  is editable. **Drop SIP scanners** (on by default) turns the check off.
+  The list can't be emptied to do that, because OPNsense's model lint only
+  allows a default on a required field.
+- **Not a ban:** the source is not banned, because a forged packet with
+  such a User-Agent would otherwise ban its forged address. Dropping
+  each request is cheap.
+- **Logging:** one line at info level per source every 10 minutes
+  (`htable` `dropped`, keyed by kind and address). Scanners send a great
+  many requests, and a line for each would flood the log.
+- **Rendering:** each string must match `^[A-Za-z0-9 ._/-]{2,64}$` or it
+  is left out (NFR-SBC-0007). The template lowercases it and writes `.`
+  as `[.]`, so no other character in it is special to the regular
+  expression. Kamailio compares it with `$(ua{s.tolower})`.
+- **Limits:** a scanner that changes its User-Agent is not caught here.
+  The flood limit and authentication bans still apply to it.
+
+#### 4.1.4 Remote-phone allow-list (FR-SBC-SEC-0003, #103)
+
+- **What:** an optional list of networks that remote phones may use.
+  When it is set, any WAN request from a source that is neither a trunk
+  nor in the list is dropped silently: REGISTER, INVITE, OPTIONS and
+  requests inside a dialog alike. An empty list (the default) lets
+  phones in from anywhere, as before.
+- **Silent drop** (decided 2026-12-25), the same as for banned sources
+  and scanners: a 403 would tell a scanner that a SIP service is there.
+  A phone outside the list sees only a timeout, so the drop is logged
+  (`os-sbc: dropped <method> from <address>, not on the remote-phone
+  allow-list`) once per source every 10 minutes, the same way as
+  scanners.
+- **Its own list, not OPNsense aliases** (decided 2026-12-25). The list
+  is a NetworkField on Services > SBC > General > Security, like a
+  trunk's inbound networks. Host and Network aliases would only be
+  expanded when the SBC is applied, so editing an alias later would
+  silently leave the SBC on the old list. URL-table and GeoIP aliases
+  can't be expanded into a config file at all. Alias support is in the
+  roadmap's parking lot.
+- **Effect on bans:** listed sources are exempt from flood bans (section
+  4.1.2), but not from authentication bans (section 4.1.1).
+- **With the automatic firewall rules:** pf still lets SIP in from
+  anywhere. Admins who want pf to refuse unlisted sources turn the
+  automatic rules off and write their own (section 8).
+
 ### 4.2 Within-dialog requests (To-tag present)
 
 - `loose_route()`. If it succeeds and the request came from the LAN with an
@@ -378,7 +477,8 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 ### 4.3 REGISTER (FR-SBC-REG-0001)
 
 - Only accepted on the WAN side. A REGISTER received on the LAN gets 403.
-- Optional allow-list of phone source networks (FR-SBC-SEC-0003).
+- Optional allow-list of phone source networks (FR-SBC-SEC-0003): checked
+  in REQINIT for every WAN request (section 4.1.4).
 - **Contact rewrite** (ADR-SBC-0008, confirmed in RES-SBC-0002). Each
   Contact becomes
   `<sip:USER@SBC_INT_IP:PORT;alias=SRC_IP~SRC_PORT~PROTO;sbco=HOST~PORT;ORIGINAL_URI_PARAMS>;ORIGINAL_HEADER_PARAMS`:
@@ -432,7 +532,7 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    socket matters, not the destination port (confirmed 2026-12-21).
 3. **Not a trunk** (a remote phone): allow-list check, `$du` = PBX at the
    phone port. The PBX challenges the INVITE. (#55 sends these to the PBX;
-   the allow-list check comes with FR-SBC-SEC-0003.)
+   the allow-list check, #103, runs earlier, in REQINIT: section 4.1.4.)
 4. Strip any `Route` headers the caller pre-loaded. WAN requests are never
    source-routed.
 
@@ -603,8 +703,10 @@ same as core's IPsec rules, so a block rule written by hand still wins.
 Applying the SBC settings reloads the firewall (`invokeFirewallReload()`).
 The SIP rule is UDP only until Kamailio listens on TCP (#55).
 
-- pass UDP and TCP to (self) on the SIP port, from any source or from the
-  allow-list plus trunk networks;
+- pass UDP and TCP to (self) on the SIP port, from any source. The
+  remote-phone allow-list is checked by Kamailio (section 4.1.4), not pf
+  (#103). Limiting this rule to the allow-list plus the trunk networks
+  needs a generated pf table and is in the roadmap's parking lot;
 - pass UDP to (self) on the relay range, from any source.
 
 No rules for the PBX side. OPNsense's original LAN interface allows the
