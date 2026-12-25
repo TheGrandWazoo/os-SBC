@@ -79,7 +79,7 @@ several milestones gets an `epic` issue.
 - DDoS resilience beyond per-source bans: trunk traffic first, global rate cap, pf ban table, GeoIP, CrowdSec; document upstream scrubbing for volumetric floods (#51, low priority)
 - SIP trace capture per call (HEP to Homer)
 - SBOM and build provenance for published packages
-- Submit the plugin to opnsense/plugins upstream
+- Submit the plugin to opnsense/plugins upstream, with `net/kamailio` and `net/rtpproxy` added to OPNsense's build list so they ship from OPNsense's mirror (ADR-SBC-0017, draft; Kevin, 2026-12-25: wait until OPNsense or users show interest)
 - Adopt the orphaned FreeBSD ports (net/rtpproxy, audio/bcg729, audio/gsm) as maintainer, or carry them in our build (THR-SBC-0025)
 
 ## Resolved

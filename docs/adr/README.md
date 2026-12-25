@@ -46,3 +46,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0014](ADR-SBC-0014-free-and-paid-editions.md) | Free and paid editions | Draft |
 | [ADR-SBC-0015](ADR-SBC-0015-alpha-and-beta-milestones-as-pre-release-tags.md) | Alpha and beta milestones are signed pre-release tags on next | Accepted |
 | [ADR-SBC-0016](ADR-SBC-0016-restart-after-an-upgrade-once-no-calls-are-up.md) | Restart the SBC after an upgrade once no calls are up | Accepted |
+| [ADR-SBC-0017](ADR-SBC-0017-offer-os-sbc-and-its-dependencies-to-opnsense.md) | Offer os-sbc, Kamailio and rtpproxy to OPNsense's own repository | Draft (on hold) |
