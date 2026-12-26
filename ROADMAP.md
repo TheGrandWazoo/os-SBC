@@ -75,6 +75,7 @@ several milestones gets an `epic` issue.
 - Remote-phone allow-list from OPNsense aliases, kept in step when an alias changes (Kevin, 2026-12-25: own network list for beta.1, #103, DES-SBC-0001 4.1.4)
 - Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
 - Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
+- Topology hiding extras: a list of PBX-specific headers (`X-...`) to strip toward the WAN, and Call-ID masking (`topoh` `mask_callid`) for PBXes that put addresses in it (#104, DES-SBC-0001 4.7)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)
