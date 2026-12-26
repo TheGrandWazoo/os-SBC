@@ -527,7 +527,13 @@ grep -E '^  \| Contact: ' /tmp/th_phone.log | grep -q '203\.0\.113\.10' ||
     th_fail "qualify: the phone did not get a Contact at the advertised address"
 
 kill "${TH_CARRIER}" "${TH_PBX}" "${TH_PHONE}"
-live calls | tee /dev/stderr | grep -qF '"total": 0' || th_fail "a call is still up after its BYE"
+# The BYEs ended both dialogs: Kamailio keeps an ended one listed in state 5
+# ("ending") for 4 to 6 seconds (DES-SBC-0003, RES-SBC-0006 F-3).
+live calls | tee /dev/stderr | "${PY}" -c '
+import json, sys
+calls = json.load(sys.stdin)["calls"]
+sys.exit(0 if all(c["state"] == "ending" for c in calls) else 1)' ||
+    th_fail "a call is still up after its BYE"
 
 echo ">>> sbc.sh stop"
 "${SBC}" stop
