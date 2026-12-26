@@ -76,6 +76,7 @@ several milestones gets an `epic` issue.
 - Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
 - Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
 - Topology hiding extras: a list of PBX-specific headers (`X-...`) to strip toward the WAN, and Call-ID masking (`topoh` `mask_callid`) for PBXes that put addresses in it (#104, DES-SBC-0001 4.7)
+- Topology hiding: the SDP session line still names the PBX (`s=Asterisk`); rtpproxy rewrites only `o=` and `c=`. A `subst_body` on the `s=` line could replace it toward the WAN (RES-SBC-0010 F-3, #140)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)

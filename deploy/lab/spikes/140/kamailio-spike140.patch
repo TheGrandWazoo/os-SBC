@@ -1,0 +1,179 @@
+--- kamailio.cfg.rendered
++++ kamailio.cfg.spike140
+@@ -61,6 +61,10 @@
+ loadmodule "db_text.so"
+ loadmodule "mtree.so"
+ loadmodule "tmrec.so"
++# spike 140: topology hiding (DES-SBC-0001 4.7)
++loadmodule "uac.so"
++loadmodule "topos.so"
++loadmodule "topos_htable.so"
+ 
+ modparam("ctl", "binrpc", "unix:/var/run/kamailio/kamailio_ctl")
+ # Live view (DES-SBC-0003): JSON-RPC on a FIFO only (0600, in the
+@@ -115,6 +119,19 @@
+ # Kamailio warns about this on a multihomed host (RES-SBC-0002 F-9).
+ modparam("tm", "reparse_on_dns_failover", 0)
+ modparam("rr", "enable_double_rr", 1)
++# spike 140: uac's restore_mode auto needs the From tag in Record-Route (F-1)
++modparam("rr", "append_fromtag", 1)
++modparam("uac", "restore_mode", "auto")
++# spike 140: topos in htables. An answered call lives as long as the
++# dialog table's autoexpire (F-7); dialog_expire only bounds records never
++# re-saved, such as the PBX's qualify OPTIONS (F-5). Both expiries must
++# outlast ringing: tm cancels after fr_inv_timeout, 120 s (F-8).
++modparam("topos", "storage", "htable")
++modparam("topos", "branch_expire", 180)
++modparam("topos", "dialog_expire", 180)
++modparam("topos_htable", "topos_htable_dialog", "topos_dialog=>size=8;autoexpire=25200;")
++modparam("topos_htable", "topos_htable_transaction", "topos_transaction=>size=8;autoexpire=7200;")
++modparam("topos_htable", "topos_htable_base64", 1)
+ modparam("rtpproxy", "rtpproxy_sock", "udp:127.0.0.1:7722")
+ 
+ ####### Routing ########
+@@ -134,6 +151,7 @@
+             exit;
+         }
+         $var(lan) = 1;
++        route(SPK_UA);
+     } else {
+         $var(lan) = 0;
+         force_rport();
+@@ -274,9 +292,8 @@
+         $du = "sip:192.168.202.20:5060";
+         route(RELAY);
+     }
+-    if (is_method("INVITE|SUBSCRIBE")) {
+-        record_route();
+-    }
++    # spike 140: topos needs record_route() for non-INVITE requests too
++    record_route();
+     route(TRUNK_SOURCE);
+     if ($var(trunk) > 0) {
+         $var(sbc_dir) = "trunk-in";
+@@ -345,15 +362,122 @@
+     }
+ }
+ 
++# spike 140 run 2: topos strips both sides (run 1 dropped the PBX side,
++# and then replies to WAN-started requests were not stripped: F-2).
++# kamailio.cfg.spike140-run1 has the drops.
++event_route[topos:msg-outgoing] {
++    if ($sndto(ip) == "192.168.202.20") {
++        xlog("L_NOTICE", "spike140 tps-out pbx to=$sndto(ip):$sndto(port)\n");
++    }
++    xlog("L_NOTICE", "spike140 tps-out strip to=$sndto(ip):$sndto(port)\n");
++}
++
++event_route[topos:msg-incoming] {
++    if ($si == "192.168.202.20") {
++        xlog("L_NOTICE", "spike140 tps-in pbx from=$si:$sp\n");
++    }
++    xlog("L_NOTICE", "spike140 tps-in restore from=$si:$sp\n");
++}
++
++# spike 140: every request from the PBX, initial or in-dialog, says os-sbc.
++route[SPK_UA] {
++    if (is_present_hf("User-Agent")) {
++        remove_hf("User-Agent");
++    }
++    append_hf("User-Agent: os-sbc\r\n");
++}
++
++# spike 140: every reply the PBX sends says os-sbc, whatever its method.
++# MANAGE_REPLY and REG_REPLY alone would miss OPTIONS, BYE and others.
++reply_route {
++    if ($si == "192.168.202.20") {
++        if (is_present_hf("Server")) {
++            remove_hf("Server");
++            append_hf("Server: os-sbc\r\n");
++        }
++        if (is_present_hf("User-Agent")) {
++            remove_hf("User-Agent");
++            append_hf("User-Agent: os-sbc\r\n");
++        }
++    }
++}
++
++# spike 140: is $var(h) a private, loopback, CGNAT or link-local IPv4
++# address, or an internal name?
++route[SPK_INTERNAL] {
++    $var(internal) = 0;
++    if (is_ipv4("$var(h)")) {
++        if (is_ip_rfc1918("$var(h)") || is_in_subnet("$var(h)", "127.0.0.0/8")
++                || is_in_subnet("$var(h)", "100.64.0.0/10")
++                || is_in_subnet("$var(h)", "169.254.0.0/16")) {
++            $var(internal) = 1;
++        }
++    } else if (!is_ip("$var(h)")) {
++        $var(hl) = $(var(h){s.tolower});
++        if (!($var(hl) =~ "\.") || $var(hl) =~ "\.(local|lan|internal|home\.arpa)$") {
++            $var(internal) = 1;
++        }
++    }
++}
++
++# spike 140: initial requests from the PBX. From and To hosts that are
++# internal become SBC_EXT_ADV; To loses the SBC's alias/sbco/sbct. Each
++# uac_replace_* runs at most once per request.
++route[SPK_HOSTS] {
++    $var(h) = $fd;
++    route(SPK_INTERNAL);
++    if ($var(internal) == 1) {
++        $var(nu) = "sip:";
++        if ($fU != $null && $(fU{s.len}) > 0) {
++            $var(nu) = $var(nu) + $fU + "@";
++        }
++        $var(nu) = $var(nu) + "SBC_EXT_ADV";
++        if ($(fu{uri.params}{s.len}) > 0) {
++            $var(nu) = $var(nu) + ";" + $(fu{uri.params});
++        }
++        xlog("L_NOTICE", "spike140 from: $fu -> $var(nu)\n");
++        uac_replace_from("$var(nu)");
++    }
++    $var(h) = $td;
++    route(SPK_INTERNAL);
++    $var(tp) = "";
++    if ($(tu{uri.params}{s.len}) > 0) {
++        $var(ps) = "x;" + $(tu{uri.params});
++        $var(ps) = $(var(ps){re.subst,/;(alias|sbco|sbct)=[^;]*//gi});
++        if ($var(ps) != "x") {
++            $var(tp) = $(var(ps){s.substr,2,0});
++        }
++    }
++    if ($var(internal) == 1 || $var(tp) != $(tu{uri.params})) {
++        $var(nu) = "sip:";
++        if ($tU != $null && $(tU{s.len}) > 0) {
++            $var(nu) = $var(nu) + $tU + "@";
++        }
++        if ($var(internal) == 1) {
++            $var(nu) = $var(nu) + "SBC_EXT_ADV";
++        } else {
++            $var(nu) = $var(nu) + $td;
++            if ($(tu{uri.port}{s.len}) > 0) {
++                $var(nu) = $var(nu) + ":" + $(tu{uri.port});
++            }
++        }
++        if ($var(tp) != "") {
++            $var(nu) = $var(nu) + ";" + $var(tp);
++        }
++        xlog("L_NOTICE", "spike140 to: $tu -> $var(nu)\n");
++        uac_replace_to("$var(nu)");
++    }
++}
++
+ # 4.5: initial requests from the PBX.
+ route[FROM_PBX] {
+     if (is_method("REGISTER")) {
+         sl_send_reply("403", "Register with the PBX, not the SBC");
+         exit;
+     }
+-    if (is_method("INVITE|SUBSCRIBE")) {
+-        record_route();
+-    }
++    # spike 140: topos needs record_route() for non-INVITE requests too
++    record_route();
++    route(SPK_HOSTS);
+     if ($(ru{uri.param,alias}) != "") {
+         # Addressed to a Contact a remote phone registered (INVITE, qualify
+         # OPTIONS, NOTIFY).
