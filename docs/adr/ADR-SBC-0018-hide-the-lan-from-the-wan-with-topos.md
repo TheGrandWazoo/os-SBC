@@ -2,7 +2,7 @@
 id: ADR-SBC-0018
 title: "Hide the LAN from the WAN with topos, uac and a fixed product header"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-12-26
 deciders: [Kevin Adams]
 supersedes: []
@@ -16,7 +16,8 @@ related: [FR-SBC-SEC-0004, NFR-SBC-0009, DES-SBC-0001, ADR-SBC-0008, ADR-SBC-000
 > (lab capture, #104). The SBC will strip the routing headers with Kamailio's
 > `topos`, keeping its state in memory with `topos_htable`. It will rewrite
 > private hosts in From and To with `uac`, and send `os-sbc` as the
-> Server and User-Agent. topos strips both sides: the lab spike (#140,
+> Server and User-Agent. The SDP session line from the PBX becomes
+> `s=-`. topos strips both sides: the lab spike (#140,
 > RES-SBC-0010) found that stripping toward the WAN only leaves the
 > replies to calls the WAN starts unstripped. With the spike's changes, no
 > internal address reached the WAN in any test.
@@ -82,7 +83,13 @@ storage), `uac` and a fixed product header:
    `os-sbc`, which Kamailio already uses in its own replies. The PBX's
    product name is on replies to every method, so two reply routes aren't
    enough (RES-SBC-0010 F-4).
-4. **The PBX's realm** stays a PBX setting. Changing it at the SBC would
+4. **SDP session line.** In every SDP body from the PBX toward the WAN,
+   in requests and replies, the `s=` line becomes `s=-`, the value RFC
+   8866 recommends for a session with no meaningful name. rtpproxy
+   rewrites `o=` and `c=` but leaves `s=` (RES-SBC-0010 F-3). `textops`
+   (`subst_body`), already loaded, does it. Kevin chose this on
+   2026-12-26.
+5. **The PBX's realm** stays a PBX setting. Changing it at the SBC would
    break digest authentication, so RB-SBC-0004 tells admins how to set a
    neutral one.
 
@@ -138,8 +145,9 @@ storage), `uac` and a fixed product header:
 - **Still to test:** transfer (REFER is already refused toward trunks,
   DES-SBC-0004), the Poly phone, and an advertised address that differs
   from the WAN address (double NAT), which CI covers.
-- **Still leaks:** the SDP session line (`s=Asterisk`), which rtpproxy
-  leaves alone (RES-SBC-0010 F-3).
+- **Still leaks:** only the PBX's digest realm, which RB-SBC-0004 covers.
+  The SDP `s=` line no longer names the PBX; other SDP lines (`a=tool:`
+  and the like) are not rewritten, and none came from FreePBX.
 - HA call-state replication (`dmq`) can later cover the topos tables too.
 
 ## References

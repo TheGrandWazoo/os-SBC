@@ -672,19 +672,26 @@ every method and on its in-dialog requests, so:
 - every reply from the PBX, in `reply_route`: `Server` and `User-Agent`
   replaced with `os-sbc`. The SBC's own replies already say `os-sbc`.
 
+**SDP session line** (F-3, ADR-SBC-0018 decision 4). In every request and
+reply from the PBX toward the WAN that has an SDP body, the `s=` line
+becomes `s=-` with `textops` `subst_body`. It runs on the same messages as
+`rtpproxy_manage`, which changes `o=` and `c=` only, so the two edits
+never overlap. [verify] the `subst_body` regex matches one line only (the
+`s=` line, not the rest of the body) and that it and `rtpproxy_manage` on
+one message give a body with a correct Content-Length.
+
 **Not changed:**
 - The PBX's digest realm (`realm="asterisk"`), since changing it would
   break authentication. RB-SBC-0004 shows how to set it on the PBX.
 - Call-ID: Asterisk's are random. Masking it needs `topoh` (`mask_callid`)
   and stays out until a PBX is found that puts addresses in it.
-- The SDP session line (`s=Asterisk`) still names the PBX: rtpproxy
-  rewrites `o=` and `c=` only (F-3). Open, in the roadmap's parking lot.
 - Other PBX-specific headers (`X-...`): none came from FreePBX in the
   capture. A list to strip is in the roadmap's parking lot.
 
 **Tested:** in CI, the stand-in PBX sends requests and replies with private
 Via, Contact, From and To hosts, and its own User-Agent and Server,
-including a qualify OPTIONS to a phone and a BYE it sends itself. The
+including a qualify OPTIONS to a phone and a BYE it sends itself, and
+`s=` naming itself in its SDP offers and answers. The
 stand-in carrier and phone must receive none of them (I-SEC-2), with an
 advertised address that differs from the WAN address. In the lab, the #104
 capture is repeated on the built package: inbound, outbound, a remote
