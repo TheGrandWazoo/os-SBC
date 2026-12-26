@@ -431,6 +431,97 @@ if [ -s "${ALERT_LOG}" ]; then
         fail "the restart was not logged"
 fi
 
+echo ">>> Topology hiding (I-SEC-2 in CI; #104, DES-SBC-0001 4.7, ADR-SBC-0018)"
+# After the restart above, so no earlier call counts against the trunk's
+# limits. The stand-in PBX sends what the lab capture found FreePBX sending
+# (RES-SBC-0010): private From and To hosts, its own Via and Contact, its
+# product name and s=Asterisk. None of it, nor the SBC's LAN address, may
+# reach the carrier or the phone, and what they see is the advertised
+# address (203.0.113.10), not the WAN address (127.0.0.1).
+LEAKS='192\.0\.2\.20|127\.0\.0\.3|10\.20\.30\.|pbx\.local|FPBX|Asterisk|alias=|sbco='
+FPBX_UA='User-Agent: FPBX-17.0.35(22.12.0)'
+"${PY}" "${SRC}/tests/sip_responder.py" --answer --dump carrier=198.51.100.5:5060 > /tmp/th_carrier.log 2>&1 &
+TH_CARRIER=$!
+"${PY}" "${SRC}/tests/sip_responder.py" --answer --pbx --dump pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+    > /tmp/th_pbx.log 2>&1 &
+TH_PBX=$!
+"${PY}" "${SRC}/tests/sip_responder.py" --dump phone=127.0.0.1:40001 > /tmp/th_phone.log 2>&1 &
+TH_PHONE=$!
+sleep 1
+th_fail() {
+    kill "${TH_CARRIER}" "${TH_PBX}" "${TH_PHONE}" 2>/dev/null || true
+    for LOG in /tmp/th_carrier.log /tmp/th_pbx.log /tmp/th_phone.log; do
+        echo "--- ${LOG}"
+        cat "${LOG}"
+    done
+    fail "$@"
+}
+no_leaks() {
+    if grep -nE "${LEAKS}" "$2"; then
+        th_fail "$1: the lines above reached the WAN side"
+    fi
+}
+has() { grep -qF -- "$2" "$3" || th_fail "$1: no '$2'"; }
+
+# Outbound: the PBX calls through the trunk, then hangs up itself.
+OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE \
+    --uri 'sip:2125550100@198.51.100.5:5060' --to 'sip:2125550100@pbx.local' --from-host 10.20.30.40 \
+    --header "${FPBX_UA}" --sdp Asterisk --expect 200 --dialog --dump)" || th_fail "outbound call: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" > /tmp/th_pbx_side.txt
+has "outbound, PBX side" 'BYE -> SIP/2.0 200 OK' /tmp/th_pbx_side.txt
+# uac gives the PBX its own From back; topos gives it a Contact at the SBC.
+has "outbound, PBX side" '  | From: <sip:probe@10.20.30.40>' /tmp/th_pbx_side.txt
+grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '127\.0\.0\.3' ||
+    th_fail "outbound: the PBX's 200 OK has no Contact at the SBC's LAN address"
+if grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '198\.51\.100\.5'; then
+    th_fail "outbound: the carrier's Contact reached the PBX"
+fi
+for M in INVITE ACK BYE; do
+    grep -q "^carrier got ${M} " /tmp/th_carrier.log || th_fail "outbound: the carrier got no ${M}"
+done
+no_leaks "outbound, carrier side" /tmp/th_carrier.log
+has "outbound, carrier side" '  | From: <sip:probe@203.0.113.10>;tag=' /tmp/th_carrier.log
+has "outbound, carrier side" '  | To: <sip:2125550100@203.0.113.10>' /tmp/th_carrier.log
+has "outbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_carrier.log
+has "outbound, carrier side" '  | s=-' /tmp/th_carrier.log
+has "outbound, carrier side" '  | c=IN IP4 203.0.113.10' /tmp/th_carrier.log
+grep -E '^  \| Contact: ' /tmp/th_carrier.log | grep -q '203\.0\.113\.10' ||
+    th_fail "outbound: the carrier did not get a Contact at the advertised address"
+
+# Inbound: the carrier calls the PBX, which answers as FreePBX does; the
+# carrier hangs up.
+OUT="$(probe --host 127.0.0.1 --port 5070 --bind 198.51.100.5 --method INVITE --sdp carrier \
+    --expect 200 --dialog --dump)" || th_fail "inbound call: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" > /tmp/th_wan_side.txt
+has "inbound, carrier side" 'BYE -> SIP/2.0 200 OK' /tmp/th_wan_side.txt
+no_leaks "inbound, carrier side" /tmp/th_wan_side.txt
+has "inbound, carrier side" '  | Server: os-sbc' /tmp/th_wan_side.txt
+has "inbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_wan_side.txt
+has "inbound, carrier side" '  | s=-' /tmp/th_wan_side.txt
+grep -E '^  \| Contact: ' /tmp/th_wan_side.txt | grep -q '203\.0\.113\.10' ||
+    th_fail "inbound: the 200 OK has no Contact at the advertised address"
+for M in INVITE ACK BYE; do
+    grep -q "^pbx-trunk got ${M} " /tmp/th_pbx.log || th_fail "inbound: the PBX got no ${M}"
+done
+
+# The PBX's qualify of a registered phone, From its management address.
+U='sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x'
+OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method OPTIONS --uri "${U}" \
+    --from-host 10.20.30.41 --header "${FPBX_UA}" --expect 200 --show From)" || th_fail "qualify: ${OUT}"
+echo "${OUT}"
+grep -q '^phone got OPTIONS sip:1001@10.0.0.5:5070;line=x ' /tmp/th_phone.log || th_fail "qualify: the phone got no OPTIONS"
+no_leaks "qualify, phone side" /tmp/th_phone.log
+has "qualify, phone side" '  | From: <sip:probe@203.0.113.10>;tag=' /tmp/th_phone.log
+has "qualify, phone side" '  | To: <sip:1001@203.0.113.10;line=x>' /tmp/th_phone.log
+has "qualify, phone side" '  | User-Agent: os-sbc' /tmp/th_phone.log
+grep -E '^  \| Contact: ' /tmp/th_phone.log | grep -q '203\.0\.113\.10' ||
+    th_fail "qualify: the phone did not get a Contact at the advertised address"
+
+kill "${TH_CARRIER}" "${TH_PBX}" "${TH_PHONE}"
+live calls | tee /dev/stderr | grep -qF '"total": 0' || th_fail "a call is still up after its BYE"
+
 echo ">>> sbc.sh stop"
 "${SBC}" stop
 [ ! -e /var/run/sbc/running.sha256 ] || fail "sbc.sh stop left running.sha256 behind"

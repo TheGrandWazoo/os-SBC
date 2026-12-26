@@ -676,9 +676,10 @@ every method and on its in-dialog requests, so:
 reply from the PBX toward the WAN that has an SDP body, the `s=` line
 becomes `s=-` with `textops` `subst_body`. It runs on the same messages as
 `rtpproxy_manage`, which changes `o=` and `c=` only, so the two edits
-never overlap. [verify] the `subst_body` regex matches one line only (the
-`s=` line, not the rest of the body) and that it and `rtpproxy_manage` on
-one message give a body with a correct Content-Length.
+never overlap. The regex is `^s=[^[:cntrl:]]*` with the `s` flag, so `^`
+matches at each line and the match stops before the line's CR LF.
+[verify] in CI (I-SEC-2): only the `s=` line changes, and with
+`rtpproxy_manage` on the same message the Content-Length is still right.
 
 **Not changed:**
 - The PBX's digest realm (`realm="asterisk"`), since changing it would

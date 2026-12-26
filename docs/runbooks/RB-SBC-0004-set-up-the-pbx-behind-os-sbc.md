@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-21
 owners: [Kevin Adams]
-related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018]
 ---
 
 # RB-SBC-0004: Set up the PBX behind os-sbc
@@ -198,6 +198,35 @@ is the last check before the carrier, not the only one.
 - **Alerts.** To get an email when calls are refused, follow
   [RB-SBC-0005](RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md).
 
+### 6. What the carrier and phones still learn from the PBX
+
+From 1.0.0-beta.1 the SBC hides the LAN from the carrier and from remote
+phones (ADR-SBC-0018). It removes the PBX's address from Via, Contact and
+Record-Route, replaces a private or internal host in From and To with its
+own external address, and sends `os-sbc` instead of the PBX's product and
+version, in SIP headers and in the SDP session name. You don't need to set
+anything on the PBX for that. Two things remain the PBX's:
+
+- **Its login realm.** When a remote phone registers, the PBX's challenge
+  names its realm, and Asterisk's is `asterisk`. The SBC can't change it
+  without breaking the phone's password check. On Asterisk, set
+  `default_realm` in pjsip's `[global]` section. On FreePBX, put it in
+  `/etc/asterisk/pjsip_custom_post.conf`, then reload. Use a neutral name,
+  such as your SIP domain:
+
+  ```ini
+  [global](+)
+  default_realm=sip.example.com
+  ```
+
+  Phones read the realm from each challenge, so they need no change. An
+  `auth` object with its own `realm` set keeps that one. Not yet tried in
+  the lab.
+- **What the PBX writes on purpose.** P-Asserted-Identity, Diversion and
+  History-Info are passed on as they are, because carriers need them for
+  caller ID and forwarding, and so is a public domain the PBX was told to
+  put in From. If any of these hold a private address, fix it on the PBX.
+
 ## If something goes wrong
 
 - **Every trunk call and remote phone stops at once, after failed logins
@@ -288,6 +317,11 @@ is the last check before the carrier, not the only one.
   field: a stolen phone password is the usual cause.
 - **Blind transfers to outside numbers fail:** the PBX sent the carrier a
   REFER, which os-sbc refuses (`refer-refused` in the log). See step 5.
+- **A carrier rejects calls because of the From domain:** the SBC
+  replaced a private or internal From host (no dot, or ending `.local`,
+  `.lan`, `.internal` or `.home.arpa`) with its own external address. If
+  the carrier wants its own domain there, set that domain as the trunk's
+  From domain on the PBX. The SBC leaves public domains alone.
 - **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
   `sips:` (TLS), which comes with FR-SBC-SEC-0005.
 - **Carrier calls connect but have no audio, or audio stops after answer:**

@@ -21,9 +21,19 @@ Toll fraud (DES-SBC-0004): an INVITE to a user starting "ring" gets 180
 Ringing, and 486 only RING_SECONDS later, so the call holds a place in the
 SBC's concurrent limit for a while; one to user "redirect" gets 302 with a
 Contact.
+
+Topology hiding (I-SEC-2, DES-SBC-0001 4.7), with options before the
+listeners:
+  --answer  INVITE gets 200 OK with a Contact at the listener's own address
+            and an SDP answer, so a probe can ACK and BYE (BYE gets 200)
+  --pbx     every reply carries a PBX's Server and User-Agent, and the SDP
+            names the PBX (s=Asterisk), as FreePBX's do
+  --dump    every message received is printed in full, each line after
+            "  | ", so a test can look for what must not get through
 Standard library only. Runs until killed.
 
     sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
+    sip_responder.py --answer --pbx --dump pbx-trunk=192.0.2.20:5080
 """
 
 from __future__ import annotations
@@ -39,6 +49,7 @@ AUTH = ("authorization", "proxy-authorization")
 CHALLENGE = 'WWW-Authenticate: Digest realm="ci", nonce="n1", algorithm=MD5'
 REDIRECT = "Contact: <sip:+18765550100@203.0.113.9>"
 RING_SECONDS = 4.0
+PBX_PRODUCT = "FPBX-17.0.35(22.12.0)"
 
 
 def headers(request: str, names: tuple[str, ...]) -> list[str]:
@@ -51,7 +62,18 @@ def headers(request: str, names: tuple[str, ...]) -> list[str]:
     return found
 
 
-def reply(request: str, status: str, extra: tuple[str, ...] = ()) -> str:
+def sdp(addr: str, name: str) -> str:
+    """A one-stream audio SDP at addr, with session name name."""
+    return (f"v=0\r\no=- 1 1 IN IP4 {addr}\r\ns={name}\r\nc=IN IP4 {addr}\r\n"
+            "t=0 0\r\nm=audio 10000 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n")
+
+
+def dump(msg: str) -> str:
+    """msg with each line after "  | ", for grep in the log."""
+    return "\n".join("  | " + line for line in msg.rstrip("\r\n").split("\r\n"))
+
+
+def reply(request: str, status: str, extra: tuple[str, ...] = (), body: str = "") -> str:
     out = [f"SIP/2.0 {status}"]
     copy = COPY + CONTACT if request.startswith("REGISTER ") else COPY
     for line in request.split("\r\n")[1:]:
@@ -62,7 +84,9 @@ def reply(request: str, status: str, extra: tuple[str, ...] = ()) -> str:
             if name in ("to", "t") and ";tag=" not in line:
                 line += ";tag=responder"
             out.append(line)
-    return "\r\n".join(out + list(extra) + ["Content-Length: 0", "", ""])
+    if body:
+        extra = tuple(extra) + ("Content-Type: application/sdp",)
+    return "\r\n".join(out + list(extra) + [f"Content-Length: {len(body)}", "", body])
 
 
 def to_user(request: str) -> str:
@@ -94,13 +118,18 @@ def answer(request: str, src: str) -> tuple[str, tuple[str, ...]]:
 
 
 def main() -> int:
+    flags = {a for a in sys.argv[1:] if a.startswith("--")}
+    unknown = flags - {"--answer", "--pbx", "--dump"}
+    if unknown:
+        print(f"unknown option {min(unknown)}", file=sys.stderr)
+        return 2
     sel = selectors.DefaultSelector()
-    for arg in sys.argv[1:]:
+    for arg in (a for a in sys.argv[1:] if not a.startswith("--")):
         name, _, addr = arg.partition("=")
         host, _, port = addr.rpartition(":")
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.bind((host, int(port)))
-        sel.register(sock, selectors.EVENT_READ, name)
+        sel.register(sock, selectors.EVENT_READ, (name, host, port))
         print(f"{name} listening on {host}:{port}", flush=True)
     later: list[tuple[float, socket.socket, str, tuple]] = []
     while True:
@@ -110,18 +139,27 @@ def main() -> int:
             item[1].sendto(item[2].encode(), item[3])
         wait = min((i[0] for i in later), default=now + 1.0) - now
         for key, _ in sel.select(max(0.0, wait)):
-            sock, name = key.fileobj, key.data
+            sock, (name, host, port) = key.fileobj, key.data
             data, peer = sock.recvfrom(65535)
             msg = data.decode(errors="replace")
             method = msg.split(" ", 1)[0]
             print(f"{name} got {msg.split(chr(13), 1)[0]} from {peer[0]}:{peer[1]}", flush=True)
+            if "--dump" in flags:
+                print(dump(msg), flush=True)
             if method == "REGISTER":
                 for line in headers(msg, CONTACT):
                     print(f"{name} stored {line}", flush=True)
             if method == "ACK" or method.startswith("SIP/"):
                 continue
             status, extra = answer(msg, f"{name} from {peer[0]}:{peer[1]}")
-            sock.sendto(reply(msg, status, extra).encode(), peer)
+            body = ""
+            if "--answer" in flags and method == "INVITE" and status.startswith("486 "):
+                status = f"200 OK {name} from {peer[0]}:{peer[1]}"
+                extra = (f"Contact: <sip:{name}@{host}:{port}>",)
+                body = sdp(host, "Asterisk" if "--pbx" in flags else name)
+            if "--pbx" in flags:
+                extra = tuple(extra) + (f"Server: {PBX_PRODUCT}", f"User-Agent: {PBX_PRODUCT}")
+            sock.sendto(reply(msg, status, extra, body).encode(), peer)
             if status.startswith("180 "):
                 final = reply(msg, f"486 Busy {name} from {peer[0]}:{peer[1]}")
                 later.append((time.monotonic() + RING_SECONDS, sock, final, peer))
