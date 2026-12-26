@@ -76,7 +76,6 @@ several milestones gets an `epic` issue.
 - Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
 - Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
 - Topology hiding extras: a list of PBX-specific headers (`X-...`) to strip toward the WAN, and Call-ID masking (`topoh` `mask_callid`) for PBXes that put addresses in it (#104, DES-SBC-0001 4.7)
-- Topology hiding: the SDP session line still names the PBX (`s=Asterisk`); rtpproxy rewrites only `o=` and `c=`. A `subst_body` on the `s=` line could replace it toward the WAN (RES-SBC-0010 F-3, #140)
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)
@@ -121,3 +120,4 @@ several milestones gets an `epic` issue.
 | 2026-12-23 | After an upgrade the SBC restarts itself once no calls are up, however long that takes; the pages show "restart pending" with Restart now, and `os-sbc ALERT restart-pending` after 24 hours. A call starting in the second before the restart is accepted as a loss; HA ordering goes to #108 | ADR-SBC-0016, DES-SBC-0001 section 2.1, #111 |
 | 2026-12-23 | Stopping or restarting the SBC ends its calls first: answered calls get a BYE on both sides, ringing calls a CANCEL (the caller gets 487), at most 2 seconds' wait, then the stop goes on. Phones behind NAT get their BYE because the SBC stores the alias with the phone's Contact before the call record is made | DES-SBC-0001 section 2.2, RES-SBC-0009, #120, #125 |
 | 2026-12-24 | Reinstall in System > Firmware cannot reinstall os-sbc or any KSA package: it runs `opnsense-revert`, which only fetches from OPNsense's own mirror, and doesn't report the failure. Not a KSA repository problem. Documented workaround: `pkg install -f -r KSA-devel os-sbc` (or `-r KSA`) | README Troubleshooting, #121 |
+| 2026-12-26 | Topology hiding decided after the lab spike: `topos` with `topos_htable` on both sides, `uac` for private From/To hosts, `os-sbc` as Server/User-Agent, SDP `s=-`; the PBX's realm stays a PBX setting. Implementation in #104 | ADR-SBC-0018 (Accepted), RES-SBC-0010, DES-SBC-0001 section 4.7, #140 |

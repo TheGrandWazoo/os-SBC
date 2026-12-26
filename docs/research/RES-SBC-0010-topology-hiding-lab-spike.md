@@ -199,6 +199,8 @@ That leads to the four findings:
 - **Still open, for Kevin:** `s=Asterisk` in SDP (F-3). Rewriting it
   needs an SDP change in the script (`textops` `subst_body` on the `s=`
   line). Until then it is listed in the roadmap's parking lot.
+  Kevin decided on 2026-12-26 to rewrite it to `s=-` in #104
+  (ADR-SBC-0018 decision 4).
 - **Tests:** CI's I-SEC-2 gets a stand-in PBX qualify OPTIONS, a call
   ended by the PBX, and a double-NAT advertise address. The lab repeat of
   the #104 capture runs on the built package.
