@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -586,37 +586,55 @@ then `t_relay()`; on failure `sl_reply_error()`.
 ### 4.7 Topology hiding (FR-SBC-SEC-0004, #104, ADR-SBC-0018)
 
 Nothing from the LAN may reach the WAN side. The leaks a lab capture found
-on 2026-12-26 are listed on #104 and in ADR-SBC-0018. Everything below
-applies **toward the WAN only**: the PBX keeps seeing what it sees today,
-including the phones' Contact aliases (section 6).
+on 2026-12-26 are listed on #104 and in ADR-SBC-0018. Spike #140 tried this
+design on the lab firewall. RES-SBC-0010 has the findings (F-n below), and
+with them no internal address reached the WAN in any test.
 
 **Routing headers (`topos`, `topos_htable`):**
 - `modparam("topos", "storage", "htable")`. `topos_htable` holds two tables,
   dialogs and transactions, with `topos_htable_base64` set to 1 as its docs
   recommend.
-- Expiry: `dialog_expire` and the dialog table's `autoexpire` must outlast
-  the longest call. That is the dialog module's `default_timeout` of 6 hours
-  (21600 seconds), so both are set to 21600 plus a margin. `branch_expire`
-  stays at 180 seconds. `[verify]` how `autoexpire` and `dialog_expire`
-  interact for a call longer than the default 3 hours.
-- Direction: `event_route[topos:msg-outgoing]` drops (skips stripping) when
-  `$sndto(ip)` is the PBX. `event_route[topos:msg-incoming]` drops when
-  `$si` is the PBX. `[verify]` that this leaves the LAN side untouched in
-  both directions, for requests and replies, and that a message the PBX
-  sends to a remote phone is stripped like one to a trunk.
-- Contact: toward the WAN it must point at the SBC's **advertised external**
-  address (`SBC_EXT_ADV`) and SIP port. By default topos takes the host
-  from the Record-Route URI, and with double Record-Route there are two.
-  `[verify]` which one it takes. If it is wrong, set `contact_host`.
-- Which requests: INVITE dialogs, plus SUBSCRIBE and out-of-dialog requests
-  such as the PBX's qualify OPTIONS to a phone. topos needs
-  `record_route()` for non-INVITE requests. `[verify]` that the qualify
-  OPTIONS (no Record-Route, no dialog) loses the PBX's Via and Contact.
-- `[verify]` that these still work: the BYEs the SBC sends itself
-  (`dlg.end_dlg`, section 2.2, RES-SBC-0009), CANCEL, re-INVITE and hold,
-  the ACK for a negative reply (#122), calls to registered phones
-  (`handle_ruri_alias`), the trunk socket (section 4.4), and the live
-  view's dialog variables (DES-SBC-0003).
+- **Both sides are stripped** (Kevin, 2026-12-26). Skipping the PBX side
+  doesn't work. topos makes its record when a request is sent, so a skipped
+  INVITE to the PBX leaves nothing to strip the PBX's reply with, and the
+  carrier got the LAN Record-Route and the PBX's Contact (F-2). With both
+  sides stripped, the PBX sees Contacts such as `sip:atpsh-...@SBC_INT_IP`
+  instead of the carrier's or the phone's. Its in-dialog requests come back
+  through them, and topos restores the real ones (F-9). The
+  `topos:msg-outgoing`/`msg-incoming` event routes aren't used.
+- Contact: with double Record-Route, topos uses each side's own half:
+  `SBC_EXT_ADV` and the SIP port toward the WAN, `SBC_INT_IP` toward the
+  PBX (F-14). `contact_host` isn't set. The lab has no double NAT, so CI
+  checks the advertised address with `listen ... advertise` (F-14).
+- Which requests: every initial request but REGISTER gets `record_route()`,
+  from the WAN and from the PBX, because topos needs it for non-INVITE
+  requests. The PBX's qualify OPTIONS and NOTIFY to a phone then carry only
+  the SBC's Via and a topos Contact (F-10).
+- **Expiry.** `topos_htable` never deletes a record. Records leave only by
+  expiry, and three settings decide it (F-5 to F-8):
+  - `branch_expire` 180 and `dialog_expire` 180. Both must outlast
+    ringing, and tm cancels an unanswered INVITE after `fr_inv_timeout`
+    (120 seconds). With 30, a 200 OK after 70 seconds of ringing was
+    dropped (F-8). `dialog_expire` also bounds the record of each relayed
+    out-of-dialog request, about one per phone per qualify. At 25200 they
+    pile up for 7 hours (F-5).
+  - The dialog table's `autoexpire` 25200 (7 hours), more than the dialog
+    module's `default_timeout` of 21600. An answered call lasts as long as
+    this, not `dialog_expire` (F-7). A call whose record has expired can't
+    be ended through the SBC: in-dialog requests get 404, and the PBX's leg
+    and its relay session stay up.
+  - The transaction table's `autoexpire` stays at 7200; its records get
+    `branch_expire` each.
+- Confirmed with topos on (F-11 to F-13):
+  - the BYEs the SBC sends itself (`dlg.end_dlg`, section 2.2), to the
+    carrier and to a phone behind NAT. The stored Contact keeps its
+    `alias=`;
+  - a BYE from the PBX to a phone;
+  - CANCEL from the PBX;
+  - re-INVITE, UPDATE and hold;
+  - the ACK for the PBX's 401 (#122);
+  - calls to registered phones and the trunk socket (section 4.4);
+  - the live view's dialog variables (DES-SBC-0003).
 - REGISTER is skipped by topos. Its Contact handling stays as in section
   4.3.
 
@@ -632,41 +650,47 @@ including the phones' Contact aliases (section 6).
   A public domain the PBX was told to use (a carrier that wants its own
   domain in From) is left alone.
 - Only the host changes, and only through `uac_replace_from()` and
-  `uac_replace_to()` with `restore_mode` `auto`. The rr module's `ftag`
-  (already on) lets `uac` restore the original in replies and in-dialog
-  requests. The user part, display name, tags and URI parameters stay,
-  except To's `alias` and `sbco` parameters on requests to a phone. Those
-  hold the SBC's own Contact format and are dropped from To. `[verify]`
-  that MicroSIP and the Poly accept a To without them.
+  `uac_replace_to()` with `restore_mode` `auto`. That needs
+  `modparam("rr", "append_fromtag", 1)`, which isn't on today (F-1). `uac`
+  then restores the original in replies and in-dialog requests (F-11). The
+  user part, display name, tags and URI parameters stay, except To's
+  `alias`, `sbco` and `sbct` parameters on requests to a phone. Those hold
+  the SBC's own Contact format and are dropped from To. MicroSIP accepts
+  that; the Poly is untested (F-10).
 - P-Asserted-Identity, P-Preferred-Identity, Remote-Party-ID, Diversion
   and History-Info are never touched: carriers need them for caller ID and
   forwarding. A PBX that writes a private host into those is a PBX setting
   (RB-SBC-0004).
-- `[verify]` uac's limit of one replace per request against the paths that
-  could call it twice.
+- Each `uac_replace_*` runs at most once per request: one route, called
+  once per initial request from the PBX, and retransmissions stop at
+  `t_check_trans()`.
 
-**Product headers:**
-- Requests from the PBX to the WAN: `User-Agent` removed, `User-Agent:
-  os-sbc` added.
-- Replies going to the WAN (the transaction's request came from the WAN, as
-  marked by a flag): `Server` removed, `Server: os-sbc` added, in
-  `MANAGE_REPLY` and `REG_REPLY`. The SBC's own replies already say
-  `os-sbc`.
+**Product headers** (F-4). The PBX's product name appears on replies to
+every method and on its in-dialog requests, so:
+- every request from the PBX, initial or in-dialog: `User-Agent` removed,
+  `User-Agent: os-sbc` added;
+- every reply from the PBX, in `reply_route`: `Server` and `User-Agent`
+  replaced with `os-sbc`. The SBC's own replies already say `os-sbc`.
 
 **Not changed:**
 - The PBX's digest realm (`realm="asterisk"`), since changing it would
   break authentication. RB-SBC-0004 shows how to set it on the PBX.
 - Call-ID: Asterisk's are random. Masking it needs `topoh` (`mask_callid`)
   and stays out until a PBX is found that puts addresses in it.
+- The SDP session line (`s=Asterisk`) still names the PBX: rtpproxy
+  rewrites `o=` and `c=` only (F-3). Open, in the roadmap's parking lot.
 - Other PBX-specific headers (`X-...`): none came from FreePBX in the
   capture. A list to strip is in the roadmap's parking lot.
 
 **Tested:** in CI, the stand-in PBX sends requests and replies with private
-Via, Contact, From and To hosts, and its own User-Agent and Server. The
-stand-in carrier and phone must receive none of them (I-SEC-2). In the lab,
-the #104 capture is repeated: inbound, outbound, a remote phone calling,
-and the PBX's qualify, each with no internal address on the WAN side, plus
-re-INVITE, hold and the SBC's own BYEs.
+Via, Contact, From and To hosts, and its own User-Agent and Server,
+including a qualify OPTIONS to a phone and a BYE it sends itself. The
+stand-in carrier and phone must receive none of them (I-SEC-2), with an
+advertised address that differs from the WAN address. In the lab, the #104
+capture is repeated on the built package: inbound, outbound, a remote
+phone calling, the PBX calling a phone and the PBX's qualify, each with no
+internal address on the WAN side, plus re-INVITE, hold and the SBC's own
+BYEs (RES-SBC-0010 method).
 
 ## 5. Media handling (FR-SBC-MEDIA-0001)
 
@@ -896,8 +920,8 @@ New items from spike #9:
    **decided and confirmed** 2026-12-21. The SBC rewrites the Contact with an
    alias, and Path is dropped (ADR-SBC-0008 option C; lab evidence in
    RES-SBC-0002; sections 4.3, 4.5, 6).
-9. **Designed** 2026-12-26 (section 4.7, ADR-SBC-0018, #104); lab spike
-   before the code. Add topology hiding (`topos`): the PBX's Contact and its management
+9. **Designed** 2026-12-26 (section 4.7, ADR-SBC-0018, #104) and tried in
+   the lab (spike #140, RES-SBC-0010); the code is next. Add topology hiding (`topos`): the PBX's Contact and its management
    address in From/P-Asserted-Identity reach the WAN side. Seen again in the
    #55 lab run: the carrier got `Contact: <sip:asterisk@192.168.202.20:5062>`
    and sent its ACK and BYE to that R-URI; calls worked only because the
