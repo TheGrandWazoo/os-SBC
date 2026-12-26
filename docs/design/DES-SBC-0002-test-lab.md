@@ -89,6 +89,10 @@ FreePBX 17 supports Debian 12 only, so both Debian VMs use 12. Disks on
    management interface) and the SIP test host (SIPp, sngrep, SIPVicious,
    nmap, tcpdump; phone addresses .11–.19).
 
+Settings a test needs (a short ban time, an allow-list) are changed through
+the SBC model with `deploy/lab/opnsense/sbc-set.php`, never by editing
+`config.xml`, and put back afterwards (#137, deploy/lab/README.md).
+
 ## Carrier simulation
 
 Carrier profiles imitate a carrier's SIP habits, so a reported carrier
