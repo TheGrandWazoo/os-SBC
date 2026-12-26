@@ -137,10 +137,11 @@ threats:
     boundary: B1
     stride: [I]
     title: "Internal addresses leak to the carrier in Via, Contact or SDP"
-    mitigation: "Topology hiding (topos)."
+    mitigation: "Toward the WAN only: topos (topos_htable storage) removes the PBX's Via and the internal Record-Route and points Contact at the SBC; uac replaces private or internal From/To hosts with the SBC's external address; Server/User-Agent become os-sbc; rtpproxy already rewrites SDP (DES-SBC-0001 4.7, ADR-SBC-0018)."
     requirements: [FR-SBC-SEC-0004]
     tests: [I-SEC-2]
     residual: medium
+    note: "Designed 2026-12-26 (#104); the 2026-12-26 lab capture found the PBX's Via and Contact, the SBC's LAN Record-Route, private From/To hosts and the PBX's exact version on the WAN side. Left: the PBX's digest realm (a PBX setting), Call-ID (random from Asterisk), and identity headers such as P-Asserted-Identity, which are never touched."
     note: "Until beta.1, document the leak."
   - id: THR-SBC-0007
     boundary: B1
