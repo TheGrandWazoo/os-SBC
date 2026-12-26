@@ -58,6 +58,34 @@ carrier and the PBX side and checks the media relay end to end, and
 `run_profile.py`, which runs a profile's cases from this machine and checks
 each result ([carriers/README.md](carriers/README.md), DES-SBC-0002).
 
+## Changing os-sbc settings for a test (#137)
+
+Never edit the lab firewall's `/conf/config.xml` by hand: that skips the
+model's validation and the config backup, so the test does not take the
+path an admin's change takes. Use `opnsense/sbc-set.php`, which sets
+settings through the SBC model and applies them like Services > SBC >
+Apply. Copy it over, run it from the MVC directory, and remove it after:
+
+```sh
+scp opnsense/sbc-set.php root@192.168.70.40:/tmp/sbc-set.php
+ssh root@192.168.70.40
+```
+
+On the firewall (its shell is tcsh, so no `#` comments on these lines):
+
+```sh
+cd /usr/local/opnsense/mvc
+php /tmp/sbc-set.php -g security.ban_time security.phone_networks
+php /tmp/sbc-set.php security.ban_time=1 security.phone_networks=198.51.100.11/32
+php /tmp/sbc-set.php security.ban_time=60 security.phone_networks=
+rm /tmp/sbc-set.php
+```
+
+The model refuses an invalid value, and then nothing is saved. Each save is a
+config backup entry (System > Configuration > History), named after the
+fields it changed. `-n` saves without applying. Put every setting back when
+the test is done.
+
 ## Real phones through the SIP host (#67)
 
 The SIP host can act as a NAT for real phones on the management network,

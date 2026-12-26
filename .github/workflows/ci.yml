@@ -73,11 +73,11 @@ jobs:
           status=0
           while IFS= read -r -d '' f; do
             php -l "$f" > /dev/null || status=1
-          done < <(find src -type f \( -name '*.php' -o -name '*.inc' \) -print0)
+          done < <(find src deploy/lab/opnsense -type f \( -name '*.php' -o -name '*.inc' \) -print0)
           exit "$status"
 
       - name: PHP style (PSR-12)
-        run: phpcs --standard=.phpcs.xml --extensions=php,inc src
+        run: phpcs --standard=.phpcs.xml --extensions=php,inc src deploy/lab/opnsense
 
       - name: XML well-formed
         run: find src -type f -name '*.xml' -print0 | xargs -0 -r xmllint --noout
