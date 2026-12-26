@@ -241,7 +241,7 @@ listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
 listen=udp:SBC_INT_IP:5060
 listen=tcp:SBC_INT_IP:5060
 listen=udp:SBC_INT_IP:<trunk port>   # if a PBX trunk port is set (section 4.4)
-mhomed=1          # pick the outgoing socket by route
+mhomed=1          # pick the outgoing socket by route (but see 4.5: trunks)
 auto_aliases=no
 alias=SBC_EXT_ADV # so uri==myself matches the advertised address
 ```
@@ -569,6 +569,16 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    - If the R-URI host is the SBC's LAN address, use the first enabled trunk
      (the default trunk) and rewrite the host to it.
    - No trunk: 404.
+   - **The request leaves from the WAN socket** (`route[WAN_SOCKET]`,
+     `force_send_socket(udp:SBC_EXT_IP:SIP_PORT)`), not by route. So do the
+     PBX's in-dialog requests in a trunk call (`$dlg_var(sbc_dir)`
+     `trunk-in` or `trunk-out`). With `mhomed` alone, Kamailio falls back to
+     another socket when the kernel's source address isn't one it listens
+     on. CI's loopback carrier got every request from the LAN socket that
+     way, with the LAN address in Via and Contact (#104). A CARP VIP would
+     do the same. Kevin chose this on 2026-12-26. A carrier reachable only
+     through the LAN isn't supported: trunks are trusted from the WAN only.
+     Phones stay on `mhomed`, which also handles their TCP connections.
    - **Planned (#49):** every INVITE and MESSAGE to a trunk goes through the
      toll-fraud checks in `route[TRUNK_OUT]` before it becomes a dialog:
      emergency numbers, kill switch, destination policy, then the trunk's
@@ -676,8 +686,10 @@ every method and on its in-dialog requests, so:
 reply from the PBX toward the WAN that has an SDP body, the `s=` line
 becomes `s=-` with `textops` `subst_body`. It runs on the same messages as
 `rtpproxy_manage`, which changes `o=` and `c=` only, so the two edits
-never overlap. The regex is `^s=[^[:cntrl:]]*` with the `s` flag, so `^`
-matches at each line and the match stops before the line's CR LF.
+never overlap. The regex is `^s=[^[:cntrl:]]*` with no flags. Kamailio
+compiles subst expressions with `REG_NEWLINE`, so `^` matches at each line,
+and the match stops before the line's CR LF. The `s` flag would turn
+`REG_NEWLINE` off: with it, the first CI run left `s=Asterisk` alone.
 [verify] in CI (I-SEC-2): only the `s=` line changes, and with
 `rtpproxy_manage` on the same message the Content-Length is still right.
 

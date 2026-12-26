@@ -477,8 +477,11 @@ grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '127\.0\.0\.3' ||
 if grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '198\.51\.100\.5'; then
     th_fail "outbound: the carrier's Contact reached the PBX"
 fi
+# From the WAN socket, in the dialog too (route[WAN_SOCKET]): mhomed alone
+# sent them from the LAN socket here.
 for M in INVITE ACK BYE; do
-    grep -q "^carrier got ${M} " /tmp/th_carrier.log || th_fail "outbound: the carrier got no ${M}"
+    grep -qE "^carrier got ${M} .* from 127\.0\.0\.1:5070$" /tmp/th_carrier.log ||
+        th_fail "outbound: the carrier got no ${M} from the WAN socket 127.0.0.1:5070"
 done
 no_leaks "outbound, carrier side" /tmp/th_carrier.log
 has "outbound, carrier side" '  | From: <sip:probe@203.0.113.10>;tag=' /tmp/th_carrier.log

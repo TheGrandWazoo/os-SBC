@@ -128,4 +128,15 @@ def test_sdp_session_name_follows_every_lan_side_rtpproxy_call():
     assert text.count('rtpproxy_manage("ie");\n') == text.count('rtpproxy_manage("ie");\n        route(SDP_NAME);\n') + \
         text.count('rtpproxy_manage("ie");\n            route(SDP_NAME);\n')
     assert text.count("route(SDP_NAME);") == 2
-    assert 'subst_body("/^s=[^[:cntrl:]]*/s=-/s");' in route("route[SDP_NAME]")
+    # No "s" flag: it turns off REG_NEWLINE, and ^ then matches only at v=0 (CI, #104).
+    assert 'subst_body("/^s=[^[:cntrl:]]*/s=-/");' in route("route[SDP_NAME]")
+
+
+def test_requests_to_carriers_leave_from_the_wan_socket():
+    # mhomed alone sent them from the LAN socket in CI (#104).
+    assert "force_send_socket(udp:SBC_EXT_IP:{{ sip_port }});" in route("route[WAN_SOCKET]")
+    to_trunk = route("route[TO_TRUNK]")
+    assert to_trunk.count("route(TRUNK_OUT);\n        route(WAN_SOCKET);\n        route(MEDIA);") == 2
+    lan = withindlg()[withindlg().index("} else {"):]
+    assert 'else if ($dlg_var(sbc_dir) == "trunk-in" || $dlg_var(sbc_dir) == "trunk-out") {' in lan
+    assert lan.index("route(WAN_SOCKET);") < lan.index("route(RELAY);")
