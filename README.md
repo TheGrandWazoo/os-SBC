@@ -35,6 +35,14 @@ Kamailio's and rtpproxy's messages. A read-only access level, "Services:
 SBC: Live calls (read-only)", lets staff watch calls without reaching any
 setting ([DES-SBC-0003](docs/design/DES-SBC-0003-monitoring.md)).
 
+Carriers and remote phones see only the SBC
+([ADR-SBC-0018](docs/adr/ADR-SBC-0018-hide-the-lan-from-the-wan-with-topos.md)):
+the PBX's addresses and the SBC's LAN address are stripped from Via,
+Contact and Record-Route, private From and To hosts become the SBC's
+external address, and the PBX's product name and version become `os-sbc`,
+in SIP headers and in the SDP session name. The PBX's login realm is a PBX
+setting (RB-SBC-0004 step 6).
+
 Calls the PBX sends to a carrier are checked for toll fraud
 ([DES-SBC-0004](docs/design/DES-SBC-0004-toll-fraud.md)):
 - each trunk has a limit on concurrent outbound calls (default 10) and on
@@ -225,6 +233,18 @@ install `os-sbc`.
   refuses to start rather than run without the policy. Apply again, which
   rewrites the files. If it keeps failing, open an issue with the log
   lines.
+- **A packet capture shows Contacts like `sip:atpsh-...@` instead of the
+  PBX's or the carrier's.** That's topology hiding: the SBC replaces every
+  Contact with a key of its own, on both sides (ADR-SBC-0018). The PBX
+  sees the SBC as the far end, and the carrier and phones see the SBC as
+  the PBX. Kamailio's log and **Live calls** still show both ends. To find
+  one call in two captures, match its Call-ID, which is the same on both
+  sides.
+- **A call that has been up for more than 7 hours can't be hung up through
+  the SBC** (the BYE gets 404 "Not here"). The SBC forgets a call's routing
+  after 7 hours (DES-SBC-0001 4.7). Hang it up on the PBX, which ends its
+  own leg. The carrier's leg ends when the carrier's session timer or
+  media timeout runs out.
 - **A staff member with the read-only access level sees no SBC widget.**
   The dashboard shows only widgets whose data the user can reach. The user
   needs both "Lobby: Dashboard" and "Services: SBC: Live calls (read-only)";

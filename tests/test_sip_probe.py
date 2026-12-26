@@ -238,3 +238,48 @@ def test_ack_with_a_preloaded_route(retransmit: bool, code: int) -> None:
     via = next(line for line in w.invite.split("\r\n") if line.startswith("Via:"))
     assert via in lines  # same branch, so tm can match it (RFC 3261 17.1.1.3)
     assert ("absorbed" in result.stdout) is (not retransmit)
+
+
+# --- Topology hiding (I-SEC-2): --from-host, --sdp, --dump, --dialog ---------
+
+RESPONDER = PROBE.parent / "sip_responder.py"
+
+
+def test_reply_headers_splits_entries_and_stops_at_the_body() -> None:
+    reply = ("SIP/2.0 200 OK\r\nRecord-Route: <sip:a;lr>, <sip:b;lr>\r\nRecord-Route: <sip:c;lr>\r\n"
+             "m: <sip:x@192.0.2.1>\r\n\r\nRecord-Route: <sip:body>\r\n")
+    assert sip_probe.reply_headers(reply, ("record-route",)) == ["<sip:a;lr>", "<sip:b;lr>", "<sip:c;lr>"]
+    assert sip_probe.reply_headers(reply, ("contact", "m")) == ["<sip:x@192.0.2.1>"]
+
+
+def test_sdp_offer_and_dialog_against_the_responder() -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    far = subprocess.Popen([sys.executable, str(RESPONDER), "--answer", "--dump", f"far=127.0.0.1:{port}"],
+                           stdout=subprocess.PIPE, text=True)
+    assert far.stdout is not None and "listening" in far.stdout.readline()
+    try:
+        done = probe("--host", "127.0.0.1", "--port", str(port), "--method", "INVITE", "--expect", "200",
+                     "--sdp", "Asterisk", "--from-host", "10.1.2.3", "--dialog", "--dump")
+    finally:
+        far.kill()
+        far_out, _ = far.communicate(timeout=5)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert "INVITE -> SIP/2.0 200 OK far from 127.0.0.1:" in done.stdout
+    assert "  | s=far" in done.stdout
+    assert "BYE -> SIP/2.0 200 OK far from" in done.stdout
+    assert "  | s=Asterisk" in far_out and "  | Content-Type: application/sdp" in far_out
+    assert f"far got ACK sip:far@127.0.0.1:{port} SIP/2.0" in far_out
+    assert f"far got BYE sip:far@127.0.0.1:{port} SIP/2.0" in far_out
+    assert far_out.count("  | From: <sip:probe@10.1.2.3>;tag=") == 3
+
+
+def test_dialog_fails_without_a_contact() -> None:
+    r = Responder("200 OK")
+    try:
+        done = probe("--host", "127.0.0.1", "--port", str(r.port), "--method", "INVITE",
+                     "--expect", "200", "--dialog")
+    finally:
+        r.close()
+    assert done.returncode == 1 and "BYE -> not sent" in done.stdout

@@ -43,7 +43,7 @@ several milestones gets an `epic` issue.
 - FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013/0016
 
 ### 1.0.0-beta.1 — Harden and HA
-- Flood protection and bans, scanner drop, allow-lists, topology hiding, TLS
+- Flood protection and bans, scanner drop, allow-lists, ~~topology hiding~~ (#104, ADR-SBC-0018), TLS
 - Remote rtpengine option
 - HA config sync and CARP VIP listening
 - Per-source call limits; audio locked to the negotiated peer (RTP bleed)
@@ -121,3 +121,4 @@ several milestones gets an `epic` issue.
 | 2026-12-23 | Stopping or restarting the SBC ends its calls first: answered calls get a BYE on both sides, ringing calls a CANCEL (the caller gets 487), at most 2 seconds' wait, then the stop goes on. Phones behind NAT get their BYE because the SBC stores the alias with the phone's Contact before the call record is made | DES-SBC-0001 section 2.2, RES-SBC-0009, #120, #125 |
 | 2026-12-24 | Reinstall in System > Firmware cannot reinstall os-sbc or any KSA package: it runs `opnsense-revert`, which only fetches from OPNsense's own mirror, and doesn't report the failure. Not a KSA repository problem. Documented workaround: `pkg install -f -r KSA-devel os-sbc` (or `-r KSA`) | README Troubleshooting, #121 |
 | 2026-12-26 | Topology hiding decided after the lab spike: `topos` with `topos_htable` on both sides, `uac` for private From/To hosts, `os-sbc` as Server/User-Agent, SDP `s=-`; the PBX's realm stays a PBX setting. Implementation in #104 | ADR-SBC-0018 (Accepted), RES-SBC-0010, DES-SBC-0001 section 4.7, #140 |
+| 2026-12-26 | Topology hiding built: carriers and remote phones see only the SBC's advertised address in Via, Contact, Record-Route, From and To, and `os-sbc` instead of the PBX's product in headers and SDP. Calls the SBC forgets after 7 hours can only be hung up on the PBX | ADR-SBC-0018, DES-SBC-0001 section 4.7, README Troubleshooting, RB-SBC-0004 step 6, I-SEC-2, #104 |
