@@ -73,6 +73,21 @@ listed address, which bans nothing. Scanner User-Agents get no reply, and an
 unlisted address is dropped without being banned. Media and calls with SIPp
 stay in the lab.
 
+**S-1, S-2 and I-SEC-1 in the lab** (2026-12-25, os-sbc 1.0.0_193, FreePBX 17;
+results on #103). Settings were changed through the SBC model, as Save and
+Apply do (the lab helper of #137), never by editing `config.xml`:
+- `svmap` from an unlisted lab-WAN address found nothing. Scanner
+  User-Agents got no reply, the same address with a phone's User-Agent was
+  answered, and nothing was banned;
+- `tests/sip_flood.py` from an unlisted address got it banned (pike's
+  warning, the ALERT line, the live ban list). The same flood from the trunk
+  or a listed address banned nothing, and a 1-minute ban lifted on time;
+- with an allow-list set, an unlisted address got no reply, a listed one
+  reached FreePBX's 401 challenge, and the trunk still passed;
+- MicroSIP behind the lab NAT could not register from outside the list (one
+  drop line every 10 minutes, no ban). With its address listed, it
+  registered and `*43` echoed.
+
 **S-3 in the lab** (2026-12-22, os-sbc 1.0.0_117, FreePBX 17). Digest
 REGISTERs for extension 1001 went through the SBC from lab-WAN phone
 addresses:
@@ -355,7 +370,7 @@ tests:
   - {id: I-MON-3, level: integration, proves: [FR-SBC-MON-0004], title: "SIP and media log lines appear in the log viewer"}
   - {id: I-MON-5, level: integration, proves: [FR-SBC-SEC-0006], title: "a banned source appears in the live page's ban list until the ban expires"}
   - {id: I-SEC-1, level: integration, proves: [FR-SBC-SEC-0003], title: "REGISTER from outside the allow-list is dropped",
-     pass_when: "with an allow-list set, REGISTER, INVITE and OPTIONS from a source outside it and the trunks get no reply and one log line per 10 minutes; a listed source registers; a trunk outside the list still reaches the PBX (CI part in check-service.sh, #103; lab: a real phone outside, then inside, the list)"}
+     pass_when: "with an allow-list set, REGISTER, INVITE and OPTIONS from a source outside it and the trunks get no reply and one log line per 10 minutes; a listed source registers; a trunk outside the list still reaches the PBX (CI part in check-service.sh, #103; passed in the lab 2026-12-25 on os-sbc 1.0.0_193: probes from the SIP host, then MicroSIP refused outside the list and registered with *43 echo inside it)"}
   - {id: I-SEC-2, level: integration, proves: [FR-SBC-SEC-0004], title: "no LAN addresses in messages sent to the carrier"}
   - {id: I-SEC-3, level: integration, proves: [FR-SBC-SEC-0005], title: "register and call over TLS"}
   - {id: I-SEC-4, level: integration, proves: [FR-SBC-SEC-0007], title: "requests on the LAN side from any address but the PBX's are dropped"}
@@ -388,9 +403,9 @@ tests:
 
   # Security (lab)
   - {id: S-1, level: security, proves: [FR-SBC-SEC-0001], title: "flood from one source is banned; other sources unaffected",
-     pass_when: "a burst well over the flood limit from one unlisted source gets it banned: no reply, listed in the live ban list, one ban ALERT line; the same burst from a trunk or a listed source bans nothing; another source is still answered; the ban ends after the ban time (CI: all but expiry, check-service.sh with tests/sip_flood.py, #103; lab: sipp or sip_flood.py, including expiry)"}
+     pass_when: "a burst well over the flood limit from one unlisted source gets it banned: no reply, listed in the live ban list, one ban ALERT line; the same burst from a trunk or a listed source bans nothing; another source is still answered; the ban ends after the ban time (CI: all but expiry, check-service.sh with tests/sip_flood.py, #103; passed in the lab 2026-12-25 on os-sbc 1.0.0_193 with sip_flood.py, including a 1-minute ban's expiry)"}
   - {id: S-2, level: security, proves: [FR-SBC-SEC-0002], title: "scanner user agents get no response",
-     pass_when: "OPTIONS and REGISTER with User-Agent friendly-scanner, or SIPVicious in other letter case, get no reply and the source is not banned; the same request with a phone's User-Agent is answered (CI part in check-service.sh, #103; lab: sipvicious svmap against the WAN address)"}
+     pass_when: "OPTIONS and REGISTER with User-Agent friendly-scanner, or SIPVicious in other letter case, get no reply and the source is not banned; the same request with a phone's User-Agent is answered (CI part in check-service.sh, #103; passed in the lab 2026-12-25 on os-sbc 1.0.0_193: svmap found nothing)"}
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
      pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh; lab: all including expiry, against FreePBX 17, passed 2026-12-22)"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
