@@ -332,6 +332,139 @@ belongs under advanced, defaults to the safe value, logs
 `os-sbc ALERT topology-hiding-off` at start, and says "re-exposes your
 LAN" in its help text.
 
+## UI layout review
+
+Two more research-only reviews ran on the same day, at the user's
+request:
+- one audited our menu, tabs, form blocks and labels;
+- the other compared OPNsense core and plugins (Unbound, WireGuard,
+  HAProxy, ACME, FreeRADIUS, Nginx, CrowdSec), AudioCodes and FreePBX.
+  The Ribbon, CUBE and siproxd comparisons came from memory.
+
+The first three findings below were checked in the code.
+
+**Today:**
+- The menu is Services > SBC with three items: Settings, Live calls and
+  Log File.
+- The Settings page has two tabs, General and Trunks.
+- General is one long form with these blocks: (enable), Network, Media
+  relay, Outbound calls, Security (9 fields) and PBX.
+- No field is marked advanced.
+
+**OPNsense patterns:**
+- Settings or General comes first, then object lists, then a separate
+  Status page, with Log File last.
+- Object lists such as trunks are a grid tab or page.
+- Menu sub-entries with `#anchor` URLs link to a tab on the same page
+  (WireGuard, HAProxy).
+- `advanced` is used sparingly: Unbound marks 2 of 18 fields.
+- Plugins with 9 to 11 menu items (Nginx, CrowdSec) are the examples
+  of too many.
+
+- **F-23. The docs send users to a menu item that doesn't exist.**
+  README.md and RB-SBC-0004 say "Services > SBC > Trunks", but Trunks
+  is a tab. *Recommendation:*
+  - add a Trunks menu entry pointing to `/ui/sbc#trunks`, as WireGuard
+    does;
+  - add the few lines that open the tab named in the URL, which
+    index.volt lacks today.
+
+  **beta.1**.
+- **F-24. Block order doesn't follow setup.** PBX is required but comes
+  last, after Security. *Recommendation:* reorder General to Enable,
+  Network, PBX, Media relay. Also move "Automatic firewall rules" from
+  Media relay to Network, since it covers SIP too. Form-only change.
+  **beta.1**.
+- **F-25. Security is one block of four different things:**
+  - ban policy;
+  - flood and scanner defence;
+  - the remote-phone allow-list;
+  - two alert thresholds.
+
+  The help texts also say "below", which breaks if fields are reordered.
+  *Recommendation:* a **Security** tab with the blocks Brute-force
+  protection, Flood and scanners, Remote phones, and Alert thresholds.
+  It also holds the per-extension limits later (F-14). **beta.1**.
+- **F-26. Emergency numbers sit beside the numbering plan as an ordinary
+  field.** *Recommendation:* a **Dialling** tab with a Numbering block
+  and an Emergency block. Emergency holds the numbers and the planned
+  "alert on every emergency call" (F-13), and stays visible, never
+  advanced. **beta.1**.
+- **F-27. Nothing is marked advanced.**
+  - *Make advanced:*
+    - advertised address (double NAT only);
+    - SIP port;
+    - media port range;
+    - PBX phone and trunk ports;
+    - the counting window;
+    - flood limit;
+    - the scanner User-Agent list;
+    - both alert thresholds;
+    - in the trunk dialog: warn percent and premium.
+  - *Keep visible:*
+    - Enable, the interfaces and the PBX address;
+    - failed logins before ban, ban time, drop scanners;
+    - remote-phone networks;
+    - the numbering plan and emergency numbers;
+    - automatic firewall rules (turning it off is dangerous, so it
+      stays visible with a warning, not hidden);
+    - in the trunk dialog: the day and time fields, because hours_action
+      needs them.
+
+  The two reviews disagreed on the firewall switch. This note sides with
+  keeping it visible. **beta.1**.
+- **F-28. Labels and help text:**
+  - "Ban-burst alert" and "Login-failure alert" don't say they are
+    thresholds;
+  - "Warn at (percent)" doesn't say what it warns about;
+  - "Enable" and "Enabled" are used inconsistently;
+  - help texts cite ADR numbers and run several sentences.
+
+  *Recommendation:* name the thresholds ("Alert when N … in 10
+  minutes"), keep help to one or two sentences, and move the detail and
+  ADR references to the docs. **beta.1**.
+- **F-29. Trunk dialog.**
+  - *Recommendation:*
+    - a "Carrier" header over description, address and port;
+    - a "Trust" header over inbound networks;
+    - a new advanced "Identity and routing" block for the per-trunk
+      settings (F-1, F-2, F-3, F-7);
+    - "Longest outbound call" goes under Outbound limits.
+  - Grid columns could show the limits at a glance. Unsure: it depends
+    on space.
+
+  **1.0** with those settings.
+- **F-30. Global advanced settings.** The product name, header remove
+  list and longest call (from Candidate UI settings) need a home.
+  *Recommendation:* an **Advanced** tab, like HAProxy's, rather than a
+  separate menu item. **1.0**.
+
+**Proposed layout:**
+
+```text
+Services > SBC
+  Settings      /ui/sbc          tabs: General | Trunks | Security | Dialling | Advanced
+  Trunks        /ui/sbc#trunks   (deep link, F-23)
+  Live calls    /ui/sbc/live     (unchanged; kill switch and restart stay as buttons)
+  Log File      log viewer
+```
+
+The menu stays at four items. An Alerts/Bans page could come later, if
+an unban action or an alert history is added. The per-extension limits
+can go to a Phones tab later, if remote phones become their own objects.
+
+**Cost:**
+- Reordering, headers, labels, advanced flags and moving fields between
+  tabs are form and view changes. No field leaves its model container,
+  so there is no migration.
+- Apply saves only `frm_general` today. Each new tab needs its own form
+  and save call, or one save that covers every form (open question for
+  the build).
+- Only the new settings (F-13, F-14, F-29, F-30) add model fields, with a
+  version bump and migration.
+- Read-only Live users must not see the Trunks entry. That needs a check
+  in ACL.xml.
+
 ## What changes
 
 Nothing yet: `informs` is empty until Kevin decides. Each accepted item
@@ -342,6 +475,7 @@ with tests, then docs. Suggested grouping:
   policy of F-2 to F-4, widening #146.
 - **beta.1 fixes:** emergency forms (F-13), PAI toward phones and
   carriers (F-2, #146), and the TCP fallback (F-6).
+- **beta.1 UI rework (one feature):** F-23 to F-28, form and view only.
 - **1.0:**
   - the trunk identity and SRV settings (F-3, F-7);
   - call length and per-extension limits (F-14);
@@ -463,4 +597,40 @@ findings:
     claim: "Devel, pre-release and final versions sort as intended in pkg"
     result: untested
     affects: [ADR-SBC-0005]
+  - id: F-23
+    claim: "The menu items the docs name exist"
+    result: refuted
+    note: "README and RB-SBC-0004 name Services > SBC > Trunks; Trunks is a tab (verified)"
+    affects: [PRD-SBC-0001]
+  - id: F-24
+    claim: "The General form follows the setup order"
+    result: refuted
+    note: "PBX (required) comes last; firewall rules sit under Media relay"
+    affects: [PRD-SBC-0001]
+  - id: F-25
+    claim: "Security settings are grouped by purpose"
+    result: refuted
+    note: "one 9-field block mixes bans, flood/scanners, the phone allow-list and alert thresholds"
+    affects: [PRD-SBC-0001]
+  - id: F-26
+    claim: "Emergency settings have their own prominent place"
+    result: refuted
+    affects: [PRD-SBC-0001, DES-SBC-0004]
+  - id: F-27
+    claim: "Rarely used fields are marked advanced"
+    result: refuted
+    note: "no field in general.xml or dialogTrunk.xml uses advanced (verified)"
+    affects: [PRD-SBC-0001]
+  - id: F-28
+    claim: "Labels and help text are short and self-explanatory"
+    result: partial
+    affects: [PRD-SBC-0001]
+  - id: F-29
+    claim: "The trunk dialog has a place for identity and routing settings"
+    result: new
+    affects: [PRD-SBC-0001]
+  - id: F-30
+    claim: "Global advanced settings have a home"
+    result: new
+    affects: [PRD-SBC-0001]
 ```
