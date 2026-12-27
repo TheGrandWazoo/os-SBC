@@ -44,6 +44,8 @@ out INVITE 011447700900123 486            # 011 form of the same (3)
 out INVITE 447700900123 486               # bare country code and number (4)
 out INVITE 1-268-555-0100 486             # allowed +1268555 inside a Caribbean code, separators (5)
 out INVITE 911 486                        # emergency: not counted
+out INVITE 1911 486                       # #150: 1 in front is the same call
+out INVITE +1-911 486                     # and +1, with a separator
 # Toll-free. The carrier challenges this one (401): it is taken off the
 # hourly count again, as the PBX's retry with credentials is the same call.
 out INVITE 18005550100 401 --header 'Authorization: Digest username="pbx", realm="ci", nonce="n1", uri="sip:x", response="x"'
@@ -55,6 +57,7 @@ out INVITE 12129761234 403                # premium 976 exchange
 out INVITE 15215550100 403                # premium 5XX personal number
 out INVITE 12125550199 403                # single number denied
 out INVITE 9115551234 403                 # 911 by prefix is not an emergency call
+out INVITE 19115551234 403                # nor with 1 in front (N11 area code)
 out INVITE 411 403                        # service number
 out INVITE '*6701144123456789' 403        # caller-ID prefix: not a plain number
 out INVITE '%2B447700900123' 403          # escaped +
@@ -121,6 +124,11 @@ if [ -n "${ALERT_LOG:-}" ]; then
         fail "auth-burst details"
     grep -q 'os-sbc: destination-denied, .* to +18765550101, class international, from x20os-sbc20ALERT0a$' "${ALERT_LOG}" ||
         fail "the From user was not cleaned"
+    # #150: every emergency call alerts, each with its own line.
+    for NUM in 911 1911 +1911 933; do
+        grep -q "os-sbc ALERT emergency-call: trunk ${TRUNK}, call to ${NUM} from probe\$" "${ALERT_LOG}" ||
+            fail "no emergency-call alert for ${NUM}"
+    done
     grep -q 'os-sbc ALERT redirect-refused: trunk .*, the PBX.s redirect to +18765550100 replaced with 480' "${ALERT_LOG}" ||
         fail "redirect-refused details"
     if grep 'os-sbc' "${ALERT_LOG}" | grep -q '6701144\|%2B\|1212555123x'; then
