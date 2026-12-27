@@ -13,6 +13,12 @@ code equals --expect, or if --expect none and nothing answers; 1 otherwise.
 Route header, as a phone with an outbound proxy does, and fails if the ACK
 is answered or the final reply is retransmitted within --ack-wait seconds
 (#122).
+
+Topology hiding (I-SEC-2): --from-host sets the From host, --sdp NAME adds
+an SDP offer with session name NAME at the probe's address, --dump prints
+every message received in full (each line after "  | "), and --dialog
+(UDP INVITE) answers a 2xx with an ACK and then a BYE along the route set
+the reply gave, and fails unless the BYE gets 200.
 """
 
 from __future__ import annotations
@@ -63,6 +69,11 @@ def main() -> int:
                     help="ACK a negative final reply with this Route header (UDP INVITE only)")
     ap.add_argument("--ack-wait", type=float, default=3.0,
                     help="seconds to watch for retransmissions after the ACK")
+    ap.add_argument("--from-host", help="host of the From URI; default: the probe's address")
+    ap.add_argument("--sdp", metavar="NAME", help="add an SDP offer with session name NAME")
+    ap.add_argument("--dump", action="store_true", help="print every message received in full")
+    ap.add_argument("--dialog", action="store_true",
+                    help="ACK a 2xx to an INVITE, then BYE along its route set (UDP only)")
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
@@ -77,17 +88,20 @@ def main() -> int:
     uri = args.uri or uri
     contacts = args.contact or [f"<sip:probe@{laddr}:{lport}>"]
     via = f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
+    from_line = f"From: <sip:{args.from_user}@{args.from_host or laddr}>;tag={tag}\r\n"
+    body = sdp(laddr, args.sdp) if args.sdp else ""
     msg = (
         f"{args.method} {uri} SIP/2.0\r\n"
         + via
-        + f"Max-Forwards: 70\r\n"
-        f"From: <sip:{args.from_user}@{laddr}>;tag={tag}\r\n"
+        + "Max-Forwards: 70\r\n"
+        + from_line +
         f"To: <{args.to or uri}>{';tag=' + args.to_tag if args.to_tag else ''}\r\n"
         f"Call-ID: {call_id}\r\n"
         f"CSeq: 1 {args.method}\r\n"
         + "".join(f"Contact: {c}\r\n" for c in contacts)
         + "".join(f"{h}\r\n" for h in args.header)
-        + "Content-Length: 0\r\n\r\n"
+        + ("Content-Type: application/sdp\r\n" if body else "")
+        + f"Content-Length: {len(body)}\r\n\r\n" + body
     )
     if args.tcp:
         sock.connect((args.host, args.port))
@@ -109,6 +123,8 @@ def main() -> int:
             return 0 if args.expect == "none" else 1
         status = reply.split("\r\n", 1)[0]
         code = status.split(" ")[1] if status.startswith("SIP/2.0 ") else ""
+        if args.dump:
+            print(dump(reply), flush=True)
         if code.startswith("1") and code != args.expect:
             continue
         print(f"{args.method} -> {status}")
@@ -122,7 +138,74 @@ def main() -> int:
             return 1
         if args.ack_route and not args.tcp and args.method == "INVITE" and code >= "300":
             return send_ack(sock, args, uri, via, tag, call_id, reply)
+        if args.dialog and not args.tcp and args.method == "INVITE" and code.startswith("2"):
+            return ack_and_bye(sock, args, from_line, call_id, reply)
         return 0
+
+
+def sdp(addr: str, name: str) -> str:
+    """A one-stream audio SDP offer at addr, with session name name."""
+    return (f"v=0\r\no=- 1 1 IN IP4 {addr}\r\ns={name}\r\nc=IN IP4 {addr}\r\n"
+            "t=0 0\r\nm=audio 20000 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n")
+
+
+def dump(msg: str) -> str:
+    """msg with each line after "  | ", for grep."""
+    return "\n".join("  | " + line for line in msg.rstrip("\r\n").split("\r\n"))
+
+
+def reply_headers(reply: str, names: tuple[str, ...]) -> list[str]:
+    """Values of the named headers, one per comma-separated entry."""
+    values = []
+    for line in reply.split("\r\n\r\n", 1)[0].split("\r\n")[1:]:
+        name, _, value = line.partition(":")
+        if name.strip().lower() in names:
+            values += [v.strip() for v in value.split(",") if v.strip()]
+    return values
+
+
+def ack_and_bye(sock, args, from_line, call_id, reply) -> int:
+    """End an answered call as its caller would (RFC 3261 12.2.1.1).
+
+    The R-URI is the reply's Contact and the Route set is its Record-Route
+    in reverse. Both go to --host:--port whatever their hosts say: the SBC
+    is the only next hop, and with topology hiding its advertised address
+    need not be reachable from here.
+    """
+    to = next((line for line in reply.split("\r\n") if line.lower().startswith(("to:", "t:"))), "")
+    contact = reply_headers(reply, ("contact", "m"))
+    if not contact or not to:
+        print("BYE -> not sent: the 2xx has no Contact or no To")
+        return 1
+    target = contact[0].split("<", 1)[-1].split(">", 1)[0]
+    routes = list(reversed(reply_headers(reply, ("record-route",))))
+    laddr, lport = sock.getsockname()
+    for method, cseq in (("ACK", 1), ("BYE", 2)):
+        msg = (
+            f"{method} {target} SIP/2.0\r\n"
+            f"Via: SIP/2.0/UDP {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
+            "Max-Forwards: 70\r\n"
+            + "".join(f"Route: {r}\r\n" for r in routes)
+            + from_line
+            + f"{to}\r\n"
+            f"Call-ID: {call_id}\r\n"
+            f"CSeq: {cseq} {method}\r\n"
+            "Content-Length: 0\r\n\r\n"
+        )
+        sock.sendto(msg.encode(), (args.host, args.port))
+    while True:
+        try:
+            answer = sock.recv(65535).decode(errors="replace")
+        except TimeoutError:
+            print("BYE -> no reply")
+            return 1
+        if " BYE\r\n" not in answer.split("\r\n\r\n", 1)[0] + "\r\n":
+            continue  # a retransmitted 2xx to the INVITE
+        status = answer.split("\r\n", 1)[0]
+        if args.dump:
+            print(dump(answer), flush=True)
+        print(f"BYE -> {status}")
+        return 0 if status.split(" ")[1:2] == ["200"] else 1
 
 
 def send_ack(sock, args, uri, via, tag, call_id, reply) -> int:
