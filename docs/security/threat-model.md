@@ -137,11 +137,11 @@ threats:
     boundary: B1
     stride: [I]
     title: "Internal addresses leak to the carrier in Via, Contact or SDP"
-    mitigation: "topos (topos_htable storage) on both sides removes the PBX's Via and the internal Record-Route and points Contact at the SBC; uac replaces private or internal From/To hosts with the SBC's external address; Server/User-Agent become os-sbc in every request and reply from the PBX; rtpproxy rewrites the SDP addresses and the SDP session line becomes s=- (DES-SBC-0001 4.7, ADR-SBC-0018)."
+    mitigation: "topos (topos_htable storage) on both sides removes the PBX's Via and the internal Record-Route and points Contact at the SBC; uac replaces private or internal From/To hosts with the SBC's external address; Server/User-Agent become os-sbc in every request and reply from the PBX; rtpproxy rewrites the SDP addresses and the SDP session line becomes s=- (DES-SBC-0001 4.7, ADR-SBC-0018). Planned in #146 (ADR-SBC-0019): P-Asserted-Identity and P-Preferred-Identity removed toward remote phones, and a private host in them rewritten toward carriers."
     requirements: [FR-SBC-SEC-0004]
     tests: [I-SEC-2]
     residual: low
-    note: "Built in #104 for 1.0.0-beta.1 (CI I-SEC-2) after spike #140 (RES-SBC-0010); lab capture on the built package passed 2026-12-27 (#145), except P-Asserted-Identity carrying the PBX's management address, which #146 rewrites; the 2026-12-26 lab capture found the PBX's Via and Contact, the SBC's LAN Record-Route, private From/To hosts and the PBX's exact version on the WAN side. Left: the PBX's digest realm (a PBX setting, RB-SBC-0004 step 6), Call-ID (random from Asterisk), other SDP lines than s=, o= and c=, and identity headers such as P-Asserted-Identity, which are never touched."
+    note: "Built in #104 for 1.0.0-beta.1 (CI I-SEC-2) after spike #140 (RES-SBC-0010); lab capture on the built package passed 2026-12-27 (#145), except P-Asserted-Identity carrying the PBX's management address, which #146 removes toward phones and rewrites toward carriers (ADR-SBC-0019); the 2026-12-26 lab capture found the PBX's Via and Contact, the SBC's LAN Record-Route, private From/To hosts and the PBX's exact version on the WAN side. Left: the PBX's digest realm (a PBX setting, RB-SBC-0004 step 6), Call-ID (random from Asterisk), other SDP lines than s=, o= and c=, and until #146 ships P-Asserted-Identity and P-Preferred-Identity. Remote-Party-ID, Diversion and History-Info stay untouched (RES-SBC-0011 F-4, 1.0)."
   - id: THR-SBC-0007
     boundary: B1
     stride: [T]

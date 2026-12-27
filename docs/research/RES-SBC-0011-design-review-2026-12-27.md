@@ -6,7 +6,7 @@ status: in-progress
 date: 2026-12-27
 owners: [Kevin Adams]
 issue: 148
-informs: [DES-SBC-0004]
+informs: [DES-SBC-0004, ADR-SBC-0019]
 environment: {opnsense: 26.7.11p3, os-sbc: 1.0.0_209, kamailio: 6.1.3, rtpproxy: "3.1.1"}
 artifacts: ""
 related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ADR-SBC-0014, ADR-SBC-0016, ADR-SBC-0018, DES-SBC-0001, DES-SBC-0004, RES-SBC-0004, RES-SBC-0005, RES-SBC-0010]
@@ -165,7 +165,9 @@ MESSAGE policy.
   - Contact rewrite instead of Path (RFC 3327, ADR-SBC-0008);
   - REFER toward trunks refused with 403 (RFC 3515);
   - a PBX's 3xx turned into 480 on carrier calls;
-  - Max-Forwards capped at 10;
+  - Max-Forwards capped at 10 (correction, 2026-12-27: a missing
+    Max-Forwards is set to 10 rather than 70; an existing one is not
+    capped at 10. ADR-SBC-0019 D-5);
   - `sip:` Contacts only until TLS;
   - no RFC 5626 outbound;
   - no SRTP.
@@ -468,7 +470,8 @@ can go to a Phones tab later, if remote phones become their own objects.
 ## What changes
 
 Kevin decided the beta.1 items on 2026-12-27 (#148): F-13 is built in #150
-(DES-SBC-0004). `informs` grows as each decided item lands. Each accepted item
+(DES-SBC-0004). F-1, F-2 and F-12 are recorded in ADR-SBC-0019 (#151); the
+F-2 code is #146. `informs` grows as each decided item lands. Each accepted item
 becomes an issue in the usual order: issue, then ADR or design, then code
 with tests, then docs. Suggested grouping:
 
