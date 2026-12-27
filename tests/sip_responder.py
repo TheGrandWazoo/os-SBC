@@ -27,7 +27,9 @@ listeners:
   --answer  INVITE gets 200 OK with a Contact at the listener's own address
             and an SDP answer, so a probe can ACK and BYE (BYE gets 200)
   --pbx     every reply carries a PBX's Server and User-Agent, and the SDP
-            names the PBX (s=Asterisk), as FreePBX's do
+            names the PBX (s=Asterisk), as FreePBX's do; every reply also
+            carries P-Asserted-Identity and P-Preferred-Identity with
+            internal hosts (ADR-SBC-0019), the second as a bare URI
   --dump    every message received is printed in full, each line after
             "  | ", so a test can look for what must not get through
 Standard library only. Runs until killed.
@@ -50,6 +52,8 @@ CHALLENGE = 'WWW-Authenticate: Digest realm="ci", nonce="n1", algorithm=MD5'
 REDIRECT = "Contact: <sip:+18765550100@203.0.113.9>"
 RING_SECONDS = 4.0
 PBX_PRODUCT = "FPBX-17.0.35(22.12.0)"
+PBX_IDENTITY = ('P-Asserted-Identity: "Lab test" <sip:7999@10.20.30.42>',
+                "P-Preferred-Identity: sip:7999@pbx.local")
 
 
 def headers(request: str, names: tuple[str, ...]) -> list[str]:
@@ -158,7 +162,7 @@ def main() -> int:
                 extra = (f"Contact: <sip:{name}@{host}:{port}>",)
                 body = sdp(host, "Asterisk" if "--pbx" in flags else name)
             if "--pbx" in flags:
-                extra = tuple(extra) + (f"Server: {PBX_PRODUCT}", f"User-Agent: {PBX_PRODUCT}")
+                extra = tuple(extra) + (f"Server: {PBX_PRODUCT}", f"User-Agent: {PBX_PRODUCT}") + PBX_IDENTITY
             sock.sendto(reply(msg, status, extra, body).encode(), peer)
             if status.startswith("180 "):
                 final = reply(msg, f"486 Busy {name} from {peer[0]}:{peer[1]}")

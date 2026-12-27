@@ -222,12 +222,31 @@ anything on the PBX for that. Two things remain the PBX's:
   Phones read the realm from each challenge, so they need no change. An
   `auth` object with its own `realm` set keeps that one. Not yet tried in
   the lab.
-- **What the PBX writes on purpose.** P-Asserted-Identity, Diversion and
-  History-Info are passed on as they are, because carriers need them for
-  caller ID and forwarding, and so is a public domain the PBX was told to
-  put in From. If any of these hold a private address, fix it on the PBX.
+- **What the PBX writes on purpose.** Diversion and History-Info are
+  passed on as they are, because carriers need them for forwarding, and so
+  is a public domain the PBX was told to put in From. If any of these hold
+  a private address, fix it on the PBX. P-Asserted-Identity and
+  P-Preferred-Identity are the SBC's job (ADR-SBC-0019): it removes them
+  on calls to remote phones, and on calls to carriers it replaces an
+  internal host in them with its external address and keeps the number.
+  Set the caller ID on the PBX as usual; nothing else is needed.
 
 ## If something goes wrong
+
+- **A remote phone shows a different caller name or number than before
+  os-sbc 1.0.0-beta.1:** the phone used to show P-Asserted-Identity, which
+  the SBC now removes toward phones (ADR-SBC-0019). The phone shows From
+  instead. On FreePBX, From and P-Asserted-Identity carry the same caller
+  ID, so set the name and number there (the extension's or the inbound
+  route's CID settings).
+- **The carrier shows the wrong caller ID, or rejects outbound calls, after
+  the same upgrade:** check what reaches the carrier with Diagnostics >
+  Packet Capture on the WAN side. P-Asserted-Identity should carry your
+  number at the SBC's external address. A warning `os-sbc: ... has N
+  P-Asserted-Identity headers, removed` or `... can't take apart, removed`
+  in the SBC's log means the PBX sent more than ten of them, or more than
+  ten URIs in one, and the SBC dropped the header rather than let a LAN
+  host through.
 
 - **Every trunk call and remote phone stops at once, after failed logins
   from the internet:** the PBX banned the SBC (step 3). On FreePBX,

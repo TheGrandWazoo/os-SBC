@@ -167,6 +167,9 @@ def test_pbx_replies_name_the_pbx() -> None:
     for reply in (invite, options):
         assert "Server: FPBX-17.0.35(22.12.0)\r\n" in reply
         assert "User-Agent: FPBX-17.0.35(22.12.0)\r\n" in reply
+        # ADR-SBC-0019: identity headers with internal hosts, one bare.
+        assert 'P-Asserted-Identity: "Lab test" <sip:7999@10.20.30.42>\r\n' in reply
+        assert "P-Preferred-Identity: sip:7999@pbx.local\r\n" in reply
     assert "s=Asterisk\r\n" in invite
 
 

@@ -672,23 +672,71 @@ with them no internal address reached the WAN in any test.
 - Remote-Party-ID, Diversion and History-Info are never touched: carriers
   need them for caller ID and forwarding. A PBX that writes a private host
   into those is a PBX setting (RB-SBC-0004).
-
-**Identity headers** (ADR-SBC-0019, amending ADR-SBC-0018; **planned**,
-built in #146). On every request and reply from the PBX toward the WAN,
-initial or in-dialog:
-- **to a remote phone:** every `P-Asserted-Identity` and
-  `P-Preferred-Identity` is removed (RFC 3325 §5). The phone shows the
-  caller from From;
-- **to a trunk:** a host in either header that `route[INTERNAL_HOST]`
-  calls internal becomes `SBC_EXT_ADV`. The number, display name, URI
-  parameters and any `tel:` entry stay. Nothing is restored: the headers
-  take no part in dialog matching.
-
-PAI and PPI from the WAN reach the PBX unchanged. `Privacy: id` isn't
-acted on yet (RES-SBC-0011 F-3, 1.0).
 - Each `uac_replace_*` runs at most once per request: one route, called
   once per initial request from the PBX, and retransmissions stop at
   `t_check_trans()`.
+
+**Identity headers** (ADR-SBC-0019, amending ADR-SBC-0018; built in #146).
+On every request and reply from the PBX toward the WAN, initial or
+in-dialog:
+- **to a remote phone** (`route[IDENTITY_TO_PHONE]`): every
+  `P-Asserted-Identity` and `P-Preferred-Identity` is removed (RFC 3325
+  §5). The phone shows the caller from From;
+- **to a trunk** (`route[IDENTITY_TO_TRUNK]`): a host in a `sip:` or
+  `sips:` URI in either header that `route[INTERNAL_HOST]` calls internal
+  becomes `SBC_EXT_ADV`, and its port goes, as in From. The scheme, number,
+  display name, URI parameters and any `tel:` entry stay, and a header
+  whose hosts are all public isn't rebuilt. Nothing is restored: the
+  headers take no part in dialog matching.
+
+Where a message goes:
+- **Requests from the PBX.** Initial: an R-URI with `alias` is a phone
+  (`FROM_PBX`), anything `TO_TRUNK` sends is a trunk. In-dialog: `alias`
+  is a phone, a dialog marked `trunk-in` or `trunk-out` is a trunk, and
+  anything else (a phone that needed no alias, a dialog the SBC doesn't
+  track, such as a SUBSCRIBE) is treated as a phone, the stricter rule.
+  CANCEL follows its INVITE's R-URI.
+- **Replies from the PBX.** They go back to where the request came from.
+  `route[RELAY]` runs `route[TRUNK_SOURCE]` on every request from the WAN
+  and sets flag `FLT_FROM_TRUNK` when a trunk sent it; tm keeps the flag
+  with the transaction. Every request from the WAN arms an onreply route
+  (`MANAGE_REPLY` for INVITE and UPDATE, `REG_REPLY` for REGISTER,
+  `PBX_REPLY` for the rest), and each starts with `route[REPLY_IDENTITY]`.
+  That route knows the PBX by its source address (`$si`), as
+  `reply_route` does, not by the socket the reply arrived on.
+
+```mermaid
+flowchart TD
+    R["Request from the PBX"] --> A{"R-URI has alias?"}
+    A -->|yes| P["Phone: remove PAI and PPI"]
+    A -->|no| B{"Initial request<br/>(TO_TRUNK), or a<br/>trunk-in/trunk-out dialog?"}
+    B -->|yes| T["Trunk: internal hosts<br/>become SBC_EXT_ADV"]
+    B -->|no| P
+    W["Request from the WAN"] --> S{"route[TRUNK_SOURCE]<br/>matches $si?"}
+    S -->|yes| F["setflag(FLT_FROM_TRUNK)"]
+    S -->|no| N["no flag"]
+    F --> X["PBX's reply: REPLY_IDENTITY"]
+    N --> X
+    X --> Q{"FLT_FROM_TRUNK?"}
+    Q -->|yes| T
+    Q -->|no| P
+```
+
+How a header is taken apart (`route[IDENTITY_HOSTS]`, `IDENTITY_URI`):
+each header's body can hold several values separated by commas, and a
+quoted display name can hold commas and `<` too (`"Smith, <J>"`). The URI
+of a name-addr is found between `<` and `>`; double quotes are counted, so
+a `<` inside a display name isn't taken for one. A body without any `<`
+holds bare URIs (addr-spec), each ending at `;` or `,`. Kamailio has no
+value-list parser for these headers (`tobody` reads only the first value)
+and stops any `while` loop after 100 rounds (`max_while_loops`), so the
+loops work a delimiter at a time and are capped at 10. A message with more
+than 10 of either header, or a header with more than 10 URIs, loses that
+header, with a WARNING line: no real PBX sends one, and removing it is
+safer than letting a host through.
+
+PAI and PPI from the WAN reach the PBX unchanged. `Privacy: id` isn't
+acted on yet (RES-SBC-0011 F-3, 1.0).
 
 **Product headers** (F-4). The PBX's product name appears on replies to
 every method and on its in-dialog requests, so:
@@ -722,8 +770,12 @@ including a qualify OPTIONS to a phone and a BYE it sends itself, and
 `s=` naming itself in its SDP offers and answers. The
 stand-in carrier and phone must receive none of them (I-SEC-2), with an
 advertised address that differs from the WAN address. #146 adds PAI and
-PPI with a private host: the carrier gets the SBC's address with the same
-number and display name, and the phone gets neither header. In the lab, the #104
+PPI with internal hosts, on the PBX's requests and on its replies, one
+with a quoted display name holding a comma and `<` and a `tel:` entry, one
+a bare URI. The carrier gets the SBC's address with the same number,
+display name, parameters and `tel:` entry, and the phone gets neither
+header, on the PBX's qualify and on its replies to a phone's INVITE and
+MESSAGE. In the lab, the #104
 capture is repeated on the built package: inbound, outbound, a remote
 phone calling, the PBX calling a phone and the PBX's qualify, each with no
 internal address on the WAN side, plus re-INVITE, hold and the SBC's own

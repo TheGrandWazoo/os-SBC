@@ -136,7 +136,7 @@ def test_requests_to_carriers_leave_from_the_wan_socket():
     # mhomed alone sent them from the LAN socket in CI (#104).
     assert "force_send_socket(udp:SBC_EXT_IP:{{ sip_port }});" in route("route[WAN_SOCKET]")
     to_trunk = route("route[TO_TRUNK]")
-    assert to_trunk.count("route(TRUNK_OUT);\n        route(WAN_SOCKET);\n        route(MEDIA);") == 2
+    assert to_trunk.count("route(TRUNK_OUT);\n        route(WAN_SOCKET);\n        route(IDENTITY_TO_TRUNK);\n        route(MEDIA);") == 2
     lan = withindlg()[withindlg().index("} else {"):]
     assert 'else if ($dlg_var(sbc_dir) == "trunk-in" || $dlg_var(sbc_dir) == "trunk-out") {' in lan
     assert lan.index("route(WAN_SOCKET);") < lan.index("route(RELAY);")
@@ -175,3 +175,61 @@ def test_location_for_emergency_calls_is_never_removed():
     code = [line for line in TEMPLATE.read_text().splitlines() if not line.lstrip().startswith("#")]
     assert not [line for line in code if "geolocation" in line.lower()]
     assert route("route[SDP_NAME]").strip() == 'subst_body("/^s=[^[:cntrl:]]*/s=-/");'
+
+
+# --- #146: identity headers (ADR-SBC-0019, DES-SBC-0001 4.7) -----------------
+# The behaviour is I-SEC-2 in the CI service test; these check the wiring.
+
+IDENTITY = ("P-Asserted-Identity", "P-Preferred-Identity")
+
+
+def test_identity_headers_are_removed_toward_phones():
+    body = route("route[IDENTITY_TO_PHONE]")
+    for header in IDENTITY:
+        assert f'remove_hf("{header}");' in body
+    assert "append_hf" not in body
+    pbx = route("route[FROM_PBX]")
+    phone = pbx[pbx.index("route(TO_PHONE);"):pbx.index("route(TO_TRUNK);")]
+    assert "route(IDENTITY_TO_PHONE);" in phone
+
+
+def test_identity_hosts_are_rewritten_toward_carriers():
+    body = route("route[IDENTITY_TO_TRUNK]")
+    # Rendered once per header by the Jinja loop.
+    assert "{% for name in ['P-Asserted-Identity', 'P-Preferred-Identity'] %}" in body
+    assert 'remove_hf("{{ name }}");' in body and 'append_hf("$var(id_out)");' in body
+    uri = route("route[IDENTITY_URI]")
+    assert "route(INTERNAL_HOST);" in uri and '"SBC_EXT_ADV"' in uri
+    assert '!= "sip:"' in uri and '!= "sips:"' in uri
+    trunk = route("route[TO_TRUNK]")
+    assert trunk.count("route(WAN_SOCKET);\n        route(IDENTITY_TO_TRUNK);") == 2
+
+
+def test_identity_loops_stay_under_kamailios_limit():
+    # Kamailio stops a while loop after 100 rounds (max_while_loops).
+    hosts = route("route[IDENTITY_HOSTS]")
+    assert hosts.count("while ($var(id_k) < 10 && ") == 2
+    assert route("route[IDENTITY_TO_TRUNK]").count("if ($var(id_n) > 10) {") == 1
+
+
+def test_in_dialog_and_cancel_requests_from_the_pbx_get_the_identity_rules():
+    lan = withindlg().split("} else {", 1)[1]
+    assert "route(TO_PHONE);\n                route(IDENTITY_TO_PHONE);" in lan
+    assert "route(WAN_SOCKET);\n                route(IDENTITY_TO_TRUNK);" in lan
+    # Anything not known to be a carrier call is treated as a phone.
+    assert lan.count("route(IDENTITY_TO_PHONE);") == 2
+    request = route("request_route")
+    cancel = request[request.index('if (is_method("CANCEL")) {'):request.index("if (has_totag()) {")]
+    assert "route(IDENTITY_TO_PHONE);" in cancel and "route(IDENTITY_TO_TRUNK);" in cancel
+
+
+def test_pbx_replies_get_the_identity_rules_by_where_the_request_came_from():
+    relay = route("route[RELAY]")
+    assert 't_on_reply("PBX_REPLY");' in relay
+    assert "route(TRUNK_SOURCE);" in relay and "setflag(FLT_FROM_TRUNK);" in relay
+    assert "#!define FLT_FROM_TRUNK 1" in TEMPLATE.read_text()
+    reply = route("route[REPLY_IDENTITY]")
+    assert 'if ($si != "{{ pbx_ip }}") {' in reply
+    assert "isflagset(FLT_FROM_TRUNK)" in reply
+    for name in ("onreply_route[PBX_REPLY]", "onreply_route[MANAGE_REPLY]", "onreply_route[REG_REPLY]"):
+        assert route(name).lstrip().startswith("route(REPLY_IDENTITY);")
