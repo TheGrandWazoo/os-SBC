@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -667,10 +667,25 @@ with them no internal address reached the WAN in any test.
   `alias`, `sbco` and `sbct` parameters on requests to a phone. Those hold
   the SBC's own Contact format and are dropped from To. MicroSIP accepts
   that; the Poly is untested (F-10).
-- P-Asserted-Identity, P-Preferred-Identity, Remote-Party-ID, Diversion
-  and History-Info are never touched: carriers need them for caller ID and
-  forwarding. A PBX that writes a private host into those is a PBX setting
-  (RB-SBC-0004).
+- The From/To host rewrite deviates from RFC 3261 §16.6 on purpose. It
+  is D-1 in ADR-SBC-0019, which lists every deliberate deviation.
+- Remote-Party-ID, Diversion and History-Info are never touched: carriers
+  need them for caller ID and forwarding. A PBX that writes a private host
+  into those is a PBX setting (RB-SBC-0004).
+
+**Identity headers** (ADR-SBC-0019, amending ADR-SBC-0018; **planned**,
+built in #146). On every request and reply from the PBX toward the WAN,
+initial or in-dialog:
+- **to a remote phone:** every `P-Asserted-Identity` and
+  `P-Preferred-Identity` is removed (RFC 3325 §5). The phone shows the
+  caller from From;
+- **to a trunk:** a host in either header that `route[INTERNAL_HOST]`
+  calls internal becomes `SBC_EXT_ADV`. The number, display name, URI
+  parameters and any `tel:` entry stay. Nothing is restored: the headers
+  take no part in dialog matching.
+
+PAI and PPI from the WAN reach the PBX unchanged. `Privacy: id` isn't
+acted on yet (RES-SBC-0011 F-3, 1.0).
 - Each `uac_replace_*` runs at most once per request: one route, called
   once per initial request from the PBX, and retransmissions stop at
   `t_check_trans()`.
@@ -706,7 +721,9 @@ Via, Contact, From and To hosts, and its own User-Agent and Server,
 including a qualify OPTIONS to a phone and a BYE it sends itself, and
 `s=` naming itself in its SDP offers and answers. The
 stand-in carrier and phone must receive none of them (I-SEC-2), with an
-advertised address that differs from the WAN address. In the lab, the #104
+advertised address that differs from the WAN address. #146 adds PAI and
+PPI with a private host: the carrier gets the SBC's address with the same
+number and display name, and the phone gets neither header. In the lab, the #104
 capture is repeated on the built package: inbound, outbound, a remote
 phone calling, the PBX calling a phone and the PBX's qualify, each with no
 internal address on the WAN side, plus re-INVITE, hold and the SBC's own

@@ -6,7 +6,7 @@ status: accepted
 date: 2026-12-26
 deciders: [Kevin Adams]
 supersedes: []
-related: [FR-SBC-SEC-0004, NFR-SBC-0009, DES-SBC-0001, ADR-SBC-0008, ADR-SBC-0002, THR-SBC-0006, DES-SBC-0003, RES-SBC-0010]
+related: [FR-SBC-SEC-0004, NFR-SBC-0009, DES-SBC-0001, ADR-SBC-0008, ADR-SBC-0002, THR-SBC-0006, DES-SBC-0003, RES-SBC-0010, ADR-SBC-0019]
 ---
 
 # ADR-SBC-0018: Hide the LAN from the WAN with topos, uac and a fixed product header
@@ -21,6 +21,12 @@ related: [FR-SBC-SEC-0004, NFR-SBC-0009, DES-SBC-0001, ADR-SBC-0008, ADR-SBC-000
 > RES-SBC-0010) found that stripping toward the WAN only leaves the
 > replies to calls the WAN starts unstripped. With the spike's changes, no
 > internal address reached the WAN in any test.
+
+**Amended 2026-12-27 by ADR-SBC-0019:** P-Asserted-Identity and
+P-Preferred-Identity are no longer left untouched (decision 2). They are
+removed toward remote phones, and a private host in them is rewritten
+toward carriers. ADR-SBC-0019 also lists the From/To rewrite as a
+deliberate RFC 3261 deviation.
 
 ## Context
 
