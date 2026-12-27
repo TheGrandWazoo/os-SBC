@@ -244,6 +244,13 @@ install `os-sbc`.
   the PBX. Kamailio's log and **Live calls** still show both ends. To find
   one call in two captures, match its Call-ID, which is the same on both
   sides.
+- **A remote phone shows the caller differently, or a capture shows no
+  P-Asserted-Identity toward a phone.** The SBC removes
+  P-Asserted-Identity and P-Preferred-Identity on everything it sends to
+  remote phones, and toward carriers it replaces an internal host in them
+  with its external address (ADR-SBC-0019). Phones show the caller from
+  From, which the PBX sets to the same caller ID. More in RB-SBC-0004,
+  *If something goes wrong*.
 - **A call that has been up for more than 7 hours can't be hung up through
   the SBC** (the BYE gets 404 "Not here"). The SBC forgets a call's routing
   after 7 hours (DES-SBC-0001 4.7). Hang it up on the PBX, which ends its

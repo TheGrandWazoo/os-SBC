@@ -432,15 +432,21 @@ if [ -s "${ALERT_LOG}" ]; then
         fail "the restart was not logged"
 fi
 
-echo ">>> Topology hiding (I-SEC-2 in CI; #104, DES-SBC-0001 4.7, ADR-SBC-0018)"
+echo ">>> Topology hiding (I-SEC-2 in CI; #104, #146, DES-SBC-0001 4.7, ADR-SBC-0018, ADR-SBC-0019)"
 # After the restart above, so no earlier call counts against the trunk's
 # limits. The stand-in PBX sends what the lab capture found FreePBX sending
 # (RES-SBC-0010): private From and To hosts, its own Via and Contact, its
 # product name and s=Asterisk. None of it, nor the SBC's LAN address, may
 # reach the carrier or the phone, and what they see is the advertised
-# address (203.0.113.10), not the WAN address (127.0.0.1).
+# address (203.0.113.10), not the WAN address (127.0.0.1). Identity headers
+# (ADR-SBC-0019, #146): the PBX's P-Asserted-Identity and
+# P-Preferred-Identity reach a carrier with the advertised address as host and
+# the number, display name, parameters and tel: entry kept, and never reach a
+# phone. The stand-in PBX's replies carry them too (sip_responder.py --pbx).
 LEAKS='192\.0\.2\.20|127\.0\.0\.3|10\.20\.30\.|pbx\.local|FPBX|Asterisk|alias=|sbco='
 FPBX_UA='User-Agent: FPBX-17.0.35(22.12.0)'
+PAI='P-Asserted-Identity: "Lab, <test>" <sip:7999@10.20.30.42;user=phone>, <tel:+12125550199>'
+PPI='P-Preferred-Identity: <sip:7999@pbx.local:5060>'
 "${PY}" "${SRC}/tests/sip_responder.py" --answer --dump carrier=198.51.100.5:5060 > /tmp/th_carrier.log 2>&1 &
 TH_CARRIER=$!
 "${PY}" "${SRC}/tests/sip_responder.py" --answer --pbx --dump pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
@@ -471,7 +477,8 @@ has() { grep -qF -- "$2" "$3" || th_fail "$1: no '$2'"; }
 # Outbound: the PBX calls through the trunk, then hangs up itself.
 OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE \
     --uri 'sip:2125550100@198.51.100.5:5060' --to 'sip:2125550100@pbx.local' --from-host 10.20.30.40 \
-    --header "${FPBX_UA}" --sdp Asterisk --expect 200 --dialog --dump)" || th_fail "outbound call: ${OUT}"
+    --header "${FPBX_UA}" --header "${PAI}" --header "${PPI}" --sdp Asterisk --expect 200 --dialog --dump)" ||
+    th_fail "outbound call: ${OUT}"
 echo "${OUT}"
 echo "${OUT}" > /tmp/th_pbx_side.txt
 has "outbound, PBX side" 'BYE -> SIP/2.0 200 OK' /tmp/th_pbx_side.txt
@@ -493,6 +500,9 @@ has "outbound, carrier side" '  | From: <sip:probe@203.0.113.10>;tag=' /tmp/th_c
 has "outbound, carrier side" '  | To: <sip:2125550100@203.0.113.10>' /tmp/th_carrier.log
 has "outbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_carrier.log
 has "outbound, carrier side" '  | s=-' /tmp/th_carrier.log
+has "outbound, carrier side" \
+    '  | P-Asserted-Identity: "Lab, <test>" <sip:7999@203.0.113.10;user=phone>, <tel:+12125550199>' /tmp/th_carrier.log
+has "outbound, carrier side" '  | P-Preferred-Identity: <sip:7999@203.0.113.10>' /tmp/th_carrier.log
 has "outbound, carrier side" '  | c=IN IP4 203.0.113.10' /tmp/th_carrier.log
 grep -E '^  \| Contact: ' /tmp/th_carrier.log | grep -q '203\.0\.113\.10' ||
     th_fail "outbound: the carrier did not get a Contact at the advertised address"
@@ -508,6 +518,9 @@ no_leaks "inbound, carrier side" /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | Server: os-sbc' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | s=-' /tmp/th_wan_side.txt
+# The PBX's 200 OK named the answering party with internal hosts.
+has "inbound, carrier side" '  | P-Asserted-Identity: "Lab test" <sip:7999@203.0.113.10>' /tmp/th_wan_side.txt
+has "inbound, carrier side" '  | P-Preferred-Identity: sip:7999@203.0.113.10' /tmp/th_wan_side.txt
 grep -E '^  \| Contact: ' /tmp/th_wan_side.txt | grep -q '203\.0\.113\.10' ||
     th_fail "inbound: the 200 OK has no Contact at the advertised address"
 for M in INVITE ACK BYE; do
@@ -517,7 +530,8 @@ done
 # The PBX's qualify of a registered phone, From its management address.
 U='sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x'
 OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method OPTIONS --uri "${U}" \
-    --from-host 10.20.30.41 --header "${FPBX_UA}" --expect 200 --show From)" || th_fail "qualify: ${OUT}"
+    --from-host 10.20.30.41 --header "${FPBX_UA}" --header "${PAI}" --header "${PPI}" --expect 200 --show From)" ||
+    th_fail "qualify: ${OUT}"
 echo "${OUT}"
 grep -q '^phone got OPTIONS sip:1001@10.0.0.5:5070;line=x ' /tmp/th_phone.log || th_fail "qualify: the phone got no OPTIONS"
 no_leaks "qualify, phone side" /tmp/th_phone.log
@@ -526,6 +540,28 @@ has "qualify, phone side" '  | To: <sip:1001@203.0.113.10;line=x>' /tmp/th_phone
 has "qualify, phone side" '  | User-Agent: os-sbc' /tmp/th_phone.log
 grep -E '^  \| Contact: ' /tmp/th_phone.log | grep -q '203\.0\.113\.10' ||
     th_fail "qualify: the phone did not get a Contact at the advertised address"
+no_identity() {
+    if grep -nE '^  \| P-(Asserted|Preferred)-Identity:' "$2"; then
+        th_fail "$1: identity headers reached a phone (ADR-SBC-0019)"
+    fi
+}
+no_identity "qualify, phone side" /tmp/th_phone.log
+
+# A remote phone calls the PBX and sends it a MESSAGE: the PBX's replies
+# (onreply_route MANAGE_REPLY and PBX_REPLY) reach the phone without
+# identity headers.
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:7000@127.0.0.1:5070' \
+    --expect 200 --dialog --dump)" || th_fail "phone call: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" > /tmp/th_phone_call.txt
+has "phone call" 'BYE -> SIP/2.0 200 OK' /tmp/th_phone_call.txt
+OUT="$(probe --host 127.0.0.1 --port 5070 --method MESSAGE --uri 'sip:7000@127.0.0.1:5070' \
+    --expect 200 --dump)" || th_fail "phone MESSAGE: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" >> /tmp/th_phone_call.txt
+# Identity only: which socket requests to the PBX leave from isn't pinned
+# here (ROADMAP parking lot), and MANAGE_REPLY's SDP handling depends on it.
+no_identity "phone call, phone side" /tmp/th_phone_call.txt
 
 kill "${TH_CARRIER}" "${TH_PBX}" "${TH_PHONE}"
 # The BYEs ended both dialogs: Kamailio keeps an ended one listed in state 5
