@@ -140,7 +140,19 @@ ORDER
 grep -qF 'loadmodule "tmrec.so"' "${K}" || fail "kamailio.cfg does not load tmrec"
 grep -qF '$var(hours_rule) = "20200106T083000|PT8H45M|weekly|||MO,WE";' "${K}" || fail "kamailio.cfg business-hours rule"
 grep -qF '$var(hours_action) = 0;' "${K}" || fail "kamailio.cfg business hours not off"
-grep -qF 'if ($var(num) == "933") {' "${K}" || fail "kamailio.cfg emergency number 933"
+# Emergency numbers (#150): under NANP, 1 and +1 in front match too, and
+# every call alerts unless the alert is off.
+grep -qF 'if ($var(num) == "933" || $var(num) == "1933" || $var(num) == "+1933") {' "${K}" ||
+    fail "kamailio.cfg emergency number 933 and its 1 and +1 forms"
+grep -qF 'route(EMERGENCY_ALERT);' "${K}" || fail "kamailio.cfg emergency-call alert not on by default"
+EO="${OUT}/emergency-other/usr/local/etc/kamailio/kamailio.cfg"
+grep -qF 'if ($var(num) == "112") {' "${EO}" || fail "the other plan does not match 112 exactly"
+if grep -qF '"+1112"' "${EO}"; then
+    fail "the other plan renders the NANP 1 and +1 forms"
+fi
+if grep -qF 'route(EMERGENCY_ALERT);' "${EO}"; then
+    fail "the emergency-call alert is rendered while it is off"
+fi
 grep -qF 'if ($var(n) >= 6) {' "${K}" || fail "kamailio.cfg auth-burst threshold"
 grep -qF 'if ($var(bans) >= 2) {' "${K}" || fail "kamailio.cfg ban-burst threshold"
 P="${OUT}/enabled/usr/local/etc/kamailio/sbc-policy"
@@ -218,7 +230,7 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
 #!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
-for CFG in "${K}" "${HG}" "${HT}" "${SO}"; do
+for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

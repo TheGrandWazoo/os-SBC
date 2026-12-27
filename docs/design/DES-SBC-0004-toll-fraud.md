@@ -6,7 +6,7 @@ status: draft
 date: 2026-12-22
 owners: [Kevin Adams]
 delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016]
-related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007, RES-SBC-0008]
+related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007, RES-SBC-0008, RES-SBC-0011]
 ---
 
 # DES-SBC-0004: Toll-fraud controls
@@ -43,8 +43,10 @@ Related reading: [DES-SBC-0001](DES-SBC-0001-kamailio-routing.md) (routing),
    `tel:` URI. Being too strict costs a support call; being too loose costs
    a phone bill.
 3. **Emergency calls are never refused.** Emergency numbers match exactly,
-   never by prefix, so `911` passes and `9115551234` does not. They skip
-   the kill switch and the limits.
+   never by prefix, so `911` passes and `9115551234` does not. Under the
+   North American plan, `1` or `+1` in front is the same call, so `1911`
+   and `+1911` pass too (#150, RES-SBC-0011 F-13). They skip the kill switch
+   and the limits.
 4. **Use what is already there.** Kamailio's `dialog`, `htable` and `mtree`
    modules do the counting and matching, and OPNsense's Monit and remote
    syslog deliver the alerts. We write configuration, not a notifier.
@@ -59,8 +61,9 @@ before `route(DLG_START)`, so a refused call never becomes a dialog.
 
 ```mermaid
 flowchart TD
-    A[INVITE from the PBX to a trunk] --> E{emergency number?<br/>exact match}
-    E -->|yes| OK[pass: no kill switch,<br/>no limits]
+    A[INVITE from the PBX to a trunk] --> E{emergency number?<br/>911, 1911, +1911}
+    E -->|yes| AL[alert: emergency-call<br/>unless turned off]
+    AL --> OK[pass: no kill switch,<br/>no limits]
     E -->|no| K{kill switch on?}
     K -->|yes| R1[403 Outbound calls blocked]
     K -->|no| N{plain number?}
@@ -96,7 +99,24 @@ confirms it; it doesn't say whether To is ever read (RES-SBC-0007 F-15).
 2. **Emergency check** on the user part as sent, after removing the visual
    separators `-`, `.`, `(`, `)` and spaces (RFC 3966). It must exactly
    match an entry in **Emergency numbers**: a general setting, default
-   `911, 933` (933 is the US test number).
+   `911, 933` (933 is the US test number). Under the North American plan,
+   the entry with `1` or `+1` in front matches too: some PBXs send every
+   call as 1 + number or in E.164, and a refused 911 call is the one
+   failure the SBC must never cause (Kari's Law, 47 CFR 9.16; #150). Nothing
+   may follow the number: `19115551234` is not an emergency call. The
+   **other** plan keeps the exact match only, since `1` means nothing
+   special outside North America.
+   - **Alert:** each emergency INVITE logs `os-sbc ALERT emergency-call`
+     (section 7), so the alert email tells someone on site that help was
+     called. That helps the PBX with Kari's Law notification; the PBX stays
+     responsible for it. The setting **Alert on every emergency call** is on
+     by default. The alert is keyed on the Call-ID, so each call alerts once
+     and retransmissions don't repeat it.
+   - **Location:** the PBX's location (a `Geolocation` header, a PIDF-LO
+     body) reaches the carrier unchanged. Topology hiding rewrites only
+     `s=` lines of a body (DES-SBC-0001 4.7). Dispatchable location
+     (RAY BAUM'S Act, 47 CFR 9.16(b)(3)) is the PBX's and the carrier's job,
+     not the SBC's.
 3. **Plain number:** after removing the separators, the user part must
    match `^\+?[0-9]{1,15}$` (E.164 allows at most 15 digits). Anything else
    is refused, including `*67` and `#31#` caller-ID prefixes: they would let
@@ -349,6 +369,7 @@ os-sbc ALERT <kind>: <details>
 | `auth-burst` | 20 or more authentication failures in 10 minutes from all sources together (setting): a spread-out guessing attack that stays under each source's ban limit | count, distinct sources |
 | `kill-switch` | turned on or off; a call refused while it is on (as built, #102) | on/off; or trunk address, method, PBX caller |
 | `after-hours` | a call outside the trunk's business hours, refused or let through (section 9, #102) | trunk address, method, refused or let through, PBX caller |
+| `emergency-call` | every emergency INVITE, unless **Alert on every emergency call** is off (section 2, #150). Keyed on the Call-ID, not the trunk, so each call alerts once | trunk address, the number as matched (digits and `+` only), PBX caller |
 | `restart-pending` | an upgrade is still waiting for an idle moment to restart the SBC, after 24 hours and every 24 hours after that. `restart.py` logs it at alert level under program `os-sbc`, not Kamailio (DES-SBC-0001 section 2.1, #111) | hours pending |
 
 - **Suppression:** an `htable` key per kind and trunk, with a 5-minute
@@ -480,6 +501,7 @@ kill switch is on.
 |---|---|---|
 | General | Numbering plan | North American |
 | General | Emergency numbers | `911, 933` |
+| General | Alert on every emergency call | on |
 | General | Block outbound calls (kill switch) | off |
 | Security | Ban-burst alert (bans in 10 minutes) | 5 |
 | Security | Authentication-burst alert (failures in 10 minutes) | 20 |
@@ -509,9 +531,8 @@ kill switch is on.
    hour per trunk, warn at 80%, ban burst 5, authentication burst 20.
 3. Decide later: a button to end the active outbound calls on a trunk
    (`dlg.end_dlg`), with the kill switch or on its own.
-4. Decide later: whether to raise an alert for every emergency call, as
-   help for the PBX's Kari's Law notification. The PBX remains responsible
-   for that notice.
+4. ~~Alert for every emergency call~~ **decided** by Kevin 2026-12-27
+   (RES-SBC-0011 F-13), built in #150: on by default (section 2).
 5. ~~Build order~~ **done** 2026-12-22: sections 1 to 5, 7 and 8 built in
    alpha.2 (#49). Sections 6 and 9 stay on beta.1. Section 6 built in
    #102.
@@ -524,7 +545,7 @@ hook: route[TRUNK_OUT] in kamailio.cfg, before DLG_START
 methods_checked: [INVITE, MESSAGE]
 methods_counted: [INVITE]
 order: [emergency, kill_switch, plain_number, destination_policy, concurrent_limit, hourly_limit]
-emergency: {match: exact, default: ["911", "933"], skips: [kill_switch, limits]}
+emergency: {match: exact, nanp_forms: ["1", "+1"], default: ["911", "933"], skips: [kill_switch, limits], alert: {kind: emergency-call, default: on, key: call-id}}
 number:
   source: $rU
   schemes_allowed: [sip, sips]

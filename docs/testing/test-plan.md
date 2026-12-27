@@ -160,13 +160,14 @@ a copy of its rules in Python, so the test can't drift from the config:
   `check-service.sh`): a stand-in PBX sends INVITEs and MESSAGEs through
   the service test's Kamailio to a stand-in carrier. The numbers cover
   domestic, the 10-digit, `011`, bare and `+` forms, allowed and denied
-  prefixes, Caribbean, 900, 976 and 5XX numbers, `911`, `9115551234`,
-  `411`, `*6701144...`, `%2B44...`, letters and an N11 area code, under the
+  prefixes, Caribbean, 900, 976 and 5XX numbers, `911`, `1911`, `+1-911`,
+  `9115551234`, `19115551234`, `411`, `*6701144...`, `%2B44...`, letters and an N11 area code, under the
   fixture's NANP plan. The script then fills the concurrent and hourly
   limits, sends a REFER towards the trunk and a carrier call the PBX
   redirects, and bans two addresses. It checks each reply, one `ALERT` line
-  per kind with its details, a repeat logged without `ALERT`, and a hostile
-  From user cleaned. `live.py trunks` must then show the trunk's counts.
+  per kind with its details, a repeat logged without `ALERT`, a hostile
+  From user cleaned, and one `emergency-call` alert for each emergency call
+  (#150). `live.py trunks` must then show the trunk's counts.
 - **T-FRAUD-4 and the CI part of I-SEC-8** (kill switch, #102):
   `tests/test_outbound.py` checks that `outbound.py` takes only `on` or
   `off`, sends only the fixed JSON-RPC calls with the value as a number,
@@ -199,8 +200,9 @@ numbers:
    `1900...`: the first passes, the others get 403. The first refusal logs
    an `os-sbc ALERT destination-denied` line, and the others are logged
    without `ALERT` for 5 minutes (I-SEC-6).
-2. Dial 911 and 933 with the kill switch on and the concurrent limit used
-   up: both pass to the simulator (I-SEC-6, I-SEC-8). Never to a real
+2. Dial 911, 1911, +1911 and 933 with the kill switch on and the concurrent
+   limit used up: all pass to the simulator, and each logs an
+   `os-sbc ALERT emergency-call` line (I-SEC-6, I-SEC-8, #150). Never to a real
    carrier: 933 is the only number that may reach a real one, and only by
    arrangement.
 3. Set the trunk's concurrent limit to 1 and the hourly limit to 3: the
@@ -314,7 +316,7 @@ tests:
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: T-MON-2, level: template, proves: [FR-SBC-MON-0001, NFR-SBC-0007], title: "live-view helper: hostile From/To values come out trimmed and printable, at most 500 calls; only allow-listed RPC methods can be sent (threats THR-SBC-0018, THR-SBC-0027)"}
   - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page and its API"}
-  - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match only, NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
+  - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match plus the NANP 1 and +1 forms (#150), NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
   - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
   - {id: T-FRAUD-4, level: template, proves: [FR-SBC-SEC-0014], title: "kill switch: starts as set, hostile values leave it off, checked after the emergency numbers; outbound.py takes only on or off, sends the value as a number and logs an alert"}
@@ -378,7 +380,7 @@ tests:
   - {id: I-SEC-5, level: integration, proves: [FR-SBC-SEC-0011], title: "outbound calls over the concurrent and hourly limits are refused, logged and alerted",
      pass_when: "with limits 1 and 3, the 2nd parallel and the 4th hourly call get 503; 911 and 933 still pass; one ALERT per limit and one outbound-warning; the live Trunks table counts them (passed in the lab 2026-12-22, os-sbc 1.0.0_138 + PR #99 files)"}
   - {id: I-SEC-6, level: integration, proves: [FR-SBC-SEC-0012], title: "international and premium prefixes refused by default; an allowed prefix passes; 911 always passes",
-     pass_when: "domestic, toll-free, 911 and 933 reach the simulated carrier; +44, 011, Caribbean, 900, 976, 9115551234, 411, *67 and a MESSAGE to a Caribbean number get 403 and never reach it (passed in the lab 2026-12-22; allowed prefixes passed in CI)"}
+     pass_when: "domestic, toll-free, 911 and 933 reach the simulated carrier (1911 and +1911 too, in CI, #150); +44, 011, Caribbean, 900, 976, 9115551234, 19115551234 (CI), 411, *67 and a MESSAGE to a Caribbean number get 403 and never reach it (passed in the lab 2026-12-22; allowed prefixes passed in CI)"}
   - {id: I-SEC-7, level: integration, proves: [FR-SBC-SEC-0013], title: "limit hit, denied destination, outbound spike and ban burst each raise an alert in syslog",
      pass_when: "one ALERT line per kind, repeats logged without ALERT; 5 sources x 5 wrong passwords against FreePBX give auth-burst at 20 failures and ban-burst at 5 bans (passed in the lab 2026-12-22). Monit email per RB-SBC-0005 not yet run: needs an SMTP server"}
   - {id: I-SEC-8, level: integration, proves: [FR-SBC-SEC-0014], title: "kill switch on: outbound refused except 911; off: calls pass again",

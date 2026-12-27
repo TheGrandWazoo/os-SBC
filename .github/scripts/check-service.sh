@@ -288,9 +288,9 @@ import json, sys
 out = json.loads(sys.argv[1])
 assert out["status"] == "ok", out
 (trunk,) = out["trunks"]
-# 8 calls let through and 18 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
+# 8 calls let through and 19 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
 assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, "last_hour": 8,
-                 "hourly_limit": 8, "refused_last_hour": 18}, trunk
+                 "hourly_limit": 8, "refused_last_hour": 19}, trunk
 assert out["outbound_block"] is False, out
 CHECK
 echo ">>> Kill switch (I-SEC-8 in CI, T-FRAUD-4; #102, DES-SBC-0004 section 6)"
@@ -305,6 +305,7 @@ ob on | tee /dev/stderr | grep -qF '"applied": true' || fail "outbound.py on was
 pbx INVITE 2125551234 403
 pbx MESSAGE 2125551234 403
 pbx INVITE 911 486
+pbx INVITE +1911 486
 live trunks | grep -qF '"outbound_block": true' || fail "the live view does not show the kill switch on"
 ob off | grep -qF '"applied": true' || fail "outbound.py off was not applied"
 pbx INVITE 2125551234 503

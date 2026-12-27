@@ -140,3 +140,38 @@ def test_requests_to_carriers_leave_from_the_wan_socket():
     lan = withindlg()[withindlg().index("} else {"):]
     assert 'else if ($dlg_var(sbc_dir) == "trunk-in" || $dlg_var(sbc_dir) == "trunk-out") {' in lan
     assert lan.index("route(WAN_SOCKET);") < lan.index("route(RELAY);")
+
+
+# --- #150: emergency numbers (DES-SBC-0004 section 2) -----------------------
+# The behaviour is in tests/check_fraud.sh (CI); these check the wiring.
+
+
+def test_nanp_emergency_numbers_match_with_1_and_plus_1_only():
+    body = route("route[FRAUD_POLICY]")
+    assert ('if ($var(num) == "{{ number }}" || $var(num) == "1{{ number }}" '
+            '|| $var(num) == "+1{{ number }}") {') in body
+    # The other plan keeps the exact match.
+    assert '    if ($var(num) == "{{ number }}") {\n' in body
+    # Matching happens before the kill switch and every limit.
+    assert body.index("$var(emergency) = 1;") < body.index("$sht(sbcctl=>outbound_block)")
+
+
+def test_every_emergency_call_alerts_once_unless_turned_off():
+    text = TEMPLATE.read_text()
+    assert ("{% set emergency_alert = '0' if general.emergency_alert|default('1')|string == '0' "
+            "else '1' %}") in text
+    policy = route("route[FRAUD_POLICY]")
+    assert "{%   if emergency_alert == '1' %}\n        route(EMERGENCY_ALERT);" in policy
+    alert = route("route[EMERGENCY_ALERT]")
+    assert 'if (!is_method("INVITE")) {' in alert
+    # One alert per call: keyed on the Call-ID, not the trunk.
+    assert "$var(alert_key) = $ci;" in alert
+    assert "route(ALERT);" in alert
+
+
+def test_location_for_emergency_calls_is_never_removed():
+    # Kari's Law and RAY BAUM'S: the PBX's Geolocation header and PIDF-LO
+    # body must reach the carrier. Only s= lines of a body are rewritten.
+    code = [line for line in TEMPLATE.read_text().splitlines() if not line.lstrip().startswith("#")]
+    assert not [line for line in code if "geolocation" in line.lower()]
+    assert route("route[SDP_NAME]").strip() == 'subst_body("/^s=[^[:cntrl:]]*/s=-/");'

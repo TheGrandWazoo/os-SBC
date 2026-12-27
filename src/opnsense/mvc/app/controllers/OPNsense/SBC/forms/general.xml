@@ -71,7 +71,13 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Numbers that always reach the carrier, whatever the limits and destination settings say. They must match exactly: 911 passes, 9115551234 does not. 933 is the US emergency address test number.</help>
+        <help>Numbers that always reach the carrier, whatever the limits, the kill switch and the destination settings say. With the North American plan, 1 or +1 in front also counts, so 911, 1911 and +1911 all pass; 9115551234 does not. 933 is the US emergency address test number.</help>
+    </field>
+    <field>
+        <id>sbc.general.emergency_alert</id>
+        <label>Alert on every emergency call</label>
+        <type>checkbox</type>
+        <help>Log an os-sbc ALERT line for each emergency call, so the alert email or syslog tells someone on site that help was called. Kari's Law requires that notification from the phone system.</help>
     </field>
     <field>
         <type>header</type>

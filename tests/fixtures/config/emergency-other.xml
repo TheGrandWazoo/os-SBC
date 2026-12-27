@@ -1,0 +1,26 @@
+<?xml version="1.0"?>
+<!-- #150 (DES-SBC-0004 section 2): the "other" numbering plan and the
+     emergency-call alert off. Emergency numbers then match exactly, with no
+     1 or +1 forms, and no alert is rendered. Documentation addresses only. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.8.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+        <numbering_plan>other</numbering_plan>
+        <emergency_numbers>112,999</emergency_numbers>
+        <emergency_alert>0</emergency_alert>
+      </general>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+      </pbx>
+    </SBC>
+  </OPNsense>
+</opnsense>

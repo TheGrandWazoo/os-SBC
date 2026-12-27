@@ -49,7 +49,11 @@ Calls the PBX sends to a carrier are checked for toll fraud
   new calls an hour (default 60);
 - international and premium-rate numbers are refused unless the trunk
   allows them, with allowed and denied prefixes per trunk;
-- emergency numbers (911, 933) always pass;
+- emergency numbers (911, 933) always pass, also with 1 or +1 in front
+  (1911, +1911), and each emergency call raises an alert, so someone on site
+  knows help was called (from 1.0.0-beta.1; **Alert on every emergency
+  call**, on by default). The SBC passes the PBX's location data unchanged;
+  sending it is the PBX's job;
 - the carrier can't be made to dial for the PBX by a transfer (REFER) or a
   redirect;
 - a kill switch, **Block outbound calls** on the settings and live calls
