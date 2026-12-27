@@ -1,6 +1,7 @@
 <?xml version="1.0"?>
 <!-- #150 (DES-SBC-0004 section 2): the "other" numbering plan and the
-     emergency-call alert off. Emergency numbers then match exactly, with no
+     emergency-call alert off, with one trunk so the outbound checks are
+     rendered. Emergency numbers then match exactly, with no
      1 or +1 forms, and no alert is rendered. Documentation addresses only. -->
 <opnsense>
   <interfaces>
@@ -21,6 +22,14 @@
         <address>192.0.2.20</address>
         <port>5060</port>
       </pbx>
+      <trunks>
+        <trunk uuid="11111111-2222-3333-4444-666666666666">
+          <enabled>1</enabled>
+          <description>Carrier B</description>
+          <address>198.51.100.6</address>
+          <port>5060</port>
+        </trunk>
+      </trunks>
     </SBC>
   </OPNsense>
 </opnsense>
