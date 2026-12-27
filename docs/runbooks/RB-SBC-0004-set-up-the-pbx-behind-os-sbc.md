@@ -220,8 +220,13 @@ anything on the PBX for that. Two things remain the PBX's:
   ```
 
   Phones read the realm from each challenge, so they need no change. An
-  `auth` object with its own `realm` set keeps that one. Not yet tried in
-  the lab.
+  `auth` object with its own `realm` set keeps that one. A phone with a
+  realm typed into its account settings (some Poly configurations) must be
+  changed to match, or left blank, or it stops registering. The realm needn't
+  exist in DNS, but scanners see it in every 401, so use a name you don't
+  mind being public. Tried in the lab on 2026-12-27 (#146): FreePBX 17 with
+  `default_realm` set, an authenticated call and MicroSIP's next
+  re-registration both used the new realm with no change on the phone.
 - **What the PBX writes on purpose.** Diversion and History-Info are
   passed on as they are, because carriers need them for forwarding, and so
   is a public domain the PBX was told to put in From. If any of these hold

@@ -141,7 +141,7 @@ threats:
     requirements: [FR-SBC-SEC-0004]
     tests: [I-SEC-2]
     residual: low
-    note: "Built in #104 for 1.0.0-beta.1 (CI I-SEC-2) after spike #140 (RES-SBC-0010); lab capture on the built package passed 2026-12-27 (#145), except P-Asserted-Identity carrying the PBX's management address, which #146 now removes toward phones and rewrites toward carriers (ADR-SBC-0019, CI I-SEC-2; lab capture still to repeat); the 2026-12-26 lab capture found the PBX's Via and Contact, the SBC's LAN Record-Route, private From/To hosts and the PBX's exact version on the WAN side. Left: the PBX's digest realm (a PBX setting, RB-SBC-0004 step 6), Call-ID (random from Asterisk), other SDP lines than s=, o= and c=, and a public host the PBX writes into P-Asserted-Identity. Remote-Party-ID, Diversion and History-Info stay untouched (RES-SBC-0011 F-4, 1.0)."
+    note: "Built in #104 for 1.0.0-beta.1 (CI I-SEC-2) after spike #140 (RES-SBC-0010); lab capture on the built package passed 2026-12-27 (#145), except P-Asserted-Identity carrying the PBX's management address, which #146 now removes toward phones and rewrites toward carriers (ADR-SBC-0019, CI I-SEC-2; lab capture passed 2026-12-27 on 1.0.0_221); the 2026-12-26 lab capture found the PBX's Via and Contact, the SBC's LAN Record-Route, private From/To hosts and the PBX's exact version on the WAN side. Left: the PBX's digest realm (a PBX setting, RB-SBC-0004 step 6, tried in the lab 2026-12-27), Call-ID (random from Asterisk), other SDP lines than s=, o= and c=, and a public host the PBX writes into P-Asserted-Identity. Remote-Party-ID, Diversion and History-Info stay untouched (RES-SBC-0011 F-4, 1.0)."
   - id: THR-SBC-0007
     boundary: B1
     stride: [T]
