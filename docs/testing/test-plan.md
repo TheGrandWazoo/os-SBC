@@ -471,7 +471,7 @@ tests:
   - {id: I-TRK-5, level: integration, proves: [FR-SBC-TRK-0003], title: "outbound call whose carrier media moves: 183 early media from one server, 200 OK from another, then a re-INVITE to a third",
      pass_when: "early media heard; after answer two-way audio from the 200 OK's server; after the re-INVITE audio follows the new server; no one-way audio at any step (passed 2026-12-21, RES-SBC-0004)"}
   - {id: I-TRK-6, level: integration, proves: [FR-SBC-SEC-0009], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
-     pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. beta.1: alpha.1 trusts the SDP and drops RTP from another host (RES-SBC-0004 F-4); only the re-INVITE half passes there"}
+     pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. beta.1: alpha.1 trusts the SDP and drops RTP from another host (RES-SBC-0004 F-4); only the re-INVITE half passes there. With ADR-SBC-0020 (#107) the trunk lists the carrier's media networks and the whole case passes"}
   - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the SIP port, a carrier's from the trunk port (#152)",
      pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from SBC_LAN and the right port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200 (CI and lab passed 2026-12-28, #152)"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
@@ -534,7 +534,7 @@ tests:
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls",
      pass_when: "with the limit at N, N calls from one WAN address that is not a trunk ring and the next gets 503 with one limit-source ALERT line; another address is unaffected; the live view lists the address at N / N and the refusal; a place frees when a call ends; no ban (CI: check-service.sh with the enabled fixture's limit of 2, #106; lab: toll-fraud step 8, passed 2026-12-28 on os-sbc 1.0.0_237 with carrier_sim.py authenticated calls as 1001 to *43, limit 2)"}
   - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
-     pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
+     pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004). #107: also on the carrier media range (ADR-SBC-0020), and from a second LAN address to the LAN side (RES-SBC-0004 F-9); a host outside the media networks never reaches the carrier media range (pf drops it)"}
 
   # Carrier (manual, HA backup firewall + Flowroute; prepare with RB-SBC-0002)
   - {id: C-1, level: carrier, proves: [FR-SBC-TRK-0002], title: "mobile calls the Flowroute number, answered on a LAN phone, 2 minutes two-way audio, hang up from each side"}

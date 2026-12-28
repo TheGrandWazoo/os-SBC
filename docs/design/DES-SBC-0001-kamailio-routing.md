@@ -5,8 +5,8 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -890,8 +890,49 @@ told otherwise:
 
 The `w` flag (symmetric) would also accept a carrier whose RTP doesn't match
 its SDP. But in the lab it let an attacker who reached the port first take
-the call's audio (RES-SBC-0004 F-5). Such carriers wait for FR-SBC-SEC-0009
-in beta.1. CI fails if a `w` flag appears.
+the call's audio (RES-SBC-0004 F-5). CI fails if a `w` flag appears
+outside the carrier media relay below.
+
+**Carrier media relay for trunks with media networks (FR-SBC-SEC-0009,
+ADR-SBC-0020, #107; proposed, not built yet).** A trunk whose RTP comes
+from a host its SDP doesn't name (I-TRK-6) lists its **media networks**.
+Its calls use a second rtpproxy with its own port range (default 21000 to
+21999, control socket `udp:127.0.0.1:7723`). That relay runs only when such
+a trunk exists. pf opens its range only to the trunks' media networks
+(section 8), so the carrier's stream can latch symmetrically without an
+outsider winning the race:
+
+| Message | Relay (rtpproxy set) | Flags |
+|---|---|---|
+| SDP from a trunk with media networks | 2 | `eirw` |
+| SDP from the PBX, on such a trunk's call | 2 | `ie` (the LAN side stays asymmetric) |
+| Anything else | 1 | as in the table above |
+
+```mermaid
+flowchart LR
+    C["Carrier media hosts<br/>(in the trunk's media networks)"]
+    X["Any other host"]
+    P["Remote phones,<br/>other trunks"]
+    subgraph FW["OPNsense"]
+        PF1{"pf: relay range<br/>10000-20000<br/>any source"}
+        PF2{"pf: carrier media range<br/>21000-21999<br/>media networks only"}
+        R1["rtpproxy set 1<br/>asymmetric (ei / eir)"]
+        R2["rtpproxy set 2<br/>symmetric for the carrier (eirw)"]
+    end
+    PBX["PBX (LAN)"]
+    P --> PF1 --> R1 --> PBX
+    C --> PF2 --> R2 --> PBX
+    X -. dropped .-> PF2
+```
+
+The set is chosen once per call and kept in `$dlg_var(sbc_relay)`:
+- inbound, from `route[TRUNK_SOURCE]`;
+- outbound, from the trunk the call is routed to.
+
+Every `rtpproxy_manage()` and `rtpproxy_destroy()` for the call calls
+`set_rtpproxy_set()` first, BYE and failure included. A latched stream
+follows a new SDP address only for 10 seconds after each update. The risk
+left is a host inside a media network (ADR-SBC-0020).
 
 Where it is called:
 
@@ -985,7 +1026,11 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   remote-phone allow-list is checked by Kamailio (section 4.1.4), not pf
   (#103). Limiting this rule to the allow-list plus the trunk networks
   needs a generated pf table and is in the roadmap's parking lot;
-- pass UDP to (self) on the relay range, from any source.
+- pass UDP to (self) on the relay range, from any source;
+- only when an enabled trunk has media networks: pass UDP to (self) on the
+  carrier media range, from those networks only (ADR-SBC-0020, #107;
+  proposed). Nothing else may reach that range, because its relay latches
+  symmetrically.
 
 No rules for the PBX side. The TCP fallback (4.6.1) needs none either: the
 SBC opens those connections itself. OPNsense's original LAN interface allows the

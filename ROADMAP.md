@@ -47,7 +47,7 @@ several milestones gets an `epic` issue.
 - Remote rtpengine option
 - HA config sync and CARP VIP listening
 - ~~Per-source call limits~~ (#106); audio locked to the negotiated peer (RTP bleed)
-- Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted without symmetric latching (pf source restriction on the relay range; I-TRK-6, RES-SBC-0004)
+- Per-trunk media networks, so carriers whose RTP comes from a host their SDP doesn't name are accepted: a second relay range with symmetric latching that pf opens only to those networks (#107, ADR-SBC-0020; I-TRK-6, RES-SBC-0004)
 - ~~Outbound kill switch~~ (#102); ~~time-of-day outbound policy~~ (#102, RES-SBC-0008)
 - ~~Restart the SBC after an upgrade once no calls are up, with a "restart pending" notice~~ (#111, ADR-SBC-0016, DES-SBC-0001 section 2.1)
 - ~~A stop or restart ends calls cleanly (BYE, or CANCEL while ringing) instead of leaving them silent~~ (#120, DES-SBC-0001 section 2.2, RES-SBC-0009)
