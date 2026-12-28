@@ -565,7 +565,10 @@ the PBX, so an address with no limit could fill them. Decided by Kevin on
   OPTIONS, MESSAGE and SUBSCRIBE. None of them takes relay ports.
 - **Same limits as section 4:** if two INVITEs arrive at the same moment,
   both can take the last free place, an overshoot of one call. Counters
-  live in each node's memory and start from zero after a failover.
+  live in each node's memory and start from zero after a failover. They
+  also restart after any Kamailio restart, Apply included: the lab saw the
+  refused count go back to 0 (#106). The dialogs end with the restart
+  anyway (DES-SBC-0001 2.2), so the calls-now count is unaffected.
 
 | Where | Setting | Default | Range |
 |---|---|---|---|

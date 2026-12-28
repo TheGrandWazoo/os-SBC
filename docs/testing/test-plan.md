@@ -94,6 +94,23 @@ Apply do (the lab helper of #137), never by editing `config.xml`:
   drop line every 10 minutes, no ban). With its address listed, it
   registered and `*43` echoed.
 
+**S-4 in the lab** (2026-12-28, os-sbc 1.0.0_237, FreePBX 17; results on
+#106). The upgrade from 1.0.0_230 gave the limit its default of 10, and it
+was set to 2 through the model. `carrier_sim.py carrier-call --user 1001`
+placed authenticated calls to `*43` from lab-WAN phone addresses:
+- two calls from .11 were challenged, then answered with echo; the
+  challenge did not count twice;
+- a third call from .11 got 503 "Call limit reached" at once, without
+  reaching the PBX;
+- a call from .12 was answered at the same time;
+- `sbc live sources` listed .11 at 2 calls, with the refusal counted;
+- once the held calls ended, .11 could call again;
+- one `limit-source` alert was logged, the repeat without `ALERT`, and no
+  address was banned.
+
+Apply restarts Kamailio, which resets the refused count with the other
+in-memory counters. The Live calls page itself still needs a screenshot.
+
 **S-3 in the lab** (2026-12-22, os-sbc 1.0.0_117, FreePBX 17). Digest
 REGISTERs for extension 1001 went through the SBC from lab-WAN phone
 addresses:
@@ -512,7 +529,7 @@ tests:
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
      pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh; lab: all including expiry, against FreePBX 17, passed 2026-12-22)"}
   - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls",
-     pass_when: "with the limit at N, N calls from one WAN address that is not a trunk ring and the next gets 503 with one limit-source ALERT line; another address is unaffected; the live view lists the address at N / N and the refusal; a place frees when a call ends; no ban (CI: check-service.sh with the enabled fixture's limit of 2, #106; lab: toll-fraud step 8)"}
+     pass_when: "with the limit at N, N calls from one WAN address that is not a trunk ring and the next gets 503 with one limit-source ALERT line; another address is unaffected; the live view lists the address at N / N and the refusal; a place frees when a call ends; no ban (CI: check-service.sh with the enabled fixture's limit of 2, #106; lab: toll-fraud step 8, passed 2026-12-28 on os-sbc 1.0.0_237 with carrier_sim.py authenticated calls as 1001 to *43, limit 2)"}
   - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
      pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
 
