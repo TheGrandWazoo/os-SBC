@@ -51,6 +51,7 @@ several milestones gets an `epic` issue.
 - ~~Outbound kill switch~~ (#102); ~~time-of-day outbound policy~~ (#102, RES-SBC-0008)
 - ~~Restart the SBC after an upgrade once no calls are up, with a "restart pending" notice~~ (#111, ADR-SBC-0016, DES-SBC-0001 section 2.1)
 - ~~A stop or restart ends calls cleanly (BYE, or CANCEL while ringing) instead of leaving them silent~~ (#120, DES-SBC-0001 section 2.2, RES-SBC-0009)
+- ~~Requests to the PBX too big for UDP go over TCP, from the same LAN address and port~~ (#152, DES-SBC-0001 4.6.1, RES-SBC-0011 F-6)
 - Upstream bug policy (we file Kamailio/rtpproxy bugs upstream, no fork) and required issue forms with `needs-info` (#63, ADR to write)
 - FR-SBC-SEC-0001..0005, FR-SBC-SEC-0008/0009/0014/0015, FR-SBC-SVC-0003, FR-SBC-MEDIA-0003, FR-SBC-HA-0001/0002
 
@@ -77,7 +78,7 @@ several milestones gets an `epic` issue.
 - Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
 - Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
 - Topology hiding extras: a list of PBX-specific headers (`X-...`) to strip toward the WAN, and Call-ID masking (`topoh` `mask_callid`) for PBXes that put addresses in it (#104, DES-SBC-0001 4.7)
-- Pin the socket toward the PBX: requests to the PBX should leave from `SBC_INT_IP`, as route[WAN_SOCKET] does for carriers. With `mhomed` alone, a kernel source address that isn't a listen socket (a CARP VIP on the LAN, loopback aliases) sends them from the WAN socket; the PBX's replies then arrive there, and `onreply_route[MANAGE_REPLY]`, which tests `$Ri`, skips the SDP session-name rewrite. Seen in a local run of #146, not in the lab
+- ~~Pin the socket toward the PBX~~ (done in #152 for every request the SBC routes to the PBX; the BYEs the SBC sends itself on a stop still leave by `mhomed`): requests to the PBX should leave from `SBC_INT_IP`, as route[WAN_SOCKET] does for carriers. With `mhomed` alone, a kernel source address that isn't a listen socket (a CARP VIP on the LAN, loopback aliases) sends them from the WAN socket; the PBX's replies then arrive there, and `onreply_route[MANAGE_REPLY]`, which tests `$Ri`, skips the SDP session-name rewrite. Seen in a local run of #146, not in the lab
 - IPv6
 - WebRTC and SRTP termination (remote rtpengine)
 - Test and document more PBXes beyond 1.0's FreePBX/Asterisk and FreeSWITCH (3CX, ...) (#50)
@@ -127,3 +128,4 @@ several milestones gets an `epic` issue.
 | 2026-12-27 | Emergency numbers also match with 1 or +1 in front under the North American plan (1911, +1911), and every emergency call raises `os-sbc ALERT emergency-call` (on by default), after the design review found 1911 and +1911 refused | DES-SBC-0004 section 2, RES-SBC-0011 F-13, README, RB-SBC-0005, #150 |
 | 2026-12-27 | The SBC's deliberate RFC deviations listed in one place (From/To host rewrite, Contact rewrite instead of Path, REFER and 3xx to carriers refused, Max-Forwards 10, `sip:` only, no RFC 5626, no SRTP). Identity headers decided: P-Asserted-Identity and P-Preferred-Identity removed toward phones, private host rewritten toward carriers; built in #146 | ADR-SBC-0019 (amends ADR-SBC-0018), RES-SBC-0011 F-1/F-2/F-12, DES-SBC-0001 section 4.7, THR-SBC-0006, #151 |
 | 2026-12-27 | Identity headers from the PBX: P-Asserted-Identity and P-Preferred-Identity removed on every request and reply to a remote phone; toward carriers an internal host in them becomes the SBC's advertised address, number, display name and `tel:` entries kept. Replies follow where the request came from; a header the SBC can't take apart is removed with a warning | ADR-SBC-0019, DES-SBC-0001 section 4.7, THR-SBC-0006, RB-SBC-0004, README Troubleshooting, I-SEC-2, #146 |
+| 2026-12-27 | Requests to the PBX over 1300 bytes go over TCP instead of fragmented UDP: phone traffic from the SIP port, carrier calls still from the trunk port (`tcp_reuse_port`). Carriers and phones stay on UDP. The PBX needs TCP listeners on both ports, or large requests get 477. Every request the SBC routes to the PBX now leaves from the LAN socket | DES-SBC-0001 section 4.6.1, FR-SBC-PBX-0002, I-PBX-1, RB-SBC-0004 step 1 and Troubleshooting, RES-SBC-0011 F-6, #152 |

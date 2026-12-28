@@ -77,7 +77,8 @@ goes through the SBC.
 | WAN address (or VIP) | 5060 | UDP, TCP | SIP from trunks and remote phones |
 | WAN address (or VIP) | 5061 | TLS | SIP over TLS (beta.1, optional) |
 | WAN address (or VIP) | 10000–20000 | UDP | Media relay range. Only ports allocated to a live call answer. |
-| LAN address | 5060 | UDP, TCP | SIP to and from the PBX |
+| LAN address | 5060 | UDP, TCP | SIP to and from the PBX. Requests to the PBX over 1300 bytes go over TCP (#152). |
+| LAN address | PBX trunk port (optional) | UDP, TCP | Carrier calls to the PBX, from this port so the PBX can tell them from phones |
 | LAN address | 10000–20000 | UDP | Media relay range, PBX side |
 | 127.0.0.1 | 7722 | UDP | rtpproxy control (Kamailio only) |
 | `/var/run/kamailio/` | FIFO | — | Kamailio JSON-RPC for the live-call page |

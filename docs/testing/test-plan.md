@@ -102,6 +102,25 @@ With the ban time at one minute, the ban lifted by itself after 60 to 65
 seconds. The PBX's own fail2ban must exempt the SBC (RB-SBC-0004 step 3,
 #79); the lab sets that with Ansible.
 
+**TCP toward the PBX** (I-PBX-1, #152, DES-SBC-0001 4.6.1):
+`check-service.sh` sends INVITEs and a REGISTER padded past 1300 bytes, from
+a phone address and from the trunk. The stand-in PBX
+(`tests/sip_responder.py`, which listens on UDP and TCP) must get each one
+over TCP, from `127.0.0.3:5070` for the phone and from `127.0.0.3:5080`, the
+trunk port, for the carrier. The same requests unpadded still arrive over
+UDP. An answered carrier call padded the same way must have its ACK and
+BYE reach the PBX over TCP, and the BYE get its 200. In the lab:
+
+1. Give FreePBX TCP listeners on 5060 and on the trunk port (RB-SBC-0004
+   step 1, `deploy/lab/freepbx/pjsip_custom.conf`).
+2. Call a DID from the carrier simulator with an INVITE over 1300 bytes
+   (`carrier_sim.py carrier-call --pad 1400`): FreePBX answers it as a
+   carrier call, not with a challenge, and the call has two-way audio.
+3. Register MicroSIP or a test phone with enough Contacts or headers to go
+   over 1300 bytes: the registration works.
+4. A capture on the firewall's LAN shows TCP from `SBC_LAN:5062` for the
+   carrier call and UDP for ordinary calls.
+
 **Hostile input** (T-CFG-6): `check-templates.sh` renders
 `tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
 every field. The marker must not reach any generated file, each rendered
@@ -356,6 +375,8 @@ tests:
      pass_when: "early media heard; after answer two-way audio from the 200 OK's server; after the re-INVITE audio follows the new server; no one-way audio at any step (passed 2026-12-21, RES-SBC-0004)"}
   - {id: I-TRK-6, level: integration, proves: [FR-SBC-SEC-0009], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
      pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. beta.1: alpha.1 trusts the SDP and drops RTP from another host (RES-SBC-0004 F-4); only the re-INVITE half passes there"}
+  - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the SIP port, a carrier's from the trunk port (#152)",
+     pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from SBC_LAN and the right port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}

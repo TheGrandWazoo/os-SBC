@@ -233,3 +233,43 @@ def test_pbx_replies_get_the_identity_rules_by_where_the_request_came_from():
     assert "isflagset(FLT_FROM_TRUNK)" in reply
     for name in ("onreply_route[PBX_REPLY]", "onreply_route[MANAGE_REPLY]", "onreply_route[REG_REPLY]"):
         assert route(name).lstrip().startswith("route(REPLY_IDENTITY);")
+
+
+# --- #152: TCP fallback toward the PBX (DES-SBC-0001 4.6) -------------------
+# The behaviour is in .github/scripts/check-service.sh (CI); these check the
+# wiring: the switch is per message, and only on requests to the PBX.
+
+
+def test_large_requests_to_the_pbx_switch_to_tcp_only():
+    text = TEMPLATE.read_text()
+    assert re.search(r"^udp_mtu=1300$", text, re.MULTILINE)
+    # Never the global switch: carriers and phones stay on UDP.
+    assert not re.search(r"^udp_mtu_try_proto\s*=", text, re.MULTILINE)
+    assert text.count("udp_mtu_try_proto(TCP);") == 2
+    sock = route("route[PBX_SOCKET]")
+    assert sock.count("udp_mtu_try_proto(TCP);") == 2
+    for port in ("{{ sip_port }}", "{{ trunk_port }}"):
+        # Over UDP the switch finds the TCP listener on the same address
+        # and port; without a forced socket TCP would leave from the WAN one.
+        assert f"force_send_socket(udp:SBC_INT_IP:{port});\n" in sock
+        assert f"force_send_socket(tcp:SBC_INT_IP:{port});" in sock
+
+
+def test_carrier_calls_keep_the_trunk_port_over_tcp():
+    text = TEMPLATE.read_text()
+    assert re.search(r"^tcp_reuse_port=yes$", text, re.MULTILINE)
+    assert "listen=udp:SBC_INT_IP:{{ trunk_port }}\nlisten=tcp:SBC_INT_IP:{{ trunk_port }}\n" in text
+    # The trunk socket is forced in route[PBX_SOCKET] only.
+    assert text.count("force_send_socket(udp:SBC_INT_IP:{{ trunk_port }});") == 1
+
+
+def test_every_request_to_the_pbx_goes_through_pbx_socket():
+    wan = route("route[FROM_WAN]")
+    register = wan[wan.index('if (is_method("REGISTER")) {'):wan.index("record_route();")]
+    assert register.index("route(PBX_SOCKET);") < register.index("route(RELAY);")
+    initial = wan[wan.index("record_route();"):]
+    assert initial.count("$var(pbx_trunk) = 1;") == 1
+    assert initial.index("route(PBX_SOCKET);") < initial.index("route(RELAY);")
+    # In-dialog requests from the WAN, after the check that they go to the PBX.
+    check = wan_check()
+    assert check.index('sl_send_reply("403", "Forbidden");') < check.index("route(PBX_SOCKET);")

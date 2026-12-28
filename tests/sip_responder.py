@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Stand-in PBX and carrier for the CI service test: answers SIP on UDP.
+"""Stand-in PBX and carrier for the CI service test: answers SIP on UDP and TCP.
 
-Listens on every ADDR:PORT given and answers each request with a final
-reply whose reason phrase says who answered and where the request came
-from, so a probe on the other side of the SBC can check the route taken:
+Listens on every ADDR:PORT given, UDP and TCP, and answers each request
+with a final reply whose reason phrase says who answered and where the
+request came from, so a probe on the other side of the SBC can check the
+route taken. A request that came over TCP says so, and is answered on its
+connection (#152):
 
     SIP/2.0 486 Busy pbx-trunk from 127.0.0.3:5080
+    SIP/2.0 486 Busy pbx-trunk over TCP from 127.0.0.3:5080
 
 OPTIONS get 200, INVITE gets 486, ACK is ignored, anything else gets 200.
 A REGISTER's 200 lists the Contacts it carried, as a registrar's would, and
@@ -25,7 +28,8 @@ Contact.
 Topology hiding (I-SEC-2, DES-SBC-0001 4.7), with options before the
 listeners:
   --answer  INVITE gets 200 OK with a Contact at the listener's own address
-            and an SDP answer, so a probe can ACK and BYE (BYE gets 200)
+            (with transport=tcp over TCP, as PJSIP writes it) and an SDP
+            answer, so a probe can ACK and BYE (BYE gets 200)
   --pbx     every reply carries a PBX's Server and User-Agent, and the SDP
             names the PBX (s=Asterisk), as FreePBX's do; every reply also
             carries P-Asserted-Identity and P-Preferred-Identity with
@@ -40,6 +44,7 @@ Standard library only. Runs until killed.
 
 from __future__ import annotations
 
+import functools
 import selectors
 import socket
 import sys
@@ -121,6 +126,36 @@ def answer(request: str, src: str) -> tuple[str, tuple[str, ...]]:
     return (f"486 Busy {src}" if method == "INVITE" else f"200 OK {src}"), ()
 
 
+def frames(buf: bytes) -> tuple[list[bytes], bytes]:
+    """Whole SIP messages at the front of a TCP stream, and the rest.
+
+    A message ends after its headers and Content-Length bytes of body
+    (RFC 3261 18.3); a missing Content-Length means no body.
+    """
+    out = []
+    while True:
+        end = buf.find(b"\r\n\r\n")
+        if end < 0:
+            return out, buf
+        length = 0
+        for line in buf[:end].split(b"\r\n")[1:]:
+            name, _, value = line.partition(b":")
+            if name.strip().lower() in (b"content-length", b"l"):
+                length = int(value.strip() or b"0")
+        if len(buf) < end + 4 + length:
+            return out, buf
+        out.append(buf[:end + 4 + length])
+        buf = buf[end + 4 + length:]
+
+
+def send_udp(sock: socket.socket, peer: tuple, msg: str) -> None:
+    sock.sendto(msg.encode(), peer)
+
+
+def send_tcp(sock: socket.socket, msg: str) -> None:
+    sock.sendall(msg.encode())
+
+
 def main() -> int:
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
     unknown = flags - {"--answer", "--pbx", "--dump"}
@@ -133,40 +168,71 @@ def main() -> int:
         host, _, port = addr.rpartition(":")
         sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         sock.bind((host, int(port)))
-        sel.register(sock, selectors.EVENT_READ, (name, host, port))
+        sel.register(sock, selectors.EVENT_READ, ("udp", name, host, port))
+        tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        tcp.bind((host, int(port)))
+        tcp.listen(16)
+        sel.register(tcp, selectors.EVENT_READ, ("listen", name, host, port))
         print(f"{name} listening on {host}:{port}", flush=True)
-    later: list[tuple[float, socket.socket, str, tuple]] = []
+    later: list[tuple[float, object, str]] = []
+    buffers: dict[socket.socket, bytes] = {}
     while True:
         now = time.monotonic()
         for item in [i for i in later if i[0] <= now]:
             later.remove(item)
-            item[1].sendto(item[2].encode(), item[3])
+            item[1](item[2])
         wait = min((i[0] for i in later), default=now + 1.0) - now
         for key, _ in sel.select(max(0.0, wait)):
-            sock, (name, host, port) = key.fileobj, key.data
-            data, peer = sock.recvfrom(65535)
-            msg = data.decode(errors="replace")
-            method = msg.split(" ", 1)[0]
-            print(f"{name} got {msg.split(chr(13), 1)[0]} from {peer[0]}:{peer[1]}", flush=True)
-            if "--dump" in flags:
-                print(dump(msg), flush=True)
-            if method == "REGISTER":
-                for line in headers(msg, CONTACT):
-                    print(f"{name} stored {line}", flush=True)
-            if method == "ACK" or method.startswith("SIP/"):
+            sock, (kind, name, host, port) = key.fileobj, key.data
+            if kind == "listen":
+                conn, _ = sock.accept()
+                buffers[conn] = b""
+                sel.register(conn, selectors.EVENT_READ, ("tcp", name, host, port))
                 continue
-            status, extra = answer(msg, f"{name} from {peer[0]}:{peer[1]}")
-            body = ""
-            if "--answer" in flags and method == "INVITE" and status.startswith("486 "):
-                status = f"200 OK {name} from {peer[0]}:{peer[1]}"
-                extra = (f"Contact: <sip:{name}@{host}:{port}>",)
-                body = sdp(host, "Asterisk" if "--pbx" in flags else name)
-            if "--pbx" in flags:
-                extra = tuple(extra) + (f"Server: {PBX_PRODUCT}", f"User-Agent: {PBX_PRODUCT}") + PBX_IDENTITY
-            sock.sendto(reply(msg, status, extra, body).encode(), peer)
-            if status.startswith("180 "):
-                final = reply(msg, f"486 Busy {name} from {peer[0]}:{peer[1]}")
-                later.append((time.monotonic() + RING_SECONDS, sock, final, peer))
+            if kind == "udp":
+                data, peer = sock.recvfrom(65535)
+                messages = [data]
+                send = functools.partial(send_udp, sock, peer)
+            else:
+                peer = sock.getpeername()
+                data = sock.recv(65535)
+                if not data:
+                    sel.unregister(sock)
+                    buffers.pop(sock, None)
+                    sock.close()
+                    continue
+                messages, buffers[sock] = frames(buffers[sock] + data)
+                send = functools.partial(send_tcp, sock)
+            for data in messages:
+                handle(data.decode(errors="replace"), kind, name, host, port, peer, flags, send, later)
+
+
+def handle(msg, kind, name, host, port, peer, flags, send, later) -> None:
+    """Answer one request (see the module docstring)."""
+    method = msg.split(" ", 1)[0]
+    over = " over TCP" if kind == "tcp" else ""
+    print(f"{name} got {msg.split(chr(13), 1)[0]}{over} from {peer[0]}:{peer[1]}", flush=True)
+    if "--dump" in flags:
+        print(dump(msg), flush=True)
+    if method == "REGISTER":
+        for line in headers(msg, CONTACT):
+            print(f"{name} stored {line}", flush=True)
+    if method == "ACK" or method.startswith("SIP/"):
+        return
+    src = f"{name}{over} from {peer[0]}:{peer[1]}"
+    status, extra = answer(msg, src)
+    body = ""
+    if "--answer" in flags and method == "INVITE" and status.startswith("486 "):
+        status = f"200 OK {src}"
+        transport = ";transport=tcp" if kind == "tcp" else ""
+        extra = (f"Contact: <sip:{name}@{host}:{port}{transport}>",)
+        body = sdp(host, "Asterisk" if "--pbx" in flags else name)
+    if "--pbx" in flags:
+        extra = tuple(extra) + (f"Server: {PBX_PRODUCT}", f"User-Agent: {PBX_PRODUCT}") + PBX_IDENTITY
+    send(reply(msg, status, extra, body))
+    if status.startswith("180 "):
+        later.append((time.monotonic() + RING_SECONDS, send, reply(msg, f"486 Busy {src}")))
 
 
 if __name__ == "__main__":
