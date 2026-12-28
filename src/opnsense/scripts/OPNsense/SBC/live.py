@@ -216,7 +216,10 @@ def rtpproxy(command: str, timeout: float = TIMEOUT,
     address = address or RTPPROXY
     if address not in (RTPPROXY, RTPPROXY_CARRIER):
         raise ValueError(f"not an SBC relay: {address}")
-    cookie = f"sbc{os.getpid()}"
+    # rtpproxy answers a cookie it saw in the last 35 seconds from its reply
+    # cache (rtpp_command_async.c), so every query needs its own: with the
+    # pid alone, restart.py's second idle check got the first one's reply.
+    cookie = f"sbc{os.getpid()}-{secrets.token_hex(4)}"
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(timeout)
         try:

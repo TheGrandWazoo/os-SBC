@@ -600,3 +600,32 @@ def test_rtpproxy_only_talks_to_the_sbc_relays():
 def test_rtpproxy_carrier_round_trip(fake_rtpproxy, monkeypatch):
     monkeypatch.setattr(live, "RTPPROXY_CARRIER", live.RTPPROXY)
     assert live.parse_rtpproxy(live.rtpproxy("I", address=live.RTPPROXY_CARRIER))["relay_sessions"] == 2
+
+
+def test_rtpproxy_cookie_is_new_for_every_query(monkeypatch):
+    """rtpproxy replays a cached reply for a cookie seen in the last 35 s."""
+    seen = []
+
+    class Sock:
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def settimeout(self, t):
+            pass
+
+        def sendto(self, data, addr):
+            seen.append(data.decode().split(" ", 1)[0])
+
+        def recv(self, n):
+            return f"{seen[-1]} active sessions: 0\n".encode()
+
+    monkeypatch.setattr(live.socket, "socket", Sock)
+    live.rtpproxy("I")
+    live.rtpproxy("I")
+    assert len(seen) == 2 and seen[0] != seen[1]

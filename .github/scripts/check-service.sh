@@ -676,14 +676,16 @@ carrier_fail() {
     fail "$*"
 }
 # Active sessions while a call rings: the responder answers a user starting
-# "ring" with 180, and 486 only 4 seconds later. rtpproxy's "sessions
-# created" counter is kept per thread and isn't a reliable total.
+# "ring" with 180, and 486 only 4 seconds later.
 active() {
     "${PY}" - "$1" <<'INFO'
-import socket, sys
+import os, socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(2)
-s.sendto(b"c1 I", ("127.0.0.1", int(sys.argv[1])))
+# A fresh cookie each time: rtpproxy replays its cached reply to a cookie
+# it saw in the last 35 seconds.
+cookie = "ci" + os.urandom(4).hex()
+s.sendto(f"{cookie} I".encode(), ("127.0.0.1", int(sys.argv[1])))
 reply = s.recv(4096).decode().split(" ", 1)[1]
 print(reply.replace("\n", "; "), file=sys.stderr)
 for line in reply.splitlines():
