@@ -166,6 +166,11 @@ install `os-sbc`.
   own rules must let in UDP to the SIP port and the whole media range. A
   block rule above them, or a floating rule, takes precedence: the
   automatic rules come after your interface rules.
+- **Most calls work, but some fail with 477, or a phone with several
+  Contacts can't register.** The SBC sends a request bigger than 1300 bytes
+  to the PBX over TCP, so it is not sent as fragmented UDP (#152). The PBX
+  needs a TCP listener on its SIP port and on the trunk port; the SBC's log
+  shows `connect ... failed` when it has none. See RB-SBC-0004 step 1.
 - **Carrier calls reach the PBX as if from a phone and get challenged.**
   Calls only count as trunk calls when the source matches an enabled
   trunk's inbound networks (or its IP address when no networks are given).

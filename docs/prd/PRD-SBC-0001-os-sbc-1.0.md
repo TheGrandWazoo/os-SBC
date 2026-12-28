@@ -57,7 +57,7 @@ The full, authoritative list with priorities and milestones is in the
 |---|---|---|
 | Service (`SVC`) | Turn the SBC on and off, start and stop it, see its status. A bad config is refused instead of breaking a running service. | SVC-0001, 0002, 0003 |
 | Network (`NET`) | Pick the outside and inside interfaces, SIP port and transports, and an advertised address for double-NAT sites. | NET-0001 to 0003 |
-| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. | PBX-0001, TRK-0001 to 0003 |
+| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. | PBX-0001, PBX-0002, TRK-0001 to 0003 |
 | Remote phones (`REG`) | Phones on the internet register through the SBC to the PBX and make and take calls through NAT. | REG-0001, 0002 |
 | Media (`MEDIA`) | Audio is relayed per call and the ports close when the call ends. Firewall rules are added automatically. Optionally use a remote rtpengine instead. | MEDIA-0001 to 0003 |
 | Monitoring (`MON`) | A live calls page, load figures, a dashboard widget, and logs in the OPNsense log viewer. | MON-0001 to 0004 |
@@ -121,6 +121,7 @@ address. Flowroute credentials stay out of the repo.
 | 2026-11-27 | Open questions 1 and 2 answered: FreePBX/Asterisk only for 1.0; 100 concurrent calls confirmed. PRD stays Draft while ADR-SBC-0003 and 0008 wait for the lab spikes (#9, #10). |
 | 2026-12-21 | Added NFR-SBC-0010: the source for every package we host is published next to the binaries (Kamailio is GPLv2, #61). |
 | 2026-12-22 | Added FR-SBC-SEC-0016 from the toll-fraud design (DES-SBC-0004, THR-SBC-0028): a REFER or redirect must not let the carrier place a call the destination policy never saw (#49). |
+| 2026-12-27 | Added FR-SBC-PBX-0002: requests to the PBX bigger than 1300 bytes go over TCP, so they are not sent as fragmented UDP (RES-SBC-0011 F-6, #152). |
 
 ## Machine-readable
 
@@ -144,6 +145,8 @@ requirements:
      title: "SIP over UDP and TCP; port configurable"}
   - {id: FR-SBC-PBX-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
      title: "One PBX target (address, port) plus an optional separate port for trunk traffic"}
+  - {id: FR-SBC-PBX-0002, priority: should, milestone: 1.0.0-beta.1, status: draft,
+     title: "A request to the PBX too big for UDP goes over TCP, from the same LAN address and port (RFC 3261 18.1.1)"}
   - {id: FR-SBC-TRK-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Several SIP trunks: address, port, allowed inbound source networks, enabled flag"}
   - {id: FR-SBC-TRK-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,

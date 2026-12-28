@@ -161,8 +161,9 @@ def test_place_call_answers_a_challenge_once() -> None:
     dlg = cs.Dialog("c1@sim", "<sip:1001@127.0.0.30>;tag=a", "<sip:7000@127.0.0.30>",
                     "sip:1001@127.0.0.31:25261", "sip:7000@127.0.0.30:25260", [], eng.listen, cseq=1)
     offer = cs.sdp("127.0.0.31", 30000, 1)
-    final = cs.place_call(eng, dlg, dlg.request("INVITE", offer, cseq=1), ("127.0.0.30", 25260), 5,
-                          auth=("1001", "secret"), body=offer)
+    pad = [("X-Pad", "0" * 20)]                 # --pad (#152) survives the retry
+    final = cs.place_call(eng, dlg, dlg.request("INVITE", offer, cseq=1, extra=pad), ("127.0.0.30", 25260), 5,
+                          auth=("1001", "secret"), body=offer, extra=pad)
     t.join(5)
     assert final is None                        # 486 after the credentials
     first, ack, second = seen
@@ -171,6 +172,7 @@ def test_place_call_answers_a_challenge_once() -> None:
     assert ack.get("via") == first.get("via")   # same transaction as the challenged INVITE
     assert cs.tag_of(ack.get("to")) == "p1"
     assert second.get("cseq") == "2 INVITE" and "o=sim" in second.body
+    assert first.get("x-pad") == second.get("x-pad") == "0" * 20
     auth = second.get("authorization")
     p = dict(cs.re.findall(r'(\w+)="?([^",]*)"?', auth.split(None, 1)[1]))
     ha1 = cs.hashlib.md5(b"1001:lab:secret").hexdigest()

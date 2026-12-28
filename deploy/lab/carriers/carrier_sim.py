@@ -21,7 +21,9 @@ Roles (standard library only, UDP):
                   to --reinvite. With --user and --secret-file it answers the
                   PBX's digest challenge, so from a non-trunk address it is a
                   remote phone calling out; --rtp-from with another port is
-                  then a NAT that changed the phone's RTP port (#67)
+                  then a NAT that changed the phone's RTP port (#67). --pad N
+                  adds an X-Pad header of N bytes to the INVITE, to make it
+                  big enough for the SBC to send it to the PBX over TCP (#152)
   pbx-call        the PBX stub: call --to through the SBC from the PBX's
                   address and echo every RTP packet it receives
 
@@ -528,8 +530,9 @@ def carrier_call(a: argparse.Namespace) -> int:
                  f"<sip:{a.to}@{sbc[0]}>", contact, f"sip:{a.to}@{sbc[0]}:{sbc[1]}", [],
                  eng.listen, cseq=1)
     offer = sdp(a.sdp, a.media_port, 1)
-    invite = dlg.request("INVITE", offer, cseq=1)
-    final = place_call(eng, dlg, invite, sbc, a.timeout, auth=auth, body=offer)
+    pad = [("X-Pad", "0" * a.pad)] if a.pad else []
+    invite = dlg.request("INVITE", offer, cseq=1, extra=pad)
+    final = place_call(eng, dlg, invite, sbc, a.timeout, auth=auth, body=offer, extra=pad)
     if final is None:
         return 2
     relay = sdp_media(final.body)
@@ -605,11 +608,13 @@ def pbx_call(a: argparse.Namespace) -> int:
 
 def place_call(eng: Engine, dlg: Dialog, invite: bytes, dst: Addr, timeout: float,
                on_reply: Callable[[Msg], None] = lambda m: None,
-               auth: tuple[str, str] | None = None, body: str = "") -> Msg | None:
+               auth: tuple[str, str] | None = None, body: str = "",
+               extra: list[tuple[str, str]] | None = None) -> Msg | None:
     """Send an initial INVITE, follow its replies to the final one, ACK a 2xx
     and fill in the dialog. With auth (user, secret), a 401 or 407 is ACKed
-    and the INVITE sent once more with credentials. Returns the 2xx, or None
-    when the call failed."""
+    and the INVITE sent once more with credentials, and with extra, the
+    headers the first INVITE had. Returns the 2xx, or None when the call
+    failed."""
     # Match the CSeq too: a retransmitted 401 to the first INVITE can still be
     # queued, and taking it as the reply to the retry would give up before the
     # credentials were ever sent. That made the SBC look like it missed
@@ -640,8 +645,8 @@ def place_call(eng: Engine, dlg: Dialog, invite: bytes, dst: Addr, timeout: floa
                         else ("Proxy-Authenticate", "Proxy-Authorization"))
         dlg.cseq += 1
         invite = dlg.request("INVITE", body, cseq=dlg.cseq,
-                             extra=[(field_, digest(m.get(name.lower()), "INVITE",
-                                                    sent.first.split()[1], *auth))])
+                             extra=(extra or []) + [(field_, digest(m.get(name.lower()), "INVITE",
+                                                                   sent.first.split()[1], *auth))])
     if m is None or m.status >= 300:
         print(f"call failed: {m.first if m else 'no final reply'}", file=sys.stderr)
         return None
@@ -733,6 +738,8 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--secret-file", help="file holding --user's secret (never on the command line)")
     s.add_argument("--reinvite", help="media address for a re-INVITE after answer")
     s.add_argument("--rtp-delay", type=float, default=0, help="seconds after answer before sending RTP")
+    s.add_argument("--pad", type=int, default=0, metavar="BYTES",
+                   help="add an X-Pad header this long to the INVITE (#152: over 1300 goes to the PBX over TCP)")
     s.add_argument("--phase", type=float, default=4, help="seconds per phase")
     s.set_defaults(func=carrier_call)
 

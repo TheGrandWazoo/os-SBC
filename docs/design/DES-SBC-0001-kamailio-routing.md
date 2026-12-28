@@ -5,7 +5,7 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SVC-0003, NFR-SBC-0007]
 related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019]
 ---
 
@@ -241,6 +241,9 @@ listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
 listen=udp:SBC_INT_IP:5060
 listen=tcp:SBC_INT_IP:5060
 listen=udp:SBC_INT_IP:<trunk port>   # if a PBX trunk port is set (section 4.4)
+listen=tcp:SBC_INT_IP:<trunk port>   # the same, for the TCP fallback (4.6.1)
+udp_mtu=1300      # bigger requests to the PBX go over TCP (4.6.1)
+tcp_reuse_port=yes # TCP to the PBX leaves from the listener's port (4.6.1)
 mhomed=1          # pick the outgoing socket by route (but see 4.5: trunks)
 auto_aliases=no
 alias=SBC_EXT_ADV # so uri==myself matches the advertised address
@@ -256,6 +259,9 @@ for quoted comparisons (2026-12-21, RES-SBC-0001).
 SIP for TCP and UDP. The trunk-port socket only exists when the PBX trunk
 port is set; the model refuses a trunk port equal to the SIP port, since
 both would bind the same socket. Only UDP is relayed to the PBX for now.
+
+**As built (#152):** requests to the PBX bigger than 1300 bytes go over
+TCP (section 4.6.1). The trunk-port socket has a TCP listener for that.
 
 ## 4. Request routing
 
@@ -593,6 +599,66 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 Arms `t_on_reply("MANAGE_REPLY")` and, for INVITE, `t_on_failure("MANAGE_FAILURE")`,
 then `t_relay()`; on failure `sl_reply_error()`.
 
+#### 4.6.1 TCP toward the PBX for large requests (FR-SBC-PBX-0002, #152)
+
+The SBC makes requests bigger: it adds a Via and Record-Route headers, and
+rewrites Contacts and SDP. A large INVITE or a REGISTER with several
+Contacts can then go past the path MTU and be sent as fragmented UDP. Some
+networks drop fragments without telling anyone, so the call or the
+registration just fails (RFC 3261 section 18.1.1, RES-SBC-0011 F-6). Kevin
+decided on 2026-12-27 (#148, #152) that this is fixed on the PBX side only,
+for phone calls and carrier calls. Carriers and phones stay on UDP.
+
+```mermaid
+flowchart LR
+    W["request from the WAN<br/>(carrier or phone), UDP"] --> S["route[PBX_SOCKET]<br/>force the LAN socket<br/>udp_mtu_try_proto(TCP)"]
+    S --> Q{"bigger than<br/>udp_mtu = 1300?"}
+    Q -- no --> U["UDP from SBC_LAN:port"]
+    Q -- yes --> T["TCP from SBC_LAN:port<br/>(same address and port,<br/>tcp_reuse_port)"]
+    U --> P["PBX"]
+    T --> P
+    P -. "replies on the same<br/>connection or socket" .-> S
+```
+
+- **One switch, per message.** `udp_mtu=1300` is global, but
+  `udp_mtu_try_proto` is not set globally. `route[PBX_SOCKET]` calls the
+  function `udp_mtu_try_proto(TCP)` for the one message, so only requests
+  to the PBX can switch. The size is checked after all of the SBC's
+  changes, when Kamailio builds the message to send.
+- **The LAN socket is forced.** `route[PBX_SOCKET]` forces
+  `udp:SBC_INT_IP:<port>`. On a switch, Kamailio looks for the TCP listener
+  with the same address and port. Without a forced socket it would send the
+  TCP from its first TCP listener, the WAN one (`get_send_socket2()` in
+  Kamailio 6.0).
+- **Carrier calls keep the trunk port.** The PBX tells a carrier call from a
+  phone call by source `SBC_LAN:TRUNK_PORT` (section 4.4, RB-SBC-0004). A
+  TCP connection normally leaves from a random port, so `tcp_reuse_port=yes`
+  makes the SBC's connections leave from their listener's port. CI checks
+  this on FreeBSD (I-PBX-1). If it ever fails, the PBX challenges the
+  carrier's call and the call fails, which is safe.
+- **Inside a dialog.** In-dialog requests from the WAN go through
+  `route[PBX_SOCKET]` too, after the check that they go to the PBX
+  (section 4.2), from the SIP port as before. When the PBX answered over
+  TCP, its Contact says `transport=tcp`, so the ACK, BYE and re-INVITEs go
+  over TCP and reuse the connection. A CANCEL follows its INVITE's
+  transport (tm).
+- **The other way.** topos builds the Contact the PBX sees from the SBC's
+  Record-Route, which Kamailio writes before the switch, so it has no
+  `transport=`. The PBX's own requests to the SBC stay UDP, the PBX's
+  choice, as before. Replies follow their request (RFC 3261 18.2.2), so a
+  large reply from a carrier still reaches the PBX over UDP.
+- **What the PBX needs.** A TCP listener on the phone port and on the
+  trunk port, both on the PBX address (RB-SBC-0004 step 1). Without it, a
+  large request fails as it did before; small ones are not affected.
+- **Firewall.** No new rule. The SBC opens the connection, and OPNsense
+  lets the firewall's own traffic out with state. The WAN rule is
+  unchanged (section 8).
+
+Checked locally with Kamailio 6.0.1 on 2026-12-27: a 1.6 KB INVITE from a
+carrier reached the stand-in PBX over TCP from the trunk port, and the
+call's ACK and BYE went over TCP. CI repeats it on FreeBSD (I-PBX-1); the
+lab run with FreePBX is the last check on #152.
+
 ### 4.7 Topology hiding (FR-SBC-SEC-0004, #104, ADR-SBC-0018)
 
 Nothing from the LAN may reach the WAN side. The leaks a lab capture found
@@ -907,7 +973,8 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   needs a generated pf table and is in the roadmap's parking lot;
 - pass UDP to (self) on the relay range, from any source.
 
-No rules for the PBX side. OPNsense's original LAN interface allows the
+No rules for the PBX side. The TCP fallback (4.6.1) needs none either: the
+SBC opens those connections itself. OPNsense's original LAN interface allows the
 PBX by default, but an extra interface (OPT1, a VLAN) starts with no pass
 rules, so a PBX there needs one written by hand (RB-SBC-0004, #74). Only the
 PBX is answered from that side anyway: Kamailio checks it (#64).

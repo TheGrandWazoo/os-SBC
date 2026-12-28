@@ -58,6 +58,10 @@ grep -q '^listen=tcp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail
 grep -q '^listen=tcp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal TCP listener"
 grep -q '^listen=udp:SBC_INT_IP:5080$' "${K}" || fail "kamailio.cfg PBX trunk-port listener"
 grep -q 'force_send_socket(udp:SBC_INT_IP:5080);' "${K}" || fail "kamailio.cfg trunk calls not sent from the trunk port"
+grep -q '^listen=tcp:SBC_INT_IP:5080$' "${K}" || fail "kamailio.cfg PBX trunk-port TCP listener (#152)"
+grep -q '^udp_mtu=1300$' "${K}" || fail "kamailio.cfg udp_mtu (#152)"
+grep -q '^tcp_reuse_port=yes$' "${K}" || fail "kamailio.cfg tcp_reuse_port (#152)"
+grep -q 'force_send_socket(tcp:SBC_INT_IP:5080);' "${K}" || fail "kamailio.cfg TCP to the PBX trunk port not from the trunk port (#152)"
 grep -q 'is_in_subnet("$si", "198.51.100.5/32")' "${K}" || fail "kamailio.cfg trunk A source match"
 if grep -q '198.51.100.0/24\|sip.example.net' "${K}"; then
     fail "kamailio.cfg includes the disabled trunk B"

@@ -26,13 +26,17 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
   - `TRUNK_PORT`: the PBX trunk port set in os-sbc (the lab uses 5062).
 - The PBX talks UDP to the SBC. Remote phones may use UDP or TCP towards
   the SBC; the SBC handles that leg.
+- The SBC sends a request bigger than 1300 bytes to the PBX over TCP, so it
+  is not sent as fragmented UDP (DES-SBC-0001 4.6.1, #152). **The PBX needs
+  a TCP listener on its phone port and on `TRUNK_PORT`** (step 1). Without
+  one, small requests still work but large ones fail with 477.
 - The firewall lets the PBX reach the SBC. os-sbc's automatic rules cover
   only the external interface (DES-SBC-0001 section 8). OPNsense's original
   LAN interface allows this by default. **An extra interface (OPT1, a VLAN,
   the lab's LABLAN) has no pass rules until you add them.** If the PBX is on
   one, add a pass rule on that interface:
   - **source:** the PBX address;
-  - **destination:** `SBC_LAN`, protocol UDP;
+  - **destination:** `SBC_LAN`, protocol UDP and TCP;
   - **ports:** `SIP_PORT`, `TRUNK_PORT` and the media relay range
     (Services > SBC; default 10000:20000).
 
@@ -47,7 +51,11 @@ The SBC sends carrier calls to the PBX at `TRUNK_PORT`, **from**
 `SBC_LAN:TRUNK_PORT`. Phones arrive from `SBC_LAN:SIP_PORT`. The PBX tells
 them apart by source port.
 
-1. Give the PBX a SIP listener (transport) on `TRUNK_PORT`.
+1. Give the PBX a SIP listener (transport) on `TRUNK_PORT`, one for UDP and
+   one for TCP. Large carrier INVITEs come over TCP, still from
+   `SBC_LAN:TRUNK_PORT`. Turn on TCP on the phone port too: in FreePBX,
+   Settings > Asterisk SIP Settings > SIP Settings [chan_pjsip], the `tcp`
+   transport on the PBX's address (not yet tried in the lab).
 2. Point the carrier trunk at `SBC_LAN`, port `TRUNK_PORT`, on that
    transport. Outbound calls addressed to the SBC go to the first enabled
    trunk in os-sbc; to pick a trunk, address the call to that trunk's own
@@ -62,6 +70,11 @@ Asterisk (PJSIP), as in the lab's `pjsip_custom.conf`:
 [transport-trunk]
 type=transport
 protocol=udp
+bind=<PBX address>:TRUNK_PORT
+
+[transport-trunk-tcp]          ; large requests from the SBC (#152)
+type=transport
+protocol=tcp
 bind=<PBX address>:TRUNK_PORT
 
 [carrier]
@@ -275,6 +288,14 @@ anything on the PBX for that. Two things remain the PBX's:
 - **Carrier calls are challenged for a password:** the PBX did not match the
   carrier by `SBC_LAN:TRUNK_PORT`. Check the identify and that `TRUNK_PORT`
   in os-sbc matches the PBX's trunk transport.
+- **Most calls and registrations work, but some fail with 477** (often the
+  ones with long SDP, video, or a phone with several Contacts): they were
+  over 1300 bytes, so the SBC sent them over TCP, and the PBX has no TCP
+  listener. **Services > SBC > Log File** shows `connect PBX_ADDRESS:PORT
+  failed`. Add the TCP transports in step 1, and on an extra interface let
+  TCP through as well (*Before you start*). If only large carrier calls are
+  challenged for a password, the TCP connection did not come from
+  `TRUNK_PORT`: report it with the log, as the SBC should keep that port.
 - **A remote phone stops getting any answer at all, not even an error:**
   its address may be banned for failed logins (Services > SBC > General >
   Security; DES-SBC-0001 4.1.1). Every phone behind the same NAT is banned

@@ -103,6 +103,27 @@ OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail
 echo "${OUT}"
 echo "${OUT}" | grep -q 'Busy pbx from' || fail "non-trunk INVITE not sent to the PBX phone port"
 
+echo ">>> Requests to the PBX over 1300 bytes go over TCP (I-PBX-1, #152)"
+# The unpadded INVITEs above arrived over UDP (their reason phrases have no
+# "over TCP"). Padded, the phone's comes from the SIP port and the
+# carrier's still from the trunk port (tcp_reuse_port), so the PBX can tell
+# them apart.
+PAD="X-Pad: $(printf '%01300d' 0)"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --header "${PAD}" --expect 486)" ||
+    fail "large trunk INVITE: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'pbx-trunk over TCP from 127.0.0.3:5080' ||
+    fail "large trunk INVITE not sent to the PBX over TCP from 127.0.0.3:5080"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --header "${PAD}" --expect 486)" ||
+    fail "large non-trunk INVITE: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'Busy pbx over TCP from 127.0.0.3:5070' ||
+    fail "large non-trunk INVITE not sent to the PBX over TCP from 127.0.0.3:5070"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 127.0.0.1:40002 --header "${PAD}" --expect 200 \
+    --contact '<sip:1009@10.0.0.19:5070>;expires=60')" || fail "large REGISTER: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'OK pbx over TCP from 127.0.0.3:5070' || fail "large REGISTER not sent to the PBX over TCP"
+
 echo ">>> ACK for a negative reply, with a preloaded Route, is absorbed (#122, I-SEC-11)"
 # A phone with an outbound proxy set routes that ACK through the SBC with the
 # original R-URI; the SBC must neither answer it nor keep retransmitting.
@@ -518,6 +539,20 @@ no_leaks "inbound, carrier side" /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | Server: os-sbc' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | s=-' /tmp/th_wan_side.txt
+
+# The same call padded past 1300 bytes (I-PBX-1, #152): the INVITE reaches
+# the PBX over TCP from the trunk port, the PBX's Contact then says
+# transport=tcp, and the ACK and BYE follow over TCP.
+OUT="$(probe --host 127.0.0.1 --port 5070 --bind 198.51.100.5 --method INVITE --sdp carrier \
+    --header "X-Pad: $(printf '%01300d' 0)" --expect 200 --dialog)" || th_fail "inbound call over TCP: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'BYE -> SIP/2.0 200 OK' || th_fail "inbound call over TCP: the BYE got no 200"
+grep -qE '^pbx-trunk got INVITE .* over TCP from 127\.0\.0\.3:5080$' /tmp/th_pbx.log ||
+    th_fail "inbound call over TCP: the PBX got no INVITE over TCP from the trunk port"
+for M in ACK BYE; do
+    grep -qE "^pbx-trunk got ${M} sip:pbx-trunk@192\.0\.2\.20:5080;transport=tcp .* over TCP from 127\.0\.0\.3:" /tmp/th_pbx.log ||
+        th_fail "inbound call over TCP: the PBX got no ${M} over TCP from the SBC's LAN address"
+done
 # The PBX's 200 OK named the answering party with internal hosts.
 has "inbound, carrier side" '  | P-Asserted-Identity: "Lab test" <sip:7999@203.0.113.10>' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | P-Preferred-Identity: sip:7999@203.0.113.10' /tmp/th_wan_side.txt
