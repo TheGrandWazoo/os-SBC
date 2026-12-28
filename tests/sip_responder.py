@@ -44,6 +44,7 @@ Standard library only. Runs until killed.
 
 from __future__ import annotations
 
+import functools
 import selectors
 import socket
 import sys
@@ -147,6 +148,14 @@ def frames(buf: bytes) -> tuple[list[bytes], bytes]:
         buf = buf[end + 4 + length:]
 
 
+def send_udp(sock: socket.socket, peer: tuple, msg: str) -> None:
+    sock.sendto(msg.encode(), peer)
+
+
+def send_tcp(sock: socket.socket, msg: str) -> None:
+    sock.sendall(msg.encode())
+
+
 def main() -> int:
     flags = {a for a in sys.argv[1:] if a.startswith("--")}
     unknown = flags - {"--answer", "--pbx", "--dump"}
@@ -184,7 +193,7 @@ def main() -> int:
             if kind == "udp":
                 data, peer = sock.recvfrom(65535)
                 messages = [data]
-                send = (lambda s, p: lambda m: s.sendto(m.encode(), p))(sock, peer)
+                send = functools.partial(send_udp, sock, peer)
             else:
                 peer = sock.getpeername()
                 data = sock.recv(65535)
@@ -194,7 +203,7 @@ def main() -> int:
                     sock.close()
                     continue
                 messages, buffers[sock] = frames(buffers[sock] + data)
-                send = (lambda s: lambda m: s.sendall(m.encode()))(sock)
+                send = functools.partial(send_tcp, sock)
             for data in messages:
                 handle(data.decode(errors="replace"), kind, name, host, port, peer, flags, send, later)
 
