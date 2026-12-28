@@ -7,7 +7,9 @@ id = "I-TRK-5"
 title = "outbound, media moves at 183, 200 and re-INVITE"
 carrier = ["carrier-answer", "--listen", "198.51.100.10:5060",
            "--early", "198.51.100.13", "--answer", "198.51.100.14", "--reinvite", "198.51.100.15"]
-pbx = ["pbx-call", "--listen", "192.168.202.20:5090", "--sbc", "192.168.202.1:5060"]
+# A real-looking number: the toll-fraud policy (DES-SBC-0004) refuses the
+# stub's default 15550100 with 403 Destination not allowed.
+pbx = ["pbx-call", "--listen", "192.168.202.20:5090", "--sbc", "192.168.202.1:5060", "--to", "+12025550100"]
 
 [[case]]
 id = "I-TRK-4"
@@ -17,7 +19,7 @@ carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.10
 
 [[case]]
 id = "I-TRK-6"
-title = "inbound, RTP from a host the SDP doesn't name (known gap until beta.1, FR-SBC-SEC-0009)"
+title = "inbound, RTP from a host the SDP doesn't name: fails unless the lab trunk lists media networks (README)"
 carrier = ["carrier-call", "--listen", "198.51.100.10:5060", "--sbc", "198.51.100.1:5060",
            "--sdp", "198.51.100.13", "--rtp-from", "198.51.100.14", "--reinvite", "198.51.100.15"]
 expect = "fail"

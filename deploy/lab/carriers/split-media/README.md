@@ -37,8 +37,17 @@ python3 carrier_sim.py carrier-call --listen 198.51.100.10:5060 --sbc 198.51.100
     --sdp 198.51.100.13 --reinvite 198.51.100.15
 ```
 
-Inbound, RTP from a host the SDP doesn't name (I-TRK-6). Expected to fail
-its first phase until beta.1 (FR-SBC-SEC-0009):
+Inbound, RTP from a host the SDP doesn't name (I-TRK-6). It fails its
+first phase unless the lab trunk lists media networks (ADR-SBC-0020). To
+run it as a carrier that needs them, set them on the lab firewall with the
+helper, run the case (expect `MISMATCH ... got pass`), then clear them:
+
+```sh
+php /tmp/sbc-set.php trunks.trunk.<uuid>.media_networks=198.51.100.12/30
+php /tmp/sbc-set.php trunks.trunk.<uuid>.media_networks=
+```
+
+The case itself:
 
 ```sh
 python3 carrier_sim.py carrier-call --listen 198.51.100.10:5060 --sbc 198.51.100.1:5060 \
@@ -57,7 +66,10 @@ python3 carrier_sim.py carrier-call --listen 198.51.100.10:5060 --sbc 198.51.100
 
 - I-TRK-4 and I-TRK-5: every phase passes.
 - I-TRK-6: `answered` fails (rtpproxy drops RTP from a host the SDP doesn't
-  name); `re-INVITE` passes.
+  name); `re-INVITE` passes. With media networks set, both pass
+  (RES-SBC-0004 F-13).
+- S-5 with media networks set and `--attacker 198.51.100.12` (inside them):
+  bleed, the residual risk ADR-SBC-0020 accepts (F-14).
 - S-5: `no bleed: the attacker received nothing`.
 
 If I-TRK-4 or I-TRK-5 gets nothing back at all, Kamailio is giving rtpproxy
