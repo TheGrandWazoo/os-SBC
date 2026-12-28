@@ -347,6 +347,12 @@ def test_sbc_conf_and_listener(tmp_path) -> None:
     conf = tmp_path / "sbc.conf"
     conf.write_text("SBC_ENABLED=1\nSBC_TLS=1\nSBC_TLS_CERT='abc123'\nnot a line\nlower=1\n")
     assert tls.sbc_conf(str(conf)) == {"SBC_ENABLED": "1", "SBC_TLS": "1", "SBC_TLS_CERT": "abc123"}
+    # Double quotes, as a hand-written file (and CI's) has them, read as sh
+    # reads them; two words or broken quoting give an empty value.
+    conf.write_text('SBC_ENABLED="1"\nSBC_TLS="1"\nSBC_TLS_PORT="5071"\nSBC_TLS_CERT=a b\nSBC_EXT_IF=\'x\n')
+    values = tls.sbc_conf(str(conf))
+    assert values == {"SBC_ENABLED": "1", "SBC_TLS": "1", "SBC_TLS_PORT": "5071", "SBC_TLS_CERT": "", "SBC_EXT_IF": ""}
+    assert tls.tls_wanted(values)
     local = tmp_path / "sbc-local.cfg"
     local.write_text('#!substdef "!SBC_EXT_IP!1.2.3.4!g"\n#!define SBC_TLS\n')
     assert tls.listener_on(str(local))

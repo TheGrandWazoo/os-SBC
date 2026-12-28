@@ -50,6 +50,7 @@ import grp
 import hashlib
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -121,14 +122,19 @@ def log(line: str, priority: int = syslog.LOG_NOTICE) -> None:
 
 
 def sbc_conf(path: str = SBC_CONF) -> dict[str, str]:
-    """KEY=value lines of sbc.conf, unquoted (the template quotes them)."""
+    """KEY=value lines of sbc.conf, unquoted as sh would: the template writes
+    shell quoting (bare or '...'), and a hand-written file may use "..."."""
     values: dict[str, str] = {}
     try:
         with open(path, encoding="utf-8") as handle:
             for line in handle:
                 key, sep, value = line.strip().partition("=")
                 if sep and re.fullmatch(r"SBC_[A-Z_]+", key):
-                    values[key] = value.strip().strip("'")
+                    try:
+                        words = shlex.split(value, comments=True)
+                    except ValueError:
+                        words = []
+                    values[key] = words[0] if len(words) == 1 else ""
     except OSError:
         pass
     return values
