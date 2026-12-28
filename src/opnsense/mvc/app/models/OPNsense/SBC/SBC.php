@@ -134,8 +134,74 @@ class SBC extends BaseModel
             ));
         }
 
+        // SIP over TLS (ADR-SBC-0021 D-1): its own port, and a certificate
+        // with a private key while it is on.
+        $tlsOn = (string)$general->tls_enabled === '1';
+        $tlsPort = (string)$general->tls_port;
+        $tlsChanged = $general->tls_enabled->isFieldChanged() || $general->tls_port->isFieldChanged() ||
+            $general->tls_certificate->isFieldChanged();
+        if (
+            $tlsOn && ($validateFullModel || $tlsChanged || $general->sip_port->isFieldChanged() ||
+            $pbx->trunk_port->isFieldChanged() || $rangeChanged || $carrierChanged)
+        ) {
+            $port = (int)$tlsPort;
+            if ($tlsPort === (string)$general->sip_port || $tlsPort === (string)$pbx->trunk_port) {
+                $messages->appendMessage(new Message(
+                    gettext('The TLS port must differ from the SIP port and the PBX trunk port.'),
+                    $general->tls_port->__reference
+                ));
+            } elseif (
+                ((int)(string)$general->rtp_port_min <= $port && $port <= (int)(string)$general->rtp_port_max) ||
+                ($carrierMin <= $port && $port <= $carrierMax)
+            ) {
+                $messages->appendMessage(new Message(
+                    gettext('The TLS port must be outside the media ranges.'),
+                    $general->tls_port->__reference
+                ));
+            }
+        }
+        if (($validateFullModel || $tlsChanged) && $tlsOn) {
+            $cert = $this->certificate((string)$general->tls_certificate);
+            if ($cert === null) {
+                $messages->appendMessage(new Message(
+                    gettext('Choose the certificate the SBC shows to phones and carriers over TLS.'),
+                    $general->tls_certificate->__reference
+                ));
+            } elseif (empty((string)$cert->prv)) {
+                $messages->appendMessage(new Message(
+                    gettext('This certificate has no private key in System > Trust; choose one that has.'),
+                    $general->tls_certificate->__reference
+                ));
+            }
+        }
+
         $lan = $this->internalNetwork();
+        $tlsTrunks = [];
         foreach ($this->trunks->trunk->iterateItems() as $trunk) {
+            // A TLS trunk needs the TLS listener, and two TLS trunks on the
+            // same address and port would share one connection and one
+            // certificate check in Kamailio (ADR-SBC-0021 D-7).
+            if ((string)$trunk->transport === 'tls' && (string)$trunk->enabled === '1') {
+                if (!$tlsOn) {
+                    $messages->appendMessage(new Message(
+                        gettext('Turn on SIP over TLS under General before using TLS for a trunk.'),
+                        $trunk->transport->__reference
+                    ));
+                }
+                $key = strtolower((string)$trunk->address) . ':' .
+                    ((string)$trunk->port === '' ? '5061' : (string)$trunk->port);
+                if (isset($tlsTrunks[$key])) {
+                    $messages->appendMessage(new Message(
+                        sprintf(
+                            gettext('Another TLS trunk already uses %s; TLS trunks need different addresses or ports.'),
+                            $key
+                        ),
+                        $trunk->address->__reference
+                    ));
+                }
+                $tlsTrunks[$key] = true;
+            }
+
             // Carrier calls arrive from the internet. A trunk network inside
             // the LAN would let any LAN host pass as the carrier (THR-SBC-0002).
             if ($lan !== null) {
@@ -219,6 +285,25 @@ class SBC extends BaseModel
         }
 
         return $messages;
+    }
+
+    /**
+     * The certificate with this refid in System > Trust, or null.
+     */
+    private function certificate($refid)
+    {
+        if ($refid === '') {
+            return null;
+        }
+        $config = Config::getInstance()->object();
+        if (isset($config->cert)) {
+            foreach ($config->cert as $cert) {
+                if ((string)$cert->refid === $refid) {
+                    return $cert;
+                }
+            }
+        }
+        return null;
     }
 
     /**

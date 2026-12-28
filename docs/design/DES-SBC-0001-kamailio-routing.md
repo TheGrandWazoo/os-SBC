@@ -5,8 +5,8 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0005, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
@@ -265,17 +265,20 @@ TCP (section 4.6.1). The trunk-port socket has a TCP listener for that.
 
 ### 3.1 TLS on the WAN (FR-SBC-SEC-0005, #105, ADR-SBC-0021)
 
-**Designed, not built.** TLS is an extra listener on the WAN only, turned
-on in General settings, with a certificate from System > Trust:
+**As built (#105).** TLS is an extra listener on the WAN only, turned
+on in General settings, with a certificate from System > Trust. The
+template renders this block only when TLS is on in the model. At start,
+`setup.sh` adds `#!define SBC_TLS` to `sbc-local.cfg`, but only when
+`tls.py setup` passed the certificate's checks:
 
 ```
-#!ifdef SBC_TLS                 # written to sbc-local.cfg by setup, only
-enable_tls=yes                  # when the certificate passed its checks
+tcp_connection_lifetime=3605    # always: outlives a one-hour registration
+#!ifdef SBC_TLS
+enable_tls=yes
 tls_threads_mode=2
-tcp_connection_lifetime=3605    # outlives a one-hour registration
 listen=tls:SBC_EXT_IP:<tls port> advertise SBC_EXT_ADV:<tls port>
-loadmodule "tls.so"
-modparam("tls", "config", "/usr/local/etc/kamailio/tls.cfg")
+loadmodule "tls.so"             # loaded first, before other OpenSSL users
+modparam("tls", "config", "/usr/local/etc/kamailio/tls/tls.cfg")
 modparam("tls", "xavp_cfg", "tls")
 #!endif
 ```
@@ -293,27 +296,34 @@ flowchart LR
     tlscfg -. "start, or tls.reload" .-> wan
 ```
 
-- **Certificate.** Setup exports the certificate, its chain and its key
-  (`Store::getCertificate()`) to `/usr/local/etc/kamailio/tls/`, and
+- **Certificate.** `tls.py setup` reads the certificate, its chain
+  (through `caref`) and its key from `/conf/config.xml` and writes them to
+  `/usr/local/etc/kamailio/tls/` (`server.pem`, `server.key`; root:kamailio,
+  0640, in a 0750 directory). It
   checks with `openssl` that they parse, that the key matches and that the
   certificate is valid now. A failed check leaves TLS off and logs one line
   naming the certificate and the reason. Plain SIP keeps working, because a
   bad certificate would otherwise stop Kamailio from starting.
-- **Renewal.** The configd action `sbc reload_tls` re-exports and
+- **Renewal.** The configd action `sbc reload_tls` (`tls.py reload`) re-exports and
   checks, then runs `tls.reload` if the files changed. Open connections and
   calls stay up. The ACME client's configd automation and an hourly cron job
   call it.
 - **`tls.cfg`.**
   - `[server:default]`: TLS 1.2 and later, Mozilla intermediate ciphers
     for TLS 1.2, no client certificate.
-  - `[client:default]`: verify the chain and the name, using
-    `/usr/local/etc/ssl/cert.pem`, so an unknown destination fails
-    closed.
+  - `[client:default]`: verify the chain and the name, so an unknown
+    destination fails closed. The CAs are `ca_path = tls/ca/`, a hashed
+    directory built from `/usr/local/etc/ssl/cert.pem` (the system bundle,
+    which includes CAs added under System > Trust). `ca_list` with the whole
+    bundle took about 40 MB of shared memory per profile.
   - One `[client:any]` per TLS trunk, with `server_id` = the trunk UUID and
     `server_name` = its address. When the trunk's check is off, its
     profile verifies nothing.
 - **Host name.** `verify_server_name` comes from the upstream fix we carry
-  until a Kamailio release has it (ADR-SBC-0021 D-8).
+  until a Kamailio release has it (ADR-SBC-0021 D-8). `tls.py` adds those
+  lines, and `#!define SBC_TLS_NAMECHECK`, only when `tls.so` has the
+  option. Without it, a trunk with the check on gets `503 TLS certificate
+  check unavailable` and is never called unchecked.
 - **Phones** keep their TLS connection open. Calls to them reuse it, as for
   TCP (section 4.3). The PBX side stays UDP.
 - **Trunks** with transport TLS (section 4.5) leave over a TLS connection
@@ -571,13 +581,16 @@ The SBC counts the PBX's authentication failures per WAN source instead.
     the `x` after.
   - A `sips:` Contact is refused with 400 until TLS (FR-SBC-SEC-0005). IPv6
     is out of scope for 1.0.
-  - **Designed for #105 (ADR-SBC-0021 D-6), not built:**
+  - **As built (#105, ADR-SBC-0021 D-6):**
     - the alias PROTO is 3 for TLS, and `transport=tls` moves to `sbct=`
       as for TCP;
     - a `sips:` Contact is accepted when the REGISTER came over TLS. The
       PBX sees `sip:` with `sbcs=1`, and the scheme is put back in the 200
       OK and toward the phone;
-    - a `sips:` Contact over UDP or TCP is still refused with 400.
+    - a `sips:` Contact over UDP or TCP is still refused with 400;
+    - a `sips:` R-URI from the WAN is accepted over TLS only, and goes on
+      as `sip:`. Over UDP or TCP it gets `416 sips: needs TLS`
+      (RFC 5630).
   - Lab and CI evidence: os-SBC #56.
 - No Path. With `mhomed=1` the REGISTER leaves from the LAN socket by itself.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
@@ -655,15 +668,15 @@ The SBC counts the PBX's authentication failures per WAN source instead.
      toll-fraud checks in `route[TRUNK_OUT]` before it becomes a dialog:
      emergency numbers, kill switch, destination policy, then the trunk's
      concurrent and hourly limits ([DES-SBC-0004](DES-SBC-0004-toll-fraud.md)).
-   - **Designed for #105 (ADR-SBC-0021 D-7), not built:**
+   - **As built (#105, ADR-SBC-0021 D-7):**
      - each trunk has a transport, UDP (the default), TCP or TLS. `$du`
        gets `;transport=tcp` or `;transport=tls`, and `route[WAN_SOCKET]`
        leaves those to their own connection;
      - an empty port means 5060, or 5061 for TLS;
-     - a TLS trunk sets `tls_set_connect_server_id("<trunk uuid>")` and
-       `$xavp(tls=>server_name)` = the trunk's address, so SNI is sent and
-       the chain and the name are checked unless the trunk's check is off
-       (section 3.1);
+     - a TLS trunk sets `$xavp(tls[0]=>server_id)` = the trunk's UUID and
+       `$xavp(tls=>server_name)` = its address, so SNI is sent and the
+       chain and the name are checked unless the trunk's check is off
+       (section 3.1). With TLS off, the call gets `503 TLS unavailable`;
      - inbound trunk calls are still recognised by source address, over
        any transport.
 3. **As built (#55):** only the PBX's address may send on the LAN side;
@@ -937,8 +950,9 @@ BYEs (RES-SBC-0010 method).
 
 ## 5. Media handling (FR-SBC-MEDIA-0001)
 
-**SRTP-only offers (designed for #105, ADR-SBC-0021 D-10, not built).**
-Before the relay is asked for a session, an INVITE, re-INVITE or UPDATE
+**SRTP-only offers (as built, #105, ADR-SBC-0021 D-10).**
+In `route[SRTP_ONLY]`, called from the request route before the relay is
+asked for a session, an INVITE, re-INVITE or UPDATE
 from either side whose audio is only `RTP/SAVP`, `RTP/SAVPF` or
 `UDP/TLS/RTP/SAVP(F)` gets `488 SRTP not supported`. An offer with
 `RTP/AVP` audio passes, including best-effort SRTP that offers `RTP/AVP`
@@ -1117,7 +1131,7 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   (#103). Limiting this rule to the allow-list plus the trunk networks
   needs a generated pf table and is in the roadmap's parking lot;
 - pass UDP to (self) on the relay range, from any source;
-- only when TLS is on (designed for #105, ADR-SBC-0021 D-9): pass TCP to
+- only when TLS is on (#105, ADR-SBC-0021 D-9): pass TCP to
   (self) on the TLS port, from any source;
 - only when an enabled trunk has media networks: pass UDP to (self) on the
   carrier media range, from those networks only (ADR-SBC-0020, #107).

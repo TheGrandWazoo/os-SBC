@@ -64,6 +64,8 @@ several milestones gets an `epic` issue.
 
 - Drop the carried Kamailio `verify_server_name` patch (kamailio/kamailio@f9ef0dd) once OPNsense's `net/kamailio` port moves to a release that has it (ADR-SBC-0021 D-8)
 - TLS follow-ons, deferred from #105 (ADR-SBC-0021): a TLS-only switch for remote phones; client certificates for phones; TLS between the SBC and the PBX
+- TLS: point Kamailio's `ca_path` straight at OPNsense's hashed `/etc/ssl/certs` (kept by `system_trust_configure()` and `certctl rehash`) instead of the copy `tls.py` builds from `/usr/local/etc/ssl/cert.pem`. Same CAs, less code. Check on a firewall that the kamailio user can read it (question from Kevin, 2026-12-28, #105)
+- ~~TLS runbook: a carrier with a private or self-signed CA is trusted by adding that CA under System > Trust > Authorities, and an intermediate the carrier doesn't send needs "Store intermediate certificates" in System > Trust > Settings. Phones need the CA of a privately issued SBC certificate (from Kevin's question, 2026-12-28; goes in RB-SBC-0006 with #105)~~ Done in #105: RB-SBC-0006 step 5, *Certificates for TLS*
 
 - Remote phones behind port-changing NATs: adopt host-restricted latching once rtpproxy has it (#84, sippy/rtpproxy#216; review on 2027-03-22)
 - Runbook: connect remote phones on mobile data or CGNAT over a VPN (WireGuard or OpenVPN on OPNsense) (#85)

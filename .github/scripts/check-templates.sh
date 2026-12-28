@@ -108,6 +108,45 @@ cancel = media[media.index('if (is_method("CANCEL")) {'):]
 cancel = cancel[:cancel.index('return;')]
 assert 'set_rtp_proxy_set("0");' in cancel and 'set_rtp_proxy_set("1");' in cancel, cancel
 CARRIER
+# SIP over TLS (#105, ADR-SBC-0021): off in the enabled fixture, which loads
+# no tls module and has no TLS listener, but still refuses SRTP-only offers
+# (D-10) and sips: over plain transports (RFC 5630).
+grep -qxF 'SBC_TLS=0' "${E}" || fail "enabled sbc.conf turns on TLS"
+if grep -qF 'loadmodule "tls.so"' "${K}" || grep -q '^listen=tls:' "${K}"; then
+    fail "kamailio.cfg uses TLS while it is off"
+fi
+grep -qF 'sl_send_reply("488", "SRTP not supported");' "${K}" || fail "kamailio.cfg does not refuse SRTP-only offers"
+grep -qF 'sl_send_reply("416", "sips: needs TLS");' "${K}" || fail "kamailio.cfg does not refuse sips: over plain transports"
+grep -qxF 'tcp_connection_lifetime=3605' "${K}" || fail "kamailio.cfg tcp_connection_lifetime"
+TC="${OUT}/tls/usr/local/etc/sbc/sbc.conf"
+TK="${OUT}/tls/usr/local/etc/kamailio/kamailio.cfg"
+for EXPECT in 'SBC_TLS=1' 'SBC_TLS_CERT=sbccert' 'SBC_TLS_PORT=5071'; do
+    grep -qxF "${EXPECT}" "${TC}" || fail "tls sbc.conf lacks ${EXPECT}"
+done
+grep -qxF 'listen=tls:SBC_EXT_IP:5071 advertise SBC_EXT_ADV:5071' "${TK}" || fail "kamailio.cfg external TLS listener"
+grep -qxF 'enable_tls=yes' "${TK}" && grep -qxF 'tls_threads_mode=2' "${TK}" || fail "kamailio.cfg TLS core settings"
+grep -qxF 'modparam("tls", "config", "/usr/local/etc/kamailio/tls/tls.cfg")' "${TK}" || fail "kamailio.cfg tls.cfg path"
+if grep -q '^listen=tls:SBC_INT_IP' "${TK}"; then
+    fail "kamailio.cfg listens for TLS on the internal interface"
+fi
+grep -qF '$du = "sip:198.51.100.6:5060;transport=tcp";' "${TK}" || fail "kamailio.cfg TCP trunk B"
+grep -qF '$xavp(tls=>server_name) = "sip.tls.example.net";' "${TK}" &&
+    grep -qF '$xavp(tls[0]=>server_id) = "33333333-4444-5555-6666-777777777777";' "${TK}" ||
+    fail "kamailio.cfg TLS trunk C profile"
+grep -qF '$du = "sip:198.51.100.8:5062;transport=tls";' "${TK}" || fail "kamailio.cfg TLS trunk D"
+grep -qF 'force_send_socket(tls:SBC_EXT_IP:5071);' "${TK}" || fail "kamailio.cfg TLS trunk socket"
+"${PY}" - "${TK}" <<'TLS' || fail "kamailio.cfg TLS trunks without a guard"
+import sys
+cfg = open(sys.argv[1]).read()
+# Every TLS branch sits under #!ifdef SBC_TLS, with a 503 when TLS is off,
+# and trunk C (check on) also needs the name check.
+assert cfg.count('sl_send_reply("503", "TLS unavailable");') == 2, "TLS off"
+c = cfg[cfg.index('if ($var(host) == "sip.tls.example.net") {'):]
+assert c.index('#!ifndef SBC_TLS_NAMECHECK') < c.index('$du = "sip:sip.tls.example.net:5061;transport=tls";'), c[:600]
+du = cfg.index('$du = "sip:198.51.100.8:5062;transport=tls";')
+d = cfg[cfg.rindex('if ($var(host) == "198.51.100.8") {', 0, du):du]
+assert 'SBC_TLS_NAMECHECK' not in d, "check off still needs the name check"
+TLS
 grep -qxF 'SBC_CARRIER_RELAY=1' "${OUT}/hostile-trunks/usr/local/etc/sbc/sbc.conf" ||
     fail "the valid media network of Carrier C was dropped"
 # FR-SBC-SEC-0006 (DES-SBC-0001 4.1.1): the fixture allows 3 failures in 5
@@ -274,7 +313,9 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
 #!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
-for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}"; do
+# The tls fixture is checked here with SBC_TLS undefined (no certificate);
+# check-service.sh runs it with TLS on.
+for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}" "${TK}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

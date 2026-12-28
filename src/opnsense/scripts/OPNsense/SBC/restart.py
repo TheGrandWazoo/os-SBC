@@ -64,12 +64,17 @@ RUNNING = os.path.join(RUN_DIR, "running.sha256")
 WAIT_PID = os.path.join(RUN_DIR, "restart-wait.pid")
 SBC_CONF = "/usr/local/etc/sbc/sbc.conf"
 KAMAILIO_CFG = "/usr/local/etc/kamailio/kamailio.cfg"
+# Written by tls.py only while TLS can run (ADR-SBC-0021 D-4, D-5): it
+# appears when a good certificate turns TLS on and goes when the one in use
+# expires, so either change asks for a restart. A renewed certificate
+# leaves it as it is and is loaded by tls.reload instead.
+TLS_CFG = "/usr/local/etc/kamailio/tls/tls.cfg"
 POLICY_DIR = "/usr/local/etc/kamailio/sbc-policy"
 LOCALTIME = "/etc/localtime"
 
 # Compared by content: the files the templates write (+TARGETS), and the time
 # zone, which a running Kamailio keeps from its start (RES-SBC-0008 F-9).
-CONTENT_FILES = (KAMAILIO_CFG, SBC_CONF)
+CONTENT_FILES = (KAMAILIO_CFG, SBC_CONF, TLS_CFG)
 # Compared by size and modification time, which is cheap: the programs
 # themselves, so a Kamailio or rtpproxy upgrade shows as stale too.
 PROGRAMS = ("/usr/local/sbin/kamailio", "/usr/local/bin/rtpproxy")

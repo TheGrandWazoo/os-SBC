@@ -19,6 +19,11 @@ an SDP offer with session name NAME at the probe's address, --dump prints
 every message received in full (each line after "  | "), and --dialog
 (UDP INVITE) answers a 2xx with an ACK and then a BYE along the route set
 the reply gave, and fails unless the BYE gets 200.
+
+SIP over TLS (#105, ADR-SBC-0021): --tls sends over TLS (TCP), with
+--tls-ca FILE to check the SBC's certificate against it (no check
+otherwise) and --tls-name NAME for SNI and the name to check; --sdp-proto
+sets the offer's media protocol, such as RTP/SAVP for an SRTP-only offer.
 """
 
 from __future__ import annotations
@@ -26,6 +31,7 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import socket
+import ssl
 import sys
 import uuid
 
@@ -51,7 +57,8 @@ def main() -> int:
     ap.add_argument("--method", default="OPTIONS")
     ap.add_argument("--uri-host", help="host in the request URI, if not --host")
     ap.add_argument("--uri", help="the whole request URI (overrides --uri-host)")
-    ap.add_argument("--expect", required=True, help="final status code, or 'none' for no reply")
+    ap.add_argument("--expect", required=True,
+                    help="final status code, 'none' for no reply, or 'tls-fail' for a failed handshake")
     ap.add_argument("--bind", type=parse_bind, metavar="ADDR[:PORT]",
                     help="source address (and port); default: the route's source address")
     ap.add_argument("--timeout", type=float, default=5)
@@ -62,6 +69,10 @@ def main() -> int:
     ap.add_argument("--show", action="append", default=[], metavar="HEADER",
                     help="print this header from the final reply; repeatable")
     ap.add_argument("--tcp", action="store_true", help="send over TCP instead of UDP")
+    ap.add_argument("--tls", action="store_true", help="send over TLS (TCP) instead of UDP")
+    ap.add_argument("--tls-ca", metavar="FILE", help="check the server certificate against this CA file")
+    ap.add_argument("--tls-name", metavar="NAME", help="SNI and the name to check; default: --host")
+    ap.add_argument("--sdp-proto", default="RTP/AVP", help="media protocol of the --sdp offer")
     ap.add_argument("--to-tag", help="To tag, for a request inside a dialog")
     ap.add_argument("--to", help="To URI, if not the request URI")
     ap.add_argument("--from-user", default="probe", help="user part of the From URI")
@@ -77,11 +88,12 @@ def main() -> int:
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
+    args.tcp = args.tcp or args.tls  # TLS runs over a TCP connection
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM if args.tcp else socket.SOCK_DGRAM)
     sock.bind(bind)
     sock.settimeout(args.timeout)
     laddr, lport = sock.getsockname()
-    transport = "TCP" if args.tcp else "UDP"
+    transport = "TLS" if args.tls else "TCP" if args.tcp else "UDP"
     tag, call_id = uuid.uuid4().hex[:8], uuid.uuid4().hex
     target = args.uri_host or args.host
     uri = f"sip:{target}:{args.port}" if args.method == "OPTIONS" else f"sip:100@{target}:{args.port}"
@@ -89,7 +101,7 @@ def main() -> int:
     contacts = args.contact or [f"<sip:probe@{laddr}:{lport}>"]
     via = f"Via: SIP/2.0/{transport} {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
     from_line = f"From: <sip:{args.from_user}@{args.from_host or laddr}>;tag={tag}\r\n"
-    body = sdp(laddr, args.sdp) if args.sdp else ""
+    body = sdp(laddr, args.sdp, args.sdp_proto) if args.sdp else ""
     msg = (
         f"{args.method} {uri} SIP/2.0\r\n"
         + via
@@ -105,6 +117,14 @@ def main() -> int:
     )
     if args.tcp:
         sock.connect((args.host, args.port))
+        if args.tls:
+            context = ssl.create_default_context(cafile=args.tls_ca) if args.tls_ca else \
+                ssl._create_unverified_context()  # a test probe: the check is opt-in
+            try:
+                sock = context.wrap_socket(sock, server_hostname=args.tls_name or args.host)
+            except (ssl.SSLError, OSError) as exc:
+                print(f"{args.method} -> TLS handshake failed: {exc}")
+                return 0 if args.expect == "tls-fail" else 1
         sock.sendall(msg.encode())
     else:
         sock.sendto(msg.encode(), (args.host, args.port))
@@ -143,10 +163,10 @@ def main() -> int:
         return 0
 
 
-def sdp(addr: str, name: str) -> str:
+def sdp(addr: str, name: str, proto: str = "RTP/AVP") -> str:
     """A one-stream audio SDP offer at addr, with session name name."""
     return (f"v=0\r\no=- 1 1 IN IP4 {addr}\r\ns={name}\r\nc=IN IP4 {addr}\r\n"
-            "t=0 0\r\nm=audio 20000 RTP/AVP 0\r\na=rtpmap:0 PCMU/8000\r\n")
+            f"t=0 0\r\nm=audio 20000 {proto} 0\r\na=rtpmap:0 PCMU/8000\r\n")
 
 
 def dump(msg: str) -> str:

@@ -26,10 +26,26 @@
         <id>trunk.port</id>
         <label>Port</label>
         <type>text</type>
-        <help>The carrier's SIP port, usually 5060.</help>
+        <help>The carrier's SIP port. Leave empty for the standard one: 5060, or 5061 for TLS.</help>
         <grid_view>
             <width>6em</width>
         </grid_view>
+    </field>
+    <field>
+        <id>trunk.transport</id>
+        <label>Transport</label>
+        <type>dropdown</type>
+        <help>How the SBC sends this carrier's calls: UDP unless the carrier asks for TCP or TLS. TLS needs SIP over TLS turned on under General.</help>
+        <grid_view>
+            <width>6em</width>
+        </grid_view>
+    </field>
+    <field>
+        <id>trunk.tls_verify</id>
+        <label>Check certificate</label>
+        <type>checkbox</type>
+        <advanced>true</advanced>
+        <help>With TLS, refuse the carrier unless its certificate is from a trusted authority and names the trunk's address, so give a TLS trunk by hostname. Warning: turned off, anyone who can intercept the traffic can pose as the carrier.</help>
     </field>
     <field>
         <id>trunk.inbound_networks</id>

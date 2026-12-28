@@ -36,10 +36,16 @@ listeners:
             internal hosts (ADR-SBC-0019), the second as a bare URI
   --dump    every message received is printed in full, each line after
             "  | ", so a test can look for what must not get through
+
+SIP over TLS (#105): a listener written tls:NAME=ADDR:PORT takes TLS on TCP
+only, with --cert=FILE and --key=FILE as its certificate; its replies say
+"over TLS". The handshake runs when the connection is accepted.
+
 Standard library only. Runs until killed.
 
     sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
     sip_responder.py --answer --pbx --dump pbx-trunk=192.0.2.20:5080
+    sip_responder.py --cert=c.pem --key=k.pem tls:carrier-tls=198.51.100.8:5062
 """
 
 from __future__ import annotations
@@ -47,6 +53,7 @@ from __future__ import annotations
 import functools
 import selectors
 import socket
+import ssl
 import sys
 import time
 
@@ -157,24 +164,34 @@ def send_tcp(sock: socket.socket, msg: str) -> None:
 
 
 def main() -> int:
-    flags = {a for a in sys.argv[1:] if a.startswith("--")}
-    unknown = flags - {"--answer", "--pbx", "--dump"}
+    options = dict(a[2:].split("=", 1) for a in sys.argv[1:] if a.startswith("--") and "=" in a)
+    flags = {a for a in sys.argv[1:] if a.startswith("--") and "=" not in a}
+    unknown = flags - {"--answer", "--pbx", "--dump"} | (set(options) - {"cert", "key"})
     if unknown:
         print(f"unknown option {min(unknown)}", file=sys.stderr)
         return 2
+    context = None
+    if "cert" in options:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(options["cert"], options.get("key"))
     sel = selectors.DefaultSelector()
     for arg in (a for a in sys.argv[1:] if not a.startswith("--")):
+        tls, arg = arg.startswith("tls:"), arg.removeprefix("tls:")
         name, _, addr = arg.partition("=")
         host, _, port = addr.rpartition(":")
-        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        sock.bind((host, int(port)))
-        sel.register(sock, selectors.EVENT_READ, ("udp", name, host, port))
+        if tls and context is None:
+            print("a tls: listener needs --cert=FILE", file=sys.stderr)
+            return 2
+        if not tls:
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            sock.bind((host, int(port)))
+            sel.register(sock, selectors.EVENT_READ, ("udp", name, host, port))
         tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         tcp.bind((host, int(port)))
         tcp.listen(16)
-        sel.register(tcp, selectors.EVENT_READ, ("listen", name, host, port))
-        print(f"{name} listening on {host}:{port}", flush=True)
+        sel.register(tcp, selectors.EVENT_READ, ("listen-tls" if tls else "listen", name, host, port))
+        print(f"{name} listening on {host}:{port}{' (TLS)' if tls else ''}", flush=True)
     later: list[tuple[float, object, str]] = []
     buffers: dict[socket.socket, bytes] = {}
     while True:
@@ -185,10 +202,19 @@ def main() -> int:
         wait = min((i[0] for i in later), default=now + 1.0) - now
         for key, _ in sel.select(max(0.0, wait)):
             sock, (kind, name, host, port) = key.fileobj, key.data
-            if kind == "listen":
+            if kind in ("listen", "listen-tls"):
                 conn, _ = sock.accept()
+                if kind == "listen-tls":
+                    conn.settimeout(5)
+                    try:
+                        conn = context.wrap_socket(conn, server_side=True)
+                    except (ssl.SSLError, OSError) as exc:
+                        print(f"{name} TLS handshake failed: {exc}", flush=True)
+                        conn.close()
+                        continue
+                    conn.settimeout(None)
                 buffers[conn] = b""
-                sel.register(conn, selectors.EVENT_READ, ("tcp", name, host, port))
+                sel.register(conn, selectors.EVENT_READ, ("tls" if kind == "listen-tls" else "tcp", name, host, port))
                 continue
             if kind == "udp":
                 data, peer = sock.recvfrom(65535)
@@ -211,7 +237,7 @@ def main() -> int:
 def handle(msg, kind, name, host, port, peer, flags, send, later) -> None:
     """Answer one request (see the module docstring)."""
     method = msg.split(" ", 1)[0]
-    over = " over TCP" if kind == "tcp" else ""
+    over = {"tcp": " over TCP", "tls": " over TLS"}.get(kind, "")
     print(f"{name} got {msg.split(chr(13), 1)[0]}{over} from {peer[0]}:{peer[1]}", flush=True)
     if "--dump" in flags:
         print(dump(msg), flush=True)
@@ -225,7 +251,7 @@ def handle(msg, kind, name, host, port, peer, flags, send, later) -> None:
     body = ""
     if "--answer" in flags and method == "INVITE" and status.startswith("486 "):
         status = f"200 OK {src}"
-        transport = ";transport=tcp" if kind == "tcp" else ""
+        transport = f";transport={kind}" if kind in ("tcp", "tls") else ""
         extra = (f"Contact: <sip:{name}@{host}:{port}{transport}>",)
         body = sdp(host, "Asterisk" if "--pbx" in flags else name)
     if "--pbx" in flags:

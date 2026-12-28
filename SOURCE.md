@@ -30,10 +30,22 @@ the binaries the repository serves.
 |---|---|
 | `SOURCE.txt` | OPNsense release, ports tree commit, and for each hosted package: name, version, port origin and distfiles |
 | `distfiles/` | The upstream source archives, checked against each port's `distinfo` |
-| `ports/<origin>/` | Each port's directory: `Makefile`, `distinfo` and FreeBSD's patches under `files/` |
+| `ports/<origin>/` | Each port's directory: `Makefile`, `distinfo` and the patches under `files/`: FreeBSD's and OPNsense's, plus ours (named `patch-sbc-*`) |
 | `ports/Mk/`, `ports/Keywords/` | The ports framework that drives the build |
 | `make.conf` | The exact `/etc/make.conf` used: OPNsense's for the release, plus `deps/make.conf.local` |
 | `build.conf`, `make.conf.local`, `build-deps.sh` | Our build settings and the script that runs the build |
+
+## Patches we add
+
+We patch a port only for a fix upstream has already merged, and drop the
+patch when a release has it (#63). Each one lives in this repository under
+`deps/patches/<origin>/`. The build copies it into the port's `files/` and
+adds 100 to the port's `PORTREVISION`, so a patched package is always newer
+than the unpatched one. `SOURCE.txt` says where they are.
+
+| Port | Patch | Why |
+|---|---|---|
+| `net/kamailio` | `patch-sbc-tls-verify-server-name` | The tls module's `verify_server_name`, so a TLS trunk's certificate is checked against its host name (kamailio/kamailio@f9ef0dd, adapted to 6.1.3; ADR-SBC-0021 D-8) |
 
 ## Rebuilding from it
 

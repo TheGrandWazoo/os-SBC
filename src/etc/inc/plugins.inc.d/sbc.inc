@@ -40,7 +40,8 @@
  *
  * @param array $settings general settings: enabled, firewall_rules,
  *                        external_interface, sip_port, rtp_port_min, rtp_port_max,
- *                        carrier_rtp_port_min, carrier_rtp_port_max, and
+ *                        carrier_rtp_port_min, carrier_rtp_port_max,
+ *                        tls_enabled, tls_port, and
  *                        media_networks: the enabled trunks' media networks
  * @return array rule definitions for registerFilterRule()
  */
@@ -71,6 +72,12 @@ function sbc_firewall_rules(array $settings)
         $base + ['protocol' => 'tcp/udp', 'to_port' => $sip, 'descr' => 'os-sbc: SIP'],
         $base + ['protocol' => 'udp', 'to_port' => $min . ':' . $max, 'descr' => 'os-sbc: media relay'],
     ];
+
+    // SIP over TLS (ADR-SBC-0021 D-9), only while it is on.
+    $tls = $settings['tls_port'] ?? '';
+    if (($settings['tls_enabled'] ?? '0') === '1' && ctype_digit($tls)) {
+        $rules[] = $base + ['protocol' => 'tcp', 'to_port' => $tls, 'descr' => 'os-sbc: SIP over TLS'];
+    }
 
     $cmin = $settings['carrier_rtp_port_min'] ?? '';
     $cmax = $settings['carrier_rtp_port_max'] ?? '';
@@ -126,7 +133,7 @@ function sbc_firewall(\OPNsense\Firewall\Plugin $fw)
     $settings = [];
     foreach (
         ['enabled', 'firewall_rules', 'external_interface', 'sip_port', 'rtp_port_min', 'rtp_port_max',
-            'carrier_rtp_port_min', 'carrier_rtp_port_max'] as $key
+            'carrier_rtp_port_min', 'carrier_rtp_port_max', 'tls_enabled', 'tls_port'] as $key
     ) {
         $settings[$key] = (string)$general->$key;
     }
@@ -183,6 +190,21 @@ function sbc_services()
  * its lines, or only its alerts (level alert), can go to a remote syslog
  * server (DES-SBC-0004 section 7, RES-SBC-0007 F-13).
  */
+/**
+ * SIP over TLS (ADR-SBC-0021 D-5): OPNsense has no event for a changed
+ * certificate, so check once an hour. The action does nothing when TLS is
+ * off or the certificate is unchanged.
+ */
+function sbc_cron()
+{
+    $jobs = [];
+    $model = new \OPNsense\SBC\SBC();
+    if ((string)$model->general->enabled === '1' && (string)$model->general->tls_enabled === '1') {
+        $jobs[]['autocron'] = ['/usr/local/sbin/configctl sbc reload_tls', '17'];
+    }
+    return $jobs;
+}
+
 function sbc_syslog()
 {
     $logfacilities = [];

@@ -74,6 +74,31 @@ sed ${SED} "${TMP}/make.conf" > /etc/make.conf
 cat "${SRC}/deps/make.conf.local" >> /etc/make.conf
 grep -E '^(DEFAULT_VERSIONS|net_kamailio|audio_libsndfile)' /etc/make.conf
 
+# Patches we carry (deps/patches/<origin>/patch-*): only fixes upstream has
+# already merged, until a release has them (#63; ADR-SBC-0021 D-8 for
+# Kamailio's verify_server_name). They go in the port's files/, so the ports
+# framework applies them and the build fails if one no longer applies, and
+# the published source has them. PORTREVISION gets 100 added, so a patched
+# build always upgrades the one before it, and still does after the port
+# bumps its own revision.
+echo ">>> os-sbc patches"
+for DIR in "${SRC}"/deps/patches/*/*; do
+    [ -d "${DIR}" ] || continue
+    ORIGIN="${DIR#"${SRC}"/deps/patches/}"
+    PORTDIR="/usr/ports/${ORIGIN}"
+    [ -d "${PORTDIR}" ] || { echo "FAILED: patches for ${ORIGIN}, which is not in the ports tree"; exit 1; }
+    cp "${DIR}"/patch-* "${PORTDIR}/files/"
+    REV="$(make -C "${PORTDIR}" -V PORTREVISION)"
+    if grep -q '^PORTREVISION=' "${PORTDIR}/Makefile"; then
+        sed -i '' "s/^PORTREVISION=.*/PORTREVISION=	$((REV + 100))/" "${PORTDIR}/Makefile"
+    else
+        sed -i '' "/^DISTVERSION=/a\\
+PORTREVISION=	$((REV + 100))
+" "${PORTDIR}/Makefile"
+    fi
+    echo "${ORIGIN}: $(for P in "${DIR}"/patch-*; do printf "%s " "${P##*/}"; done)revision $((REV + 100))"
+done
+
 echo ">>> Dependencies: OPNsense binaries where available"
 for PORT in ${PORTS}; do
     make -C "/usr/ports/${PORT}" all-depends-list
@@ -103,6 +128,12 @@ echo "Kamailio modules present: ${KAMAILIO_MODULES}"
 for MOD in db_mysql db_sqlite auth_radius presence; do
     [ ! -f "${MODS}/${MOD}.so" ] || { echo "FAILED: ${MOD} was built although its option is off"; exit 1; }
 done
+# The carrier certificate name check (ADR-SBC-0021 D-8): os-sbc refuses TLS
+# trunks with the check on when Kamailio lacks it, so a build without it is
+# a failure, not a silent downgrade.
+grep -q verify_server_name "${MODS}/tls.so" ||
+    { echo "FAILED: the tls module has no verify_server_name (deps/patches/net/kamailio)"; exit 1; }
+echo "tls module has verify_server_name"
 
 echo ">>> Packaging the ports and their runtime dependencies OPNsense lacks"
 : > "${TMP}/host"
@@ -181,6 +212,7 @@ mkdir -p "${SRCTREE}/distfiles" "${SRCTREE}/ports"
     echo "OPNsense release: ${OPNSENSE_RELEASE}"
     echo "Ports tree: https://github.com/opnsense/ports tag ${OPNSENSE_RELEASE}, commit $(git -C /usr/ports rev-parse HEAD)"
     echo "Built on: $(uname -sr)"
+    echo "os-sbc patches: deps/patches in os-SBC; each is also in its port's files/ under ports/"
     echo
     echo "package version | port origin | distfiles"
 } > "${SRCTREE}/SOURCE.txt"

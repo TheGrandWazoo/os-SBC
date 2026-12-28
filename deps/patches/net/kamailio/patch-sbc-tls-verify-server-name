@@ -1,0 +1,261 @@
+os-sbc: backport of kamailio/kamailio@f9ef0ddd23059be69ce0df3be6fdc3dde673b657
+("tls: new profile attribute verify_server_name") to Kamailio 6.1, on top
+of the port's own patches. Carried until OPNsense's net/kamailio moves to
+a Kamailio release that has it (ADR-SBC-0021 D-8, os-SBC #105). Upstream's
+logic is unchanged. Only the surrounding lines differ: the OpenSSL version
+test sits in a new tls_server_name.h, since 6.1 has no tls_openssl.h, and
+the new error path frees the SSL and BIO the way 6.1's own paths do.
+
+diff --git src/modules/tls/tls_config.c src/modules/tls/tls_config.c
+index 44e98a1293..5acccbd200 100644
+--- src/modules/tls/tls_config.c
++++ src/modules/tls/tls_config.c
+@@ -178,7 +178,8 @@ static cfg_option_t options[] = {
+ 		{"server_id", .f = cfg_parse_str_opt, .flags = CFG_STR_SHMMEM},
+ 		{"verify_client", .param = verify_client_params,
+ 				.f = cfg_parse_enum_opt},
+-		{"ca_path", .f = cfg_parse_str_opt, .flags = CFG_STR_SHMMEM}, {0}};
++		{"ca_path", .f = cfg_parse_str_opt, .flags = CFG_STR_SHMMEM},
++		{"verify_server_name", .f = cfg_parse_bool_opt}, {0}};
+ 
+ 
+ static void update_opt_variables(void)
+@@ -232,6 +233,8 @@ static void update_opt_variables(void)
+ 	}
+ 	n++;
+ 	options[n].param = &_ksr_tls_domain->ca_path;
++	n++;
++	options[n].param = &_ksr_tls_domain->verify_server_name;
+ }
+ 
+ 
+diff --git src/modules/tls/tls_domain.c src/modules/tls/tls_domain.c
+index cda9046bb2..60b0af2ec8 100644
+--- src/modules/tls/tls_domain.c
++++ src/modules/tls/tls_domain.c
+@@ -64,6 +64,7 @@ extern EVP_PKEY *tls_engine_private_key(const char *key_id);
+ #include "tls_domain.h"
+ #include "tls_cfg.h"
+ #include "tls_verify.h"
++#include "tls_server_name.h"
+ 
+ extern int ksr_tls_key_password_mode;
+ extern int *ksr_tls_keylog_mode;
+@@ -214,6 +215,7 @@ tls_domain_t *tls_new_domain(int type, struct ip_addr *ip, unsigned short port)
+ 	d->verify_depth = -1;
+ 	d->require_cert = -1;
+ 	d->verify_client = -1;
++	d->verify_server_name = -1;
+ 	return d;
+ }
+ 
+@@ -428,6 +430,11 @@ static int ksr_tls_fill_missing(tls_domain_t *d, tls_domain_t *parent)
+ 		d->verify_client = parent->verify_client;
+ 	LOG(L_INFO, "%s: verify_client=%d\n", tls_domain_str(d), d->verify_client);
+ 
++	if(d->verify_server_name == -1)
++		d->verify_server_name = parent->verify_server_name;
++	LOG(L_INFO, "%s: verify_server_name=%d\n", tls_domain_str(d),
++			d->verify_server_name);
++
+ 	return 0;
+ }
+ 
+@@ -1122,6 +1129,24 @@ static int ksr_tls_fix_domain(tls_domain_t *d, tls_domain_t *def)
+ 	if(ksr_tls_fill_missing(d, def) < 0)
+ 		return -1;
+ 
++	if(d->verify_server_name > 0) {
++#ifndef KSR_TLS_VERIFY_SERVER_NAME
++		LM_ERR("%s: verify_server_name requires OpenSSL 1.1.0 or newer"
++			   " (LibreSSL 2.7.0 or newer)\n",
++				tls_domain_str(d));
++		return -1;
++#endif
++		if(d->type & TLS_DOMAIN_SRV) {
++			LM_WARN("%s: verify_server_name is only used by client profiles"
++					" - ignored\n",
++					tls_domain_str(d));
++		} else if(d->verify_cert <= 0) {
++			LM_WARN("%s: verify_server_name is used only with"
++					" verify_certificate enabled - ignored\n",
++					tls_domain_str(d));
++		}
++	}
++
+ 	if(d->type & TLS_DOMAIN_ANY) {
+ 		if(d->server_name.s == NULL || d->server_name.len < 0) {
+ 			LM_ERR("%s: tls domain for any address but no server name\n",
+diff --git src/modules/tls/tls_domain.h src/modules/tls/tls_domain.h
+index 8ea5c9d002..b18c2db038 100644
+--- src/modules/tls/tls_domain.h
++++ src/modules/tls/tls_domain.h
+@@ -139,6 +139,7 @@ typedef struct tls_domain
+ 	int server_name_mode;
+ 	str server_id;
+ 	int verify_client;
++	int verify_server_name;
+ 	struct tls_domain *next;
+ } tls_domain_t;
+ 
+diff --git src/modules/tls/tls_mod.c src/modules/tls/tls_mod.c
+index 765dfb9ed2..bab1bedf79 100644
+--- src/modules/tls/tls_mod.c
++++ src/modules/tls/tls_mod.c
+@@ -156,6 +156,7 @@ static tls_domain_t mod_params = {
+ 	0,								 /* Server name (SNI) mode */
+ 	{0, 0},							 /* Server id */
+ 	TLS_VERIFY_CLIENT_OFF,			 /* Verify client */
++	0,								 /* Verify server name */
+ 	0								 /* next */
+ };
+ 
+@@ -183,6 +184,7 @@ tls_domain_t srv_defaults = {
+ 	0,								 /* Server name (SNI) mode */
+ 	{0, 0},							 /* Server id */
+ 	TLS_VERIFY_CLIENT_OFF,			 /* Verify client */
++	0,								 /* Verify server name */
+ 	0								 /* next */
+ };
+ /* clang-format on */
+@@ -237,6 +239,7 @@ tls_domain_t cli_defaults = {
+ 	0,								 /* Server name (SNI) mode */
+ 	{0, 0},							 /* Server id */
+ 	TLS_VERIFY_CLIENT_OFF,			 /* Verify client */
++	0,								 /* Verify server name */
+ 	0								 /* next */
+ };
+ /* clang-format on */
+diff --git src/modules/tls/tls_server.c src/modules/tls/tls_server.c
+index 34a887dace..540f40ce98 100644
+--- src/modules/tls/tls_server.c
++++ src/modules/tls/tls_server.c
+@@ -29,8 +29,10 @@
+ #include <poll.h>
+ #include <openssl/err.h>
+ #include <openssl/ssl.h>
++#include <openssl/x509v3.h>
+ #include "../../core/dprint.h"
+ #include "../../core/ip_addr.h"
++#include "../../core/resolve.h"
+ #include "../../core/mem/shm_mem.h"
+ #include "../../core/pt.h"
+ #include "../../core/timer.h"
+@@ -56,6 +58,7 @@
+ #include "tls_bio.h"
+ #include "tls_dump_vf.h"
+ #include "tls_cfg.h"
++#include "tls_server_name.h"
+ 
+ int tls_run_event_routes(struct tcp_connection *c);
+ 
+@@ -261,6 +264,66 @@ static str *tls_get_connect_server_name(struct tcp_connection *c)
+ #endif
+ }
+ 
++/**
++ * set the name the server certificate must match (RFC 6125) for an outbound
++ * connection: the server name of the connection (xavp, also sent as SNI),
++ * else the server_name of the client profile; an IP address is matched
++ * against the IP address entries of the certificate
++ * @return 0 on success, -1 on error (no name available or set failure)
++ */
++static int tls_set_verify_server_name(SSL *ssl, tls_domain_t *dom, str *sname)
++{
++	char name[256];
++	str *vname;
++#ifdef KSR_TLS_VERIFY_SERVER_NAME
++	ip_addr_t ip;
++	int len;
++#endif
++
++	vname = (sname != NULL && sname->len > 0) ? sname : &dom->server_name;
++	if(vname->s == NULL || vname->len <= 0) {
++		LM_ERR("%s: verify_server_name is set but no server name is"
++			   " available (xavp or server_name)\n",
++				tls_domain_str(dom));
++		return -1;
++	}
++	if((size_t)vname->len >= sizeof(name)) {
++		LM_ERR("%s: server name too long (%d)\n", tls_domain_str(dom),
++				vname->len);
++		return -1;
++	}
++#ifdef KSR_TLS_VERIFY_SERVER_NAME
++	if(str2ipxbuf(vname, &ip) == 0) {
++		/* IP address: check the IP address entries, without brackets */
++		len = ip_addr2sbuf(&ip, name, sizeof(name) - 1);
++		name[len] = '\0';
++		if(!X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(ssl), name)) {
++			LM_ERR("%s: failed to set the server address to verify: %s\n",
++					tls_domain_str(dom), name);
++			return -1;
++		}
++		LM_DBG("outbound TLS server address to verify: %s\n", name);
++		return 0;
++	}
++	memcpy(name, vname->s, vname->len);
++	name[vname->len] = '\0';
++	SSL_set_hostflags(ssl, X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS);
++	if(!SSL_set1_host(ssl, name)) {
++		LM_ERR("%s: failed to set the server name to verify: %s\n",
++				tls_domain_str(dom), name);
++		return -1;
++	}
++	LM_DBG("outbound TLS server name to verify: %s\n", name);
++	return 0;
++#else
++	/* not reached: rejected when the profile is loaded */
++	LM_ERR("%s: verify_server_name is not supported by this libssl\n",
++			tls_domain_str(dom));
++	return -1;
++#endif
++}
++
++
+ /** finish the ssl init.
+  * Creates the SSL context + internal tls_extra_data and sets
+  * extra_data to it.
+@@ -367,6 +430,17 @@ static int tls_complete_init(struct tcp_connection *c)
+ 	}
+ #endif
+ 
++	if(state == S_TLS_CONNECTING && dom->verify_cert > 0
++			&& dom->verify_server_name > 0) {
++		if(tls_set_verify_server_name(data->ssl, dom, sname) < 0) {
++			if(data->ssl)
++				SSL_free(data->ssl);
++			if(data->rwbio)
++				BIO_free(data->rwbio);
++			goto error;
++		}
++	}
++
+ #if OPENSSL_VERSION_NUMBER < 0x010100000L
+ #ifdef TLS_KSSL_WORKAROUND
+ 	/* if needed apply workaround for openssl bug #1467 */
+diff --git src/modules/tls/tls_server_name.h src/modules/tls/tls_server_name.h
+new file mode 100644
+index 0000000000..65e3c16cf3
+--- /dev/null
++++ src/modules/tls/tls_server_name.h
+@@ -0,0 +1,19 @@
++/*
++ * Backport of kamailio/kamailio@f9ef0ddd2305 (verify_server_name) to 6.1,
++ * carried by os-sbc until a release has it (ADR-SBC-0021 D-8). Upstream
++ * puts this test in tls_openssl.h, which 6.1 does not have.
++ */
++
++#ifndef _TLS_SERVER_NAME_H
++#define _TLS_SERVER_NAME_H
++
++#include <openssl/opensslv.h>
++
++/* verify_server_name: SSL_set1_host() (OpenSSL 1.1.0+, LibreSSL 2.7.0+) */
++#if OPENSSL_VERSION_NUMBER >= 0x10100000L     \
++		&& (!defined(LIBRESSL_VERSION_NUMBER) \
++				|| LIBRESSL_VERSION_NUMBER >= 0x20700000L)
++#define KSR_TLS_VERIFY_SERVER_NAME
++#endif
++
++#endif /* _TLS_SERVER_NAME_H */

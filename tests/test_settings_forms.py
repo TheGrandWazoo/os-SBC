@@ -31,6 +31,9 @@ ADVANCED = {
     "sbc.security.auth_fail_window", "sbc.security.flood_limit", "sbc.security.scanner_agents",
     "sbc.security.ban_burst", "sbc.security.auth_burst",
     "trunk.warn_percent", "trunk.allow_premium", "trunk.media_networks",
+    # SIP over TLS (#105): the standard port, and the certificate check,
+    # which only an unusual carrier needs turned off.
+    "sbc.general.tls_port", "trunk.tls_verify",
 }
 
 
@@ -63,7 +66,7 @@ def test_each_tab_holds_its_own_settings():
 
 def test_general_follows_setup_order():
     headers = [f.findtext("label") for f in fields("general") if f.findtext("type") == "header"]
-    assert headers == ["Network", "PBX", "Media relay"]
+    assert headers == ["Network", "SIP over TLS", "PBX", "Media relay"]
     general = ids("general")
     assert general[0] == "sbc.general.enabled"
     # The firewall switch covers SIP too, so it sits with Network.

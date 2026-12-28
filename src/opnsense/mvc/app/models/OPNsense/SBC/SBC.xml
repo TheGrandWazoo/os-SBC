@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.10.0</version>
+    <version>1.11.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -59,6 +59,21 @@
                 <Default>1</Default>
                 <Required>Y</Required>
             </firewall_rules>
+            <!-- SIP over TLS on the WAN (FR-SBC-SEC-0005, #105,
+                 ADR-SBC-0021): off by default; the certificate comes from
+                 System > Trust. -->
+            <tls_enabled type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </tls_enabled>
+            <tls_port type="PortField">
+                <Default>5061</Default>
+                <Required>Y</Required>
+            </tls_port>
+            <tls_certificate type="CertificateField">
+                <Type>cert</Type>
+                <ValidationMessage>Choose a certificate from System > Trust > Certificates.</ValidationMessage>
+            </tls_certificate>
             <numbering_plan type="OptionField">
                 <Default>nanp</Default>
                 <Required>Y</Required>
@@ -185,10 +200,23 @@
                     <Required>Y</Required>
                     <ValidationMessage>Enter an IPv4 address or a hostname.</ValidationMessage>
                 </address>
-                <port type="PortField">
-                    <Default>5060</Default>
+                <!-- Empty: 5060, or 5061 for TLS (ADR-SBC-0021 D-7). -->
+                <port type="PortField"/>
+                <transport type="OptionField">
+                    <Default>udp</Default>
                     <Required>Y</Required>
-                </port>
+                    <OptionValues>
+                        <udp>UDP</udp>
+                        <tcp>TCP</tcp>
+                        <tls>TLS</tls>
+                    </OptionValues>
+                </transport>
+                <!-- Check the carrier's certificate: chain and host name
+                     (ADR-SBC-0021 D-3, D-8). Only used with TLS. -->
+                <tls_verify type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </tls_verify>
                 <inbound_networks type="NetworkField">
                     <AsList>Y</AsList>
                     <AddressFamily>ipv4</AddressFamily>
