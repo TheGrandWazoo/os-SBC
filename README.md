@@ -27,7 +27,7 @@ firewall rules on the external interface for SIP and the media range (can be
 turned off). Internet addresses that keep failing the PBX's logins, or that
 flood the SBC with requests, are banned for a while. Known SIP scanners get
 no answer at all, and an optional list of remote-phone networks keeps
-everyone else but your carriers out (settings under General > Security,
+everyone else but your carriers out (settings on the Security tab,
 [DES-SBC-0001](docs/design/DES-SBC-0001-kamailio-routing.md) 4.1). **Services > SBC >
 Live calls** shows the calls in progress, the load and the banned addresses,
 and the dashboard has an SBC widget. **Services > SBC > Log File** has

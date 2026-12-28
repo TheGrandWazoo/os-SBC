@@ -354,7 +354,7 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 - **Effect:** REGISTER, INVITE or anything else from a banned WAN source is
   dropped silently in REQINIT, so neither the attacker nor the PBX sees it.
   Requests already in progress finish.
-- **Settings:** Services > SBC > General > Security: failures allowed
+- **Settings:** Services > SBC > Settings > Security: failures allowed
   (N, default 5), window (M, default 10 minutes), ban time (default 60
   minutes). The defaults are fail2ban's, with a longer ban.
 - **Admin view:** `kamcmd htable.dump ipban` lists bans;
@@ -396,7 +396,7 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   requests a second`), and counts towards the ban-burst alert
   (DES-SBC-0004 section 7). `pike_log_level` stays at Kamailio's default
   of warning, so pike's own line is logged too.
-- **Setting:** Services > SBC > General > Security > Flood limit (requests
+- **Setting:** Services > SBC > Settings > Security > Flood limit (requests
   per second from one address, default 20, from 1 to 1000). One phone
   sends a few at most, so 20 leaves room for a small office behind one
   NAT and still bans a scanner, which sends hundreds a second.
@@ -447,7 +447,7 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   allow-list`) once per source every 10 minutes, the same way as
   scanners.
 - **Its own list, not OPNsense aliases** (decided 2026-12-25). The list
-  is a NetworkField on Services > SBC > General > Security, like a
+  is a NetworkField on Services > SBC > Settings > Security, like a
   trunk's inbound networks. Host and Network aliases would only be
   expanded when the SBC is applied, so editing an alias later would
   silently leave the SBC on the old list. URL-table and GeoIP aliases

@@ -1,7 +1,7 @@
 <form>
     <field>
         <id>trunk.enabled</id>
-        <label>Enabled</label>
+        <label>Enable</label>
         <type>checkbox</type>
         <help>Disabled trunks are kept but take no calls.</help>
         <grid_view>
@@ -37,7 +37,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from these sources are treated as carrier calls. Required when the address is a hostname; otherwise the address itself is used.</help>
+        <help>Addresses or networks the carrier's calls come from, such as 203.0.113.0/24; calls from them are carrier calls. Required when the address is a hostname, otherwise the address itself is used.</help>
     </field>
     <field>
         <type>header</type>
@@ -47,7 +47,7 @@
         <id>trunk.limit_concurrent</id>
         <label>Concurrent outbound calls</label>
         <type>text</type>
-        <help>The most calls from the PBX to this carrier at once, ringing calls included. A new call over the limit gets 503, so a PBX with a second route can try it. Emergency calls are never refused.</help>
+        <help>The most calls from the PBX to this carrier at once, ringing calls included. A call over the limit gets 503, so a PBX with a second route can try it; emergency calls are never refused.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -56,16 +56,17 @@
         <id>trunk.limit_hourly</id>
         <label>New outbound calls per hour</label>
         <type>text</type>
-        <help>The most new calls to this carrier in any 60 minutes. A stolen phone account can run up a large bill in an hour; this caps it.</help>
+        <help>The most new calls to this carrier in any 60 minutes, which caps what a stolen phone account can run up.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
     </field>
     <field>
         <id>trunk.warn_percent</id>
-        <label>Warn at (percent)</label>
+        <label>Warn at this share of a limit (%)</label>
         <type>text</type>
-        <help>Log an "os-sbc ALERT outbound-warning" line when either limit reaches this share.</help>
+        <advanced>true</advanced>
+        <help>Log an "os-sbc ALERT outbound-warning" line when either outbound limit reaches this percentage.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -87,6 +88,7 @@
         <id>trunk.allow_premium</id>
         <label>Allow premium rate</label>
         <type>checkbox</type>
+        <advanced>true</advanced>
         <help>Let calls to 900, 976 and personal (5XX, 700) numbers through.</help>
         <grid_view>
             <visible>false</visible>
@@ -98,7 +100,7 @@
         <type>select_multiple</type>
         <style>tokenize</style>
         <allownew>true</allownew>
-        <help>Numbers starting with these pass, such as +44 or a single number. Use E.164 with a leading + (+1 for North America). With the "Other" numbering plan, only these pass. The longest matching prefix in either list wins.</help>
+        <help>Numbers starting with these pass, such as +44 or a single number, in E.164 with a leading +. With the Other numbering plan only these pass; the longest matching prefix in either list wins.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -122,7 +124,7 @@
         <id>trunk.hours_action</id>
         <label>Outside business hours</label>
         <type>dropdown</type>
-        <help>What happens to outbound calls on this trunk outside the hours below: nothing (Off), an "os-sbc ALERT after-hours" log line while the call goes through (Alert), or refused with 403 and an alert (Refuse). Emergency numbers always go through. A call already up is not ended when the hours end.</help>
+        <help>Outbound calls outside the business hours: let through (Off), let through with an "os-sbc ALERT after-hours" line (Alert), or refuse with 403 and an alert (Refuse). Emergency numbers always go through.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -131,7 +133,7 @@
         <id>trunk.hours_days</id>
         <label>Business days</label>
         <type>select_multiple</type>
-        <help>The days the hours below apply to. Every other day is outside business hours.</help>
+        <help>The days the business hours apply to. Every other day is outside business hours.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>
@@ -140,7 +142,7 @@
         <id>trunk.hours_start</id>
         <label>Business hours start</label>
         <type>text</type>
-        <help>HH:MM, in the firewall's time zone (System > Settings > General). After changing the time zone, restart the SBC: a running SBC keeps the zone it started with.</help>
+        <help>HH:MM, in the firewall's time zone. After changing the time zone, restart the SBC.</help>
         <grid_view>
             <visible>false</visible>
         </grid_view>

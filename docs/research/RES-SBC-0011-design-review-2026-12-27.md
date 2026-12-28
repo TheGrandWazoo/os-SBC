@@ -6,7 +6,7 @@ status: in-progress
 date: 2026-12-27
 owners: [Kevin Adams]
 issue: 148
-informs: [DES-SBC-0004, ADR-SBC-0019]
+informs: [DES-SBC-0004, ADR-SBC-0019, DES-SBC-0001, ARC-SBC-0001, RB-SBC-0006]
 environment: {opnsense: 26.7.11p3, os-sbc: 1.0.0_209, kamailio: 6.1.3, rtpproxy: "3.1.1"}
 artifacts: ""
 related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ADR-SBC-0014, ADR-SBC-0016, ADR-SBC-0018, DES-SBC-0001, DES-SBC-0004, RES-SBC-0004, RES-SBC-0005, RES-SBC-0010]
@@ -480,6 +480,9 @@ with tests, then docs. Suggested grouping:
 - **beta.1 fixes:** emergency forms (F-13), PAI toward phones and
   carriers (F-2, #146), and the TCP fallback (F-6).
 - **beta.1 UI rework (one feature):** F-23 to F-28, form and view only.
+  Built in #153: the settings tabs and advanced fields are in the
+  architecture overview (*Settings UI*) and RB-SBC-0006. The TCP fallback
+  (F-6) is #152, DES-SBC-0001 4.6.1.
 - **1.0:**
   - the trunk identity and SRV settings (F-3, F-7);
   - call length and per-extension limits (F-14);

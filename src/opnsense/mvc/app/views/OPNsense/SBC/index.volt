@@ -26,7 +26,13 @@
 
 <script>
     $(document).ready(function () {
-        mapDataToFormUI({'frm_general': '/api/sbc/settings/get'}).done(function () {
+        // The settings model is shown as three forms, one per tab (#153).
+        const forms = ['frm_general', 'frm_security', 'frm_dialling'];
+        mapDataToFormUI({
+            'frm_general': '/api/sbc/settings/get',
+            'frm_security': '/api/sbc/settings/get',
+            'frm_dialling': '/api/sbc/settings/get'
+        }).done(function () {
             formatTokenizersUI();
             $('.selectpicker').selectpicker('refresh');
         });
@@ -43,22 +49,54 @@
         updateServiceControlUI('sbc');
         window.sbcKillSwitch.refresh();
 
-        // Apply = save the General tab, then render the templates and start,
-        // restart or stop Kamailio and rtpproxy to match (FR-SBC-SVC-0001).
-        // Trunk edits are saved by their dialog and take effect on Apply.
+        // Apply = save the General, Security and Dialling tabs in one request,
+        // then render the templates and start, restart or stop Kamailio and
+        // rtpproxy to match (FR-SBC-SVC-0001). One request means one
+        // validation and one config change. Trunk edits are saved by their
+        // dialog and take effect on Apply.
         $('#reconfigureAct').SimpleActionButton({
             onPreAction: function () {
                 const dfObj = new $.Deferred();
-                saveFormToEndpoint('/api/sbc/settings/set', 'frm_general', function () {
+                const data = {};
+                forms.forEach(function (form) {
+                    $.extend(true, data, getFormData(form));
+                });
+                ajaxCall('/api/sbc/settings/set', data, function (result, status) {
+                    const errors = (status === 'success' && result) ? result.validations : undefined;
+                    forms.forEach(function (form) {
+                        handleFormValidation(form, errors);
+                    });
+                    if (status !== 'success' || !result || result.result !== 'saved') {
+                        // Show the first tab with a field in error.
+                        const bad = forms.find(function (form) {
+                            return $('#' + form).find('.has-error').length > 0;
+                        });
+                        if (bad) {
+                            $('a[href="#' + $('#' + bad).closest('.tab-pane').attr('id') + '"]').tab('show');
+                        }
+                        dfObj.reject();
+                        return;
+                    }
                     dfObj.resolve();
-                }, true, function () {
-                    dfObj.reject();
                 });
                 return dfObj;
             },
             onAction: function () {
                 updateServiceControlUI('sbc');
             }
+        });
+
+        // Tabs follow the URL, so Services > SBC > Trunks (/ui/sbc#trunks)
+        // opens the Trunks tab, from another page or from this one (#153).
+        function showTabFromHash() {
+            if (window.location.hash !== '') {
+                $('#maintabs a[href="' + window.location.hash + '"]').tab('show');
+            }
+        }
+        showTabFromHash();
+        $(window).on('hashchange', showTabFromHash);
+        $('#maintabs a').on('shown.bs.tab', function (e) {
+            history.replaceState(null, '', e.target.hash);
         });
     });
 </script>
@@ -73,6 +111,8 @@
 <ul class="nav nav-tabs" data-tabs="tabs" id="maintabs">
     <li class="active"><a data-toggle="tab" href="#general">{{ lang._('General') }}</a></li>
     <li><a data-toggle="tab" href="#trunks">{{ lang._('Trunks') }}</a></li>
+    <li><a data-toggle="tab" href="#security">{{ lang._('Security') }}</a></li>
+    <li><a data-toggle="tab" href="#dialling">{{ lang._('Dialling') }}</a></li>
 </ul>
 
 <div class="tab-content content-box">
@@ -81,6 +121,12 @@
     </div>
     <div id="trunks" class="tab-pane fade in">
         {{ partial('layout_partials/base_bootgrid_table', formGridTrunk) }}
+    </div>
+    <div id="security" class="tab-pane fade in">
+        {{ partial('layout_partials/base_form', ['fields': securityForm, 'id': 'frm_security']) }}
+    </div>
+    <div id="dialling" class="tab-pane fade in">
+        {{ partial('layout_partials/base_form', ['fields': diallingForm, 'id': 'frm_dialling']) }}
     </div>
 </div>
 

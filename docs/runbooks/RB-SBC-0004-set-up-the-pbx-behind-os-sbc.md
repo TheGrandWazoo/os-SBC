@@ -19,7 +19,9 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
 ## Before you start
 
 - os-sbc is enabled, with the PBX address, the PBX phone port and a **PBX
-  trunk port** set, and at least one enabled trunk (Services > SBC).
+  trunk port** set, and at least one enabled trunk (Services > SBC >
+  Settings; the two PBX ports show in **advanced mode**. Every setting is
+  explained in [RB-SBC-0006](RB-SBC-0006-configure-os-sbc.md)).
 - Note three values; this runbook calls them:
   - `SBC_LAN`: the SBC's address on the PBX side (the internal interface);
   - `SIP_PORT`: the SBC's SIP port (default 5060);
@@ -39,7 +41,7 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
   - **source:** the PBX address;
   - **destination:** `SBC_LAN`, protocol UDP and TCP;
   - **ports:** `SIP_PORT`, `TRUNK_PORT` and the media relay range
-    (Services > SBC; default 10000:20000).
+    (Services > SBC > Settings, General, advanced mode; default 10000:20000).
 
   A rule that already passes everything from that network covers this. Keep
   any rule the PBX needs for its own internet access.
@@ -141,7 +143,7 @@ SBC is on the LAN and does the NAT work.
 
 **If your remote phones only work from known places** (offices, staff with
 fixed home addresses), list those public addresses or networks under
-Services > SBC > General > Security > **Remote-phone networks**. Anything
+Services > SBC > Settings > Security > **Remote-phone networks**. Anything
 else that is not one of your carriers then gets no answer at all, which
 keeps password guessers away from the PBX. Listed networks are also never
 flood-banned, so a whole office re-registering after a power cut is safe.
@@ -155,7 +157,7 @@ bans sources that fail to log in (fail2ban, an intrusion-detection module,
 Asterisk ACLs), one password guesser on the internet gets **the SBC
 itself** banned, and every trunk call and remote phone stops until the ban
 ends. Exempt `SBC_LAN` from those bans. The SBC bans the real source address
-instead (Services > SBC > General > Security; DES-SBC-0001 4.1.1). Phones on
+instead (Services > SBC > Settings > Security; DES-SBC-0001 4.1.1). Phones on
 the LAN that register to the PBX directly stay covered by the PBX's bans.
 
 FreePBX runs fail2ban, and its `asterisk-iptables` jail blocks a source on
@@ -299,7 +301,7 @@ anything on the PBX for that. Two things remain the PBX's:
   challenged for a password, the TCP connection did not come from
   `TRUNK_PORT`: report it with the log, as the SBC should keep that port.
 - **A remote phone stops getting any answer at all, not even an error:**
-  its address may be banned for failed logins (Services > SBC > General >
+  its address may be banned for failed logins (Services > SBC > Settings >
   Security; DES-SBC-0001 4.1.1). Every phone behind the same NAT is banned
   with it. **Services > SBC > Live calls** lists banned addresses and when
   each ban ends. In **Services > SBC > Log File** look for

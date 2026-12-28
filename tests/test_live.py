@@ -16,6 +16,7 @@ import getpass
 import importlib.util
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -450,7 +451,27 @@ def test_widget_endpoints_follow_the_read_only_acl():
 
 def test_menu_entries():
     urls = {e.get("url") for e in ET.parse(SRC / "mvc/app/models/OPNsense/SBC/Menu/Menu.xml").iter() if e.get("url")}
-    assert {"/ui/sbc", "/ui/sbc/live", "/ui/diagnostics/log/core/sbc"} <= urls
+    assert {"/ui/sbc", "/ui/sbc#trunks", "/ui/sbc/live", "/ui/diagnostics/log/core/sbc"} <= urls
+
+
+def core_url_match(url: str, mask: str) -> bool:
+    """OPNsense core's ACL::urlMatch(): the menu shows an entry only when
+    the user's ACL matches its URL. "#..." is dropped first, and a mask
+    ending in "/*" also matches the URL without the slash."""
+    match = mask.replace(".", "\\.").replace("*", ".*").replace("?", "\\?")
+    match = re.sub(r"([/&?])\.\*$", r"(\1.*)?", match)
+    url = re.sub(r"#.*$", "", url)
+    return re.fullmatch(f"/{match}", url) is not None
+
+
+def test_trunks_menu_entry_follows_the_settings_acl():
+    # #153: the Trunks entry opens the settings page, so a read-only Live
+    # user, who can't open that page, must not see it.
+    admin, readonly = acl_patterns("page-services-sbc"), acl_patterns("page-services-sbc-live")
+    assert any(core_url_match("/ui/sbc#trunks", m) for m in admin)
+    assert any(core_url_match("/ui/sbc", m) for m in admin)
+    assert not any(core_url_match("/ui/sbc#trunks", m) for m in readonly)
+    assert any(core_url_match("/ui/sbc/live", m) for m in readonly)
 
 
 def test_live_actions_take_no_parameters_and_log_nothing():
