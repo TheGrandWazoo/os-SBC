@@ -121,6 +121,27 @@ BYE reach the PBX over TCP, and the BYE get its 200. In the lab:
 4. A capture on the firewall's LAN shows TCP from `SBC_LAN:5062` for the
    carrier call and UDP for ordinary calls.
 
+**I-PBX-1 in the lab** (2026-12-28, os-sbc 1.0.0_226, FreePBX 17; results
+on #152). FreePBX got `transport-trunk-tcp` and `transport-lan-tcp`
+(`deploy/lab/freepbx/pjsip_custom.conf`), loaded with a PJSIP reload:
+- before the TCP transports existed, a carrier call with a 1400-byte pad
+  got 408 after about 20 seconds, and the SBC logged `connect
+  192.168.202.20:5062 failed`. Its relay session and dialog records cleared
+  by themselves within about a minute;
+- with them, padded carrier calls to 7000 were answered in
+  `from-sbc-carrier`, never challenged, with full echo. The capture shows
+  their INVITEs over TCP from `192.168.202.1:5062`, and their ACK and BYE
+  over TCP from 5060;
+- a padded call from extension 1001 (a remote-phone address) to `*43` went
+  over TCP from `192.168.202.1:5060`: 401, ACK, the INVITE with credentials
+  and the call all on the one connection, with echo;
+- a padded REGISTER for 1001 got FreePBX's 401 back over TCP. A full
+  authenticated large REGISTER (MicroSIP) was not run;
+- the same calls unpadded stayed on UDP.
+
+Step 1 used `pjsip_custom.conf`, not the FreePBX GUI setting, which is
+still untried.
+
 **Hostile input** (T-CFG-6): `check-templates.sh` renders
 `tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
 every field. The marker must not reach any generated file, each rendered
@@ -376,7 +397,7 @@ tests:
   - {id: I-TRK-6, level: integration, proves: [FR-SBC-SEC-0009], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
      pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. beta.1: alpha.1 trusts the SDP and drops RTP from another host (RES-SBC-0004 F-4); only the re-INVITE half passes there"}
   - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the SIP port, a carrier's from the trunk port (#152)",
-     pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from SBC_LAN and the right port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200"}
+     pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from SBC_LAN and the right port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200 (CI and lab passed 2026-12-28, #152)"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}

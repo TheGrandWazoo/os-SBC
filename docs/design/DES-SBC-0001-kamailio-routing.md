@@ -649,15 +649,26 @@ flowchart LR
   large reply from a carrier still reaches the PBX over UDP.
 - **What the PBX needs.** A TCP listener on the phone port and on the
   trunk port, both on the PBX address (RB-SBC-0004 step 1). Without it, a
-  large request fails as it did before; small ones are not affected.
+  large request fails and small ones are not affected. On FreeBSD the
+  connection is made asynchronously, so tm sees no send error: the caller
+  gets 408 after about 20 seconds, and the log has `connect ... failed`.
+  Locally on Linux the connect fails at once and the caller gets 477.
 - **Firewall.** No new rule. The SBC opens the connection, and OPNsense
   lets the firewall's own traffic out with state. The WAN rule is
   unchanged (section 8).
 
 Checked locally with Kamailio 6.0.1 on 2026-12-27: a 1.6 KB INVITE from a
 carrier reached the stand-in PBX over TCP from the trunk port, and the
-call's ACK and BYE went over TCP. CI repeats it on FreeBSD (I-PBX-1); the
-lab run with FreePBX is the last check on #152.
+call's ACK and BYE went over TCP. CI repeats it on FreeBSD (I-PBX-1).
+
+**Lab run** (2026-12-28, os-sbc 1.0.0_226, FreePBX 17): large carrier calls
+reached FreePBX over TCP from `192.168.202.1:5062` and were answered as
+carrier calls. Large phone calls and REGISTERs went over TCP from
+`192.168.202.1:5060`, digest challenge included. Unpadded calls stayed on
+UDP. FreePBX took the new TCP transports with a PJSIP reload, without an
+Asterisk restart. Before they existed, a large carrier call got 408 after
+about 20 seconds; its relay session and dialog records cleared by
+themselves within about a minute. Results on #152.
 
 ### 4.7 Topology hiding (FR-SBC-SEC-0004, #104, ADR-SBC-0018)
 
