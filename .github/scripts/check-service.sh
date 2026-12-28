@@ -665,36 +665,46 @@ STATUS="$("${SBC}" status)"
 sockstat -l -P udp | grep rtpproxy | grep -q '127.0.0.1:7723' || fail "carrier media relay control socket not on 127.0.0.1:7723"
 ps -axww -o args | grep '[r]tpproxy.*127.0.0.1:7723' | tee /dev/stderr |
     grep -q -- '-m 32000 -M 32999' || fail "carrier media relay not on 32000-32999"
-created() {
+# Active sessions while a call rings: the responder answers a user starting
+# "ring" with 180, and 486 only 4 seconds later. rtpproxy's "sessions
+# created" counter is kept per thread and isn't a reliable total.
+active() {
     "${PY}" - "$1" <<'INFO'
 import socket, sys
 s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 s.settimeout(2)
 s.sendto(b"c1 I", ("127.0.0.1", int(sys.argv[1])))
-for line in s.recv(4096).decode().split(" ", 1)[1].splitlines():
-    if line.startswith("sessions created:"):
+reply = s.recv(4096).decode().split(" ", 1)[1]
+print(reply.replace("\n", "; "), file=sys.stderr)
+for line in reply.splitlines():
+    if line.startswith("active sessions:"):
         print(int(line.split(":")[1]))
 INFO
 }
-MAIN0="$(created 7722)"
-CARRIER0="$(created 7723)"
 "${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
     carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
 RESPONDER_PID=$!
 sleep 1
-OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --sdp carrier --expect 486)" ||
-    fail "trunk INVITE with media networks: ${OUT}"
-echo "${OUT}"
-OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --sdp phone --expect 486)" ||
-    fail "phone INVITE with the carrier media relay on: ${OUT}"
-echo "${OUT}"
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --uri 'sip:ring-carrier@127.0.0.1:5070' \
+    --sdp carrier --expect 486 --timeout 8 > /tmp/carrier_call.txt 2>&1 &
+CALL=$!
+sleep 1.5
+MAIN="$(active 7722)"
+CARRIER="$(active 7723)"
+wait "${CALL}" || fail "ringing trunk INVITE with media networks: $(cat /tmp/carrier_call.txt)"
+echo "trunk call ringing: main ${MAIN} active, carrier ${CARRIER} active"
+[ "${CARRIER}" -eq 1 ] && [ "${MAIN}" -eq 0 ] || fail "the trunk call did not use the carrier media relay"
+probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:ring-phone@127.0.0.1:5070' \
+    --sdp phone --expect 486 --timeout 8 > /tmp/phone_call.txt 2>&1 &
+CALL=$!
+sleep 1.5
+MAIN="$(active 7722)"
+CARRIER="$(active 7723)"
+wait "${CALL}" || fail "ringing phone INVITE with the carrier media relay on: $(cat /tmp/phone_call.txt)"
+echo "phone call ringing: main ${MAIN} active, carrier ${CARRIER} active"
+[ "${MAIN}" -eq 1 ] && [ "${CARRIER}" -eq 0 ] || fail "the phone call did not use the main relay"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
-MAIN1="$(created 7722)"
-CARRIER1="$(created 7723)"
-echo "sessions created: main ${MAIN0} -> ${MAIN1}, carrier ${CARRIER0} -> ${CARRIER1}"
-[ "${CARRIER1}" -eq $((CARRIER0 + 1)) ] || fail "the trunk call did not use the carrier media relay"
-[ "${MAIN1}" -eq $((MAIN0 + 1)) ] || fail "the phone call did not use the main relay"
 live stats | tee /dev/stderr | "${PY}" -c '
 import json, sys
 stats = json.load(sys.stdin)
