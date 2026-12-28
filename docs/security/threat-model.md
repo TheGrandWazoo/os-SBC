@@ -173,7 +173,7 @@ threats:
     boundary: B2
     stride: [I, T]
     title: "RTP injection or RTP bleed: the relay learns an attacker's address"
-    mitigation: "Ports exist only during calls (ADR-SBC-0003); rtpproxy runs asymmetric with trunk SDP trusted, so it sends only to the SDP address and accepts RTP only from that host; no symmetric latching (CI-checked)."
+    mitigation: "Ports exist only during calls (ADR-SBC-0003); rtpproxy runs asymmetric with trunk SDP trusted, so it sends only to the SDP address and accepts RTP only from that host; no symmetric latching (CI-checked), except on the carrier media relay for trunks with media networks, whose port range pf opens only to those networks (ADR-SBC-0020, proposed); a host inside a media network can still race that latch, so the networks must be narrow."
     requirements: [FR-SBC-SEC-0009]
     tests: [S-5]
     residual: low

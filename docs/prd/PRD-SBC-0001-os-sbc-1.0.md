@@ -188,7 +188,7 @@ requirements:
   - {id: FR-SBC-SEC-0008, priority: should, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0011],
      title: "Limit concurrent dialogs per WAN source"}
   - {id: FR-SBC-SEC-0009, priority: must, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0010],
-     title: "Media latching locked to the negotiated peer where the engine supports it; documented otherwise. Optional per-trunk media networks, so carriers whose RTP comes from a host other than their SDP's are accepted without symmetric latching (RES-SBC-0004)"}
+     title: "Media latching locked to the negotiated peer where the engine supports it; documented otherwise. Optional per-trunk media networks, so carriers whose RTP comes from a host other than their SDP's are accepted: their calls use a second relay range that pf opens only to those networks, with symmetric latching (RES-SBC-0004, ADR-SBC-0020)"}
   - {id: FR-SBC-SEC-0010, priority: should, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0016, THR-SBC-0017],
      title: "Read-only ACL for the live-call page"}
   - {id: FR-SBC-SEC-0011, priority: must, milestone: 1.0.0-alpha.2, status: draft, threats: [THR-SBC-0026],
