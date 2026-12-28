@@ -84,4 +84,18 @@
         <advanced>true</advanced>
         <help>End of the media range. Two ports per call: 10000 to 20000 allows about 5000 calls.</help>
     </field>
+    <field>
+        <id>sbc.general.carrier_rtp_port_min</id>
+        <label>First carrier media port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Start of a second media range, used only for calls on trunks that list media networks, and open only to those networks. It must not overlap the media range.</help>
+    </field>
+    <field>
+        <id>sbc.general.carrier_rtp_port_max</id>
+        <label>Last carrier media port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>End of the carrier media range. Two ports per call: 21000 to 21999 allows about 500 calls.</help>
+    </field>
 </form>

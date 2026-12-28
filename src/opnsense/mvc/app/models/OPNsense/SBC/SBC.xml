@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.9.0</version>
+    <version>1.10.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -39,6 +39,22 @@
                 <MaximumValue>65535</MaximumValue>
                 <ValidationMessage>Choose a port between 1024 and 65535.</ValidationMessage>
             </rtp_port_max>
+            <!-- Carrier media relay for trunks with media networks (#107,
+                 ADR-SBC-0020): only used when a trunk lists them. -->
+            <carrier_rtp_port_min type="IntegerField">
+                <Default>21000</Default>
+                <Required>Y</Required>
+                <MinimumValue>1024</MinimumValue>
+                <MaximumValue>65535</MaximumValue>
+                <ValidationMessage>Choose a port between 1024 and 65535.</ValidationMessage>
+            </carrier_rtp_port_min>
+            <carrier_rtp_port_max type="IntegerField">
+                <Default>21999</Default>
+                <Required>Y</Required>
+                <MinimumValue>1024</MinimumValue>
+                <MaximumValue>65535</MaximumValue>
+                <ValidationMessage>Choose a port between 1024 and 65535.</ValidationMessage>
+            </carrier_rtp_port_max>
             <firewall_rules type="BooleanField">
                 <Default>1</Default>
                 <Required>Y</Required>
@@ -178,6 +194,11 @@
                     <AddressFamily>ipv4</AddressFamily>
                     <ValidationMessage>Enter IPv4 addresses or networks, such as 203.0.113.0/24.</ValidationMessage>
                 </inbound_networks>
+                <media_networks type="NetworkField">
+                    <AsList>Y</AsList>
+                    <AddressFamily>ipv4</AddressFamily>
+                    <ValidationMessage>Enter IPv4 addresses or networks, such as 203.0.113.0/24.</ValidationMessage>
+                </media_networks>
                 <limit_concurrent type="IntegerField">
                     <Default>10</Default>
                     <Required>Y</Required>

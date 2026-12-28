@@ -53,7 +53,17 @@ sbc_start()
         return 1
     fi
 
-    "${RCD}/rtpproxy" start && "${RCD}/kamailio" start
+    "${RCD}/rtpproxy" start || return 1
+    if carrier_relay; then
+        "${RCD}/rtpproxy_carrier" start || return 1
+    fi
+    "${RCD}/kamailio" start
+}
+
+# Whether setup.sh enabled the carrier media relay (ADR-SBC-0020).
+carrier_relay()
+{
+    grep -qx 'rtpproxy_carrier_enable="YES"' /etc/rc.conf.d/rtpproxy_carrier 2>/dev/null
 }
 
 sbc_stop()
@@ -66,6 +76,9 @@ sbc_stop()
     fi
     "${RCD}/kamailio" onestop 2>/dev/null
     "${RCD}/rtpproxy" onestop 2>/dev/null
+    # Also when it is no longer enabled: a trunk's media networks may just
+    # have been removed.
+    "${RCD}/rtpproxy_carrier" onestop 2>/dev/null
     # Nothing runs, so nothing is stale (DES-SBC-0001 section 2.1).
     rm -f /var/run/sbc/running.sha256
     return 0
@@ -75,7 +88,8 @@ sbc_status()
 {
     # The wording matters: OPNsense's service API looks for "is running".
     if "${RCD}/kamailio" onestatus > /dev/null 2>&1 &&
-        "${RCD}/rtpproxy" onestatus > /dev/null 2>&1; then
+        "${RCD}/rtpproxy" onestatus > /dev/null 2>&1 &&
+        { ! carrier_relay || "${RCD}/rtpproxy_carrier" onestatus > /dev/null 2>&1; }; then
         echo "sbc is running"
     else
         echo "sbc is not running"

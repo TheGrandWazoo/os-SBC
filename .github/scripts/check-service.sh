@@ -650,11 +650,86 @@ STATUS="$("${SBC}" status)"
 echo "${STATUS}"
 [ "${STATUS}" = "sbc is not running" ] || fail "status after stop: ${STATUS}"
 
+echo ">>> Carrier media relay (#107, ADR-SBC-0020)"
+# The media-networks fixture: trunk A lists media networks, so its calls use
+# a second rtpproxy on 32000-32999 with its control socket on 7723, while
+# phone calls stay on the main relay.
+cp "${SRC}/src/etc/rc.d/rtpproxy_carrier" /usr/local/etc/rc.d/rtpproxy_carrier
+chmod 755 /usr/local/etc/rc.d/rtpproxy_carrier
+cp "${SRC}/work/render/media-networks/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+printf 'SBC_CARRIER_RELAY="1"\nSBC_CARRIER_RTP_MIN="32000"\nSBC_CARRIER_RTP_MAX="32999"\n' >> /usr/local/etc/sbc/sbc.conf
+"${SBC}" start || fail "sbc.sh start with the carrier media relay"
+sleep 2
+STATUS="$("${SBC}" status)"
+[ "${STATUS}" = "sbc is running" ] || fail "status with the carrier media relay: ${STATUS}"
+sockstat -l -P udp | grep rtpproxy | grep -q '127.0.0.1:7723' || fail "carrier media relay control socket not on 127.0.0.1:7723"
+ps -axww -o args | grep '[r]tpproxy.*127.0.0.1:7723' | tee /dev/stderr |
+    grep -q -- '-m 32000 -M 32999' || fail "carrier media relay not on 32000-32999"
+# What Kamailio thinks of its two relays: a relay it marked disabled at
+# start is skipped for a minute (rtpproxy_disable_tout).
+kc rtpproxy.list || echo "note: rtpproxy.list not available"
+carrier_fail() {
+    kc rtpproxy.list || true
+    grep -v 'probe_max_\|rtpp_test' "${ALERT_LOG}" 2>/dev/null | tail -n 20 || true
+    # rtpproxy logs each session it creates or deletes, with its own pid.
+    grep -h 'rtpproxy' /var/log/messages /var/log/daemon.log 2>/dev/null | tail -n 60 || true
+    fail "$*"
+}
+# Active sessions while a call rings: the responder answers a user starting
+# "ring" with 180, and 486 only 4 seconds later.
+active() {
+    "${PY}" - "$1" <<'INFO'
+import os, socket, sys
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.settimeout(2)
+# A fresh cookie each time: rtpproxy replays its cached reply to a cookie
+# it saw in the last 35 seconds.
+cookie = "ci" + os.urandom(4).hex()
+s.sendto(f"{cookie} I".encode(), ("127.0.0.1", int(sys.argv[1])))
+reply = s.recv(4096).decode().split(" ", 1)[1]
+print(reply.replace("\n", "; "), file=sys.stderr)
+for line in reply.splitlines():
+    if line.startswith("active sessions:"):
+        print(int(line.split(":")[1]))
+INFO
+}
+"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+    carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
+RESPONDER_PID=$!
+sleep 1
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --uri 'sip:ring-carrier@127.0.0.1:5070' \
+    --sdp carrier --expect 486 --timeout 8 > /tmp/carrier_call.txt 2>&1 &
+CALL=$!
+sleep 1.5
+MAIN="$(active 7722)"
+CARRIER="$(active 7723)"
+wait "${CALL}" || fail "ringing trunk INVITE with media networks: $(cat /tmp/carrier_call.txt)"
+echo "trunk call ringing: main ${MAIN} active, carrier ${CARRIER} active"
+[ "${CARRIER}" -eq 1 ] && [ "${MAIN}" -eq 0 ] || carrier_fail "the trunk call did not use the carrier media relay"
+probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:ring-phone@127.0.0.1:5070' \
+    --sdp phone --expect 486 --timeout 8 > /tmp/phone_call.txt 2>&1 &
+CALL=$!
+sleep 1.5
+MAIN="$(active 7722)"
+CARRIER="$(active 7723)"
+wait "${CALL}" || fail "ringing phone INVITE with the carrier media relay on: $(cat /tmp/phone_call.txt)"
+echo "phone call ringing: main ${MAIN} active, carrier ${CARRIER} active"
+[ "${MAIN}" -eq 1 ] && [ "${CARRIER}" -eq 0 ] || carrier_fail "the phone call did not use the main relay"
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+live stats | tee /dev/stderr | "${PY}" -c '
+import json, sys
+stats = json.load(sys.stdin)
+sys.exit(0 if stats.get("carrier_relay") == "running" else 1)' || fail "live view does not see the carrier media relay"
+"${SBC}" stop
+/usr/local/etc/rc.d/rtpproxy_carrier onestatus > /dev/null 2>&1 && fail "sbc.sh stop left the carrier media relay running"
+
 echo ">>> Disabled: nothing starts"
 sed -i '' 's/^SBC_ENABLED="1"/SBC_ENABLED="0"/' /usr/local/etc/sbc/sbc.conf
 "${SBC}" start
 STATUS="$("${SBC}" status)"
 [ "${STATUS}" = "sbc is not running" ] || fail "started although disabled"
 grep -qx 'kamailio_enable="NO"' /etc/rc.conf.d/kamailio || fail "kamailio left enabled"
+grep -qx 'rtpproxy_carrier_enable="NO"' /etc/rc.conf.d/rtpproxy_carrier || fail "carrier media relay left enabled"
 
 echo "service tests passed"

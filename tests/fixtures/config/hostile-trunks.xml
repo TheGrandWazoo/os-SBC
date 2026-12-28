@@ -51,6 +51,9 @@
           <address>198.51.100.7</address>
           <port>5060;PWNED</port>
           <inbound_networks>198.51.100.7,10.0.0.0/8") || PWNED("</inbound_networks>
+          <!-- #107: only the valid network counts; Carrier C then uses the
+               carrier media relay. -->
+          <media_networks>203.0.113.128/26,10.8.0.0/16") || PWNED(",any</media_networks>
           <limit_concurrent>5") PWNED</limit_concurrent>
           <limit_hourly>60;PWNED</limit_hourly>
           <warn_percent>80&#10;PWNED</warn_percent>

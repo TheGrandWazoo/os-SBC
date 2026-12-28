@@ -50,6 +50,10 @@ RPC_REPLY_DIR = "/var/run/kamailio"
 RPC_REPLY_MAX = 8 * 1024 * 1024
 RPC_USER = "kamailio"
 RTPPROXY = ("127.0.0.1", 7722)
+# The carrier media relay (ADR-SBC-0020), only when a trunk lists media
+# networks; setup.sh then enables it in this file.
+RTPPROXY_CARRIER = ("127.0.0.1", 7723)
+CARRIER_RC = "/etc/rc.conf.d/rtpproxy_carrier"
 CONFIG = "/conf/config.xml"
 TIMEOUT = 2.0
 
@@ -203,15 +207,23 @@ def rpc(method: str, params: tuple[str | int, ...] = (), timeout: float = TIMEOU
             pass
 
 
-def rtpproxy(command: str, timeout: float = TIMEOUT) -> str:
-    """One command to rtpproxy's control socket; returns the reply text."""
+def rtpproxy(command: str, timeout: float = TIMEOUT,
+             address: tuple[str, int] | None = None) -> str:
+    """One command to an rtpproxy control socket, the main relay unless the
+    carrier media relay is named; returns the reply text."""
     if command not in RTPPROXY_ALLOWED:
         raise ValueError(f"rtpproxy command not allowed: {command}")
-    cookie = f"sbc{os.getpid()}"
+    address = address or RTPPROXY
+    if address not in (RTPPROXY, RTPPROXY_CARRIER):
+        raise ValueError(f"not an SBC relay: {address}")
+    # rtpproxy answers a cookie it saw in the last 35 seconds from its reply
+    # cache (rtpp_command_async.c), so every query needs its own: with the
+    # pid alone, restart.py's second idle check got the first one's reply.
+    cookie = f"sbc{os.getpid()}-{secrets.token_hex(4)}"
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
         sock.settimeout(timeout)
         try:
-            sock.sendto(f"{cookie} {command}".encode(), RTPPROXY)
+            sock.sendto(f"{cookie} {command}".encode(), address)
             data = sock.recv(65535).decode("ascii", errors="replace")
         except (TimeoutError, OSError) as exc:
             raise Unavailable("no reply") from exc
@@ -338,8 +350,21 @@ def bans_count(result: object) -> int:
     return 0
 
 
-def build_stats(statistics: object | None, tables: object | None, relay: str | None) -> dict:
-    """The load figures; a daemon that did not answer is reported as such."""
+def carrier_relay_enabled(path: str = CARRIER_RC) -> bool:
+    """Whether setup.sh enabled the carrier media relay (ADR-SBC-0020)."""
+    try:
+        with open(path, encoding="ascii", errors="replace") as handle:
+            return 'rtpproxy_carrier_enable="YES"' in handle.read().splitlines()
+    except OSError:
+        return False
+
+
+def build_stats(statistics: object | None, tables: object | None, relay: str | None,
+                carrier: str | None = None, carrier_enabled: bool = False) -> dict:
+    """The load figures; a daemon that did not answer is reported as such.
+
+    With the carrier media relay enabled, its sessions and streams are
+    added to the relay figures, and its own state is reported."""
     out: dict = {"status": "ok",
                  "kamailio": "running" if statistics is not None else "not responding",
                  "rtpproxy": "running" if relay is not None else "not responding",
@@ -356,6 +381,11 @@ def build_stats(statistics: object | None, tables: object | None, relay: str | N
         out["stats"]["banned_sources"] = bans_count(tables)
     if relay is not None:
         out["stats"].update(parse_rtpproxy(relay))
+    if carrier_enabled:
+        out["carrier_relay"] = "running" if carrier is not None else "not responding"
+        if carrier is not None:
+            for name, value in parse_rtpproxy(carrier).items():
+                out["stats"][name] = out["stats"].get(name, 0) + value
     return out
 
 
@@ -497,7 +527,14 @@ def stats(_config: str) -> dict:
         relay = rtpproxy("I")
     except Unavailable:
         relay = None
-    return build_stats(statistics, tables, relay)
+    enabled = carrier_relay_enabled()
+    carrier = None
+    if enabled:
+        try:
+            carrier = rtpproxy("I", address=RTPPROXY_CARRIER)
+        except Unavailable:
+            carrier = None
+    return build_stats(statistics, tables, relay, carrier, enabled)
 
 
 def bans(config: str) -> dict:

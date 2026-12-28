@@ -2,7 +2,7 @@
 id: ADR-SBC-0020
 title: "Give trunks with media networks a second, pf-restricted relay range with symmetric latching"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-12-28
 deciders: [Kevin Adams]
 supersedes: []
@@ -19,6 +19,11 @@ related: [FR-SBC-SEC-0009, FR-SBC-TRK-0003, FR-SBC-MEDIA-0002, THR-SBC-0010, RES
 > rtpproxy with its own port range. That relay latches symmetrically, and pf
 > opens its range only to the media networks. Phones and all other trunks
 > stay on today's asymmetric relay, unchanged.
+
+**Accepted 2026-12-28** with the defaults (21000 to 21999, outbound calls
+too), on merging the design (#167). The implementation (#107) uses Kamailio
+set ids 0 and 1 rather than 1 and 2, adds a /16 limit on media networks,
+and deletes a CANCEL's session on both relays; the decisions below say so.
 
 ## Context
 
@@ -66,29 +71,35 @@ symmetric latching.**
 2. **General settings: the carrier media port range**
    (`carrier_rtp_port_min`, `carrier_rtp_port_max`, default 21000 to 21999).
    Validation refuses a range that overlaps the main relay range or the SIP
-   port.
+   port. A media network wider than /16 is refused too, and so is one inside
+   the LAN, as for inbound networks.
 3. **A second rtpproxy**, the same build and bridge layout (`-l LAN/WAN`),
    with its control socket on `udp:127.0.0.1:7723` and its own pidfile. It
    runs only when at least one enabled trunk has media networks.
    `setup.sh` writes its settings, `sbc.sh` starts and stops it with the
    others, and it appears in the services list as "SBC carrier media relay
-   (rtpproxy)".
-4. **Kamailio rtpproxy sets.** Set 1 is the main relay (7722), set 2 the
-   carrier media relay (7723). A call's set is chosen once and kept in the
-   dialog (`$dlg_var(sbc_relay)`):
-   - an inbound call takes set 2 when `route[TRUNK_SOURCE]` finds a trunk
+   (rtpproxy)". rtpproxy's own rc script fixes its name and pid file, so
+   the plugin ships its own, `rtpproxy_carrier`.
+4. **Kamailio rtpproxy sets.** Set 0, the module's default, is the main
+   relay (7722); set 1 is the carrier media relay (7723). A call's set is
+   chosen once and kept in the dialog (`$dlg_var(sbc_relay)`) and in the
+   transaction (`$avp(sbc_relay)`), so replies and the failure route know
+   it without a dialog lookup:
+   - an inbound call takes set 1 when `route[TRUNK_SOURCE]` finds a trunk
      with media networks;
-   - an outbound call takes set 2 when the trunk it is routed to has media
+   - an outbound call takes set 1 when the trunk it is routed to has media
      networks.
 
    Every `rtpproxy_manage()` and `rtpproxy_destroy()` for the call first
-   calls `set_rtpproxy_set()` from that variable: offers, answers, replies,
-   BYE, CANCEL and failure.
+   calls `set_rtp_proxy_set()` first, with 0 or 1, never relying on the
+   default: offers, answers, replies, BYE and failure. A CANCEL is its own
+   transaction and doesn't carry the call's set, so it deletes on both
+   relays, and so does a BYE the SBC sends itself before a stop.
 5. **Flags.** SDP from such a trunk uses `eirw`. Only the carrier's stream
    latches symmetrically. SDP from the PBX keeps `ie`, so the LAN side
    stays asymmetric. This is to be confirmed in the lab: rtpproxy applies
    the flag to the stream of the party whose SDP is handled. The CI check
-   changes from "no `w` anywhere" to "`w` only in the set 2 branch".
+   changes from "no `w` anywhere" to "`w` only in the set 1 branch".
 6. **Firewall.** With automatic rules on, `sbc_firewall_rules()` adds one
    pass rule on the external interface: UDP to the carrier media range,
    **from the union of all enabled trunks' media networks** only. Nothing
@@ -135,8 +146,8 @@ symmetric latching.**
   widget, the restart-pending check (ADR-SBC-0016) and HA (#108) must cover
   it. When no trunk uses media networks, nothing extra runs and no rule is
   added.
-- **Port budget:** the default carrier range holds about 250 calls (two
-  ports per stream, two streams per call). Sites that need more widen it.
+- **Port budget:** the default carrier range holds about 500 calls (two
+  ports per call on each side of the bridge). Sites that need more widen it.
 - **Follow-on:** I-TRK-6 moves from "fails by design" to a test with media
   networks set. S-5 is run on both ranges, plus the first LAN-side probe
   (RES-SBC-0004 F-9). A new check makes sure the second range is closed to
@@ -147,6 +158,6 @@ symmetric latching.**
 - #107 (decision comment, 2026-12-28)
 - RES-SBC-0004 (F-3 to F-6, F-9, F-10), RES-SBC-0005 (F-1, F-4)
 - DES-SBC-0001 sections 5 and 8
-- Kamailio rtpproxy module: `rtpproxy_sock` sets, `set_rtpproxy_set()`
+- Kamailio rtpproxy module: `rtpproxy_sock` sets, `set_rtp_proxy_set()`
 - rtpproxy `src/rtpp_stream.c` (`UPDATE_WINDOW`), sippy/rtpproxy#216
 - ADR-SBC-0003 (media anchoring)

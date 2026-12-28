@@ -34,8 +34,14 @@
  * Firewall rules for the SBC (FR-SBC-MEDIA-0002, DES-SBC-0001 section 8),
  * from plain settings so the list can be tested without OPNsense.
  *
+ * The carrier media range (ADR-SBC-0020, #107) gets a rule only when an
+ * enabled trunk lists media networks, and is open to those networks only:
+ * its relay latches to the first packet, so no one else may reach it.
+ *
  * @param array $settings general settings: enabled, firewall_rules,
- *                        external_interface, sip_port, rtp_port_min, rtp_port_max
+ *                        external_interface, sip_port, rtp_port_min, rtp_port_max,
+ *                        carrier_rtp_port_min, carrier_rtp_port_max, and
+ *                        media_networks: the enabled trunks' media networks
  * @return array rule definitions for registerFilterRule()
  */
 function sbc_firewall_rules(array $settings)
@@ -61,10 +67,51 @@ function sbc_firewall_rules(array $settings)
         '#ref' => 'ui/sbc',
     ];
 
-    return [
+    $rules = [
         $base + ['protocol' => 'tcp/udp', 'to_port' => $sip, 'descr' => 'os-sbc: SIP'],
         $base + ['protocol' => 'udp', 'to_port' => $min . ':' . $max, 'descr' => 'os-sbc: media relay'],
     ];
+
+    $cmin = $settings['carrier_rtp_port_min'] ?? '';
+    $cmax = $settings['carrier_rtp_port_max'] ?? '';
+    $sources = [];
+    foreach ($settings['media_networks'] ?? [] as $network) {
+        // Each value becomes a pf source: IPv4 network or address only.
+        if (
+            is_string($network) &&
+            preg_match('/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/D', $network) &&
+            !in_array($network, $sources, true)
+        ) {
+            $sources[] = $network;
+        }
+    }
+    if (!empty($sources) && ctype_digit($cmin) && ctype_digit($cmax)) {
+        $rules[] = $base + [
+            'protocol' => 'udp',
+            'from' => implode(',', $sources),
+            'to_port' => $cmin . ':' . $cmax,
+            'descr' => 'os-sbc: carrier media relay',
+        ];
+    }
+
+    return $rules;
+}
+
+/**
+ * Media networks of the enabled trunks (ADR-SBC-0020), for the firewall.
+ */
+function sbc_media_networks(\OPNsense\SBC\SBC $model)
+{
+    $networks = [];
+    foreach ($model->trunks->trunk->iterateItems() as $trunk) {
+        if ((string)$trunk->enabled !== '1') {
+            continue;
+        }
+        foreach ($trunk->media_networks->getValues() as $network) {
+            $networks[] = (string)$network;
+        }
+    }
+    return $networks;
 }
 
 /**
@@ -74,11 +121,16 @@ function sbc_firewall_rules(array $settings)
  */
 function sbc_firewall(\OPNsense\Firewall\Plugin $fw)
 {
-    $general = (new \OPNsense\SBC\SBC())->general;
+    $model = new \OPNsense\SBC\SBC();
+    $general = $model->general;
     $settings = [];
-    foreach (['enabled', 'firewall_rules', 'external_interface', 'sip_port', 'rtp_port_min', 'rtp_port_max'] as $key) {
+    foreach (
+        ['enabled', 'firewall_rules', 'external_interface', 'sip_port', 'rtp_port_min', 'rtp_port_max',
+            'carrier_rtp_port_min', 'carrier_rtp_port_max'] as $key
+    ) {
         $settings[$key] = (string)$general->$key;
     }
+    $settings['media_networks'] = sbc_media_networks($model);
     foreach (sbc_firewall_rules($settings) as $rule) {
         $fw->registerFilterRule(500000, $rule);
     }
@@ -88,7 +140,8 @@ function sbc_services()
 {
     $services = [];
 
-    if ((string)(new \OPNsense\SBC\SBC())->general->enabled != '1') {
+    $model = new \OPNsense\SBC\SBC();
+    if ((string)$model->general->enabled != '1') {
         return $services;
     }
 
@@ -111,6 +164,16 @@ function sbc_services()
         'name' => 'rtpproxy',
         'pidfile' => '/var/run/rtpproxy.pid',
     ];
+
+    // Only when a trunk lists media networks (ADR-SBC-0020).
+    if (!empty(sbc_media_networks($model))) {
+        $services[] = [
+            'description' => gettext('SBC carrier media relay (rtpproxy)'),
+            'configd' => $configd,
+            'name' => 'rtpproxy_carrier',
+            'pidfile' => '/var/run/rtpproxy_carrier.pid',
+        ];
+    }
 
     return $services;
 }

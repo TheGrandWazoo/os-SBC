@@ -379,7 +379,8 @@ anything on the PBX for that. Two things remain the PBX's:
   carrier's SDP only when the SBC knows the message came from that trunk;
   otherwise it's treated like a phone's, and RTP from the carrier's media
   servers is dropped. A carrier whose RTP comes from a different host than
-  its own SDP names isn't supported until beta.1 (RES-SBC-0004, FR-SBC-SEC-0009).
+  its own SDP names needs the trunk's **Media networks** (RB-SBC-0006,
+  ADR-SBC-0020); its calls then use the carrier media relay.
   To see what the relay did, run rtpproxy in the foreground with `-d DBUG`
   as in RES-SBC-0004's method: the address after `pre-filling callee's RTP
   address` must be the carrier's SDP address, and `ignored` counts the

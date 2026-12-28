@@ -66,13 +66,19 @@
             return $('<td/>').text(text === undefined || text === null ? '' : String(text));
         }
 
-        function showStatus(kamailio, rtpproxy) {
-            const ok = kamailio === 'running' && rtpproxy === 'running';
+        // carrier is undefined unless a trunk lists media networks, which
+        // starts the carrier media relay.
+        function showStatus(kamailio, rtpproxy, carrier) {
+            const ok = kamailio === 'running' && rtpproxy === 'running' &&
+                (carrier === undefined || carrier === 'running');
+            let text = "{{ lang._('Kamailio') }}: " + kamailio + ', rtpproxy: ' + rtpproxy;
+            if (carrier !== undefined) {
+                text += ", {{ lang._('carrier media relay') }}: " + carrier;
+            }
             $('#sbc_live_status')
                 .toggleClass('alert-danger', !ok)
                 .toggleClass('alert-success', ok)
-                .text(ok ? "{{ lang._('Kamailio and rtpproxy are running.') }}"
-                    : "{{ lang._('Kamailio') }}: " + kamailio + ', rtpproxy: ' + rtpproxy);
+                .text(ok ? "{{ lang._('Kamailio and rtpproxy are running.') }}" : text);
         }
 
         function showStats(data) {
@@ -80,7 +86,7 @@
                 showStatus('{{ lang._("no answer") }}', '{{ lang._("no answer") }}');
                 return;
             }
-            showStatus(data.kamailio, data.rtpproxy);
+            showStatus(data.kamailio, data.rtpproxy, data.carrier_relay);
             const s = data.stats || {};
             const now = Date.now() / 1000;
             let rate = '';
