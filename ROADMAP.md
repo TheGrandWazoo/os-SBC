@@ -78,6 +78,7 @@ several milestones gets an `epic` issue.
 - Remote-phone allow-list from OPNsense aliases, kept in step when an alias changes (Kevin, 2026-12-25: own network list for beta.1, #103, DES-SBC-0001 4.1.4)
 - Limit the automatic SIP pass rule to the remote-phone allow-list plus the trunk networks with a generated pf table, so pf drops unlisted sources before Kamailio (#103, DES-SBC-0001 section 8)
 - Show why each source was banned (wrong passwords or flood) in the live ban list; today only the log says (#103)
+- Shorter label for the Security tab's "Alert at this many wrong passwords in 10 minutes": it wraps onto two lines in the label column (cosmetic, seen in the #153 lab check, 2026-12-28)
 - Topology hiding extras: a list of PBX-specific headers (`X-...`) to strip toward the WAN, and Call-ID masking (`topoh` `mask_callid`) for PBXes that put addresses in it (#104, DES-SBC-0001 4.7)
 - ~~Pin the socket toward the PBX~~ (done in #152 for every request the SBC routes to the PBX; the BYEs the SBC sends itself on a stop still leave by `mhomed`): requests to the PBX should leave from `SBC_INT_IP`, as route[WAN_SOCKET] does for carriers. With `mhomed` alone, a kernel source address that isn't a listen socket (a CARP VIP on the LAN, loopback aliases) sends them from the WAN socket; the PBX's replies then arrive there, and `onreply_route[MANAGE_REPLY]`, which tests `$Ri`, skips the SDP session-name rewrite. Seen in a local run of #146, not in the lab
 - IPv6
