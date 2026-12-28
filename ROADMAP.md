@@ -43,7 +43,7 @@ several milestones gets an `epic` issue.
 - FR-SBC-MON-0001..0004, FR-SBC-SEC-0010/0011/0012/0013/0016
 
 ### 1.0.0-beta.1 — Harden and HA
-- Flood protection and bans, scanner drop, allow-lists, ~~topology hiding~~ (#104, ADR-SBC-0018), TLS
+- Flood protection and bans, scanner drop, allow-lists, ~~topology hiding~~ (#104, ADR-SBC-0018), TLS on the WAN with per-trunk transport, checked carrier certificates and SRTP-only offers refused with 488 (#105, ADR-SBC-0021)
 - Remote rtpengine option
 - HA config sync and CARP VIP listening
 - ~~Per-source call limits~~ (#106); ~~audio locked to the negotiated peer (RTP bleed)~~ (#107, RES-SBC-0004 F-6, F-9)
@@ -61,6 +61,9 @@ several milestones gets an `epic` issue.
 - Cut `release/1.x`, release candidates, integration suite green, docs complete
 
 ## Parking lot (ideas, not yet scheduled)
+
+- Drop the carried Kamailio `verify_server_name` patch (kamailio/kamailio@f9ef0dd) once OPNsense's `net/kamailio` port moves to a release that has it (ADR-SBC-0021 D-8)
+- TLS follow-ons, deferred from #105 (ADR-SBC-0021): a TLS-only switch for remote phones; client certificates for phones; TLS between the SBC and the PBX
 
 - Remote phones behind port-changing NATs: adopt host-restricted latching once rtpproxy has it (#84, sippy/rtpproxy#216; review on 2027-03-22)
 - Runbook: connect remote phones on mobile data or CGNAT over a VPN (WireGuard or OpenVPN on OPNsense) (#85)

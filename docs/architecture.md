@@ -76,7 +76,7 @@ goes through the SBC.
 | Where | Port | Protocol | Purpose |
 |---|---|---|---|
 | WAN address (or VIP) | 5060 | UDP, TCP | SIP from trunks and remote phones |
-| WAN address (or VIP) | 5061 | TLS | SIP over TLS (beta.1, optional) |
+| WAN address (or VIP) | 5061 | TLS | SIP over TLS (beta.1, optional, off by default; ADR-SBC-0021) |
 | WAN address (or VIP) | 10000–20000 | UDP | Media relay range. Only ports allocated to a live call answer. |
 | WAN address (or VIP) | 21000–21999 | UDP | Carrier media range, only when a trunk lists media networks; pf allows those networks only (ADR-SBC-0020) |
 | LAN address | 5060 | UDP, TCP | SIP to and from the PBX. Requests to the PBX over 1300 bytes go over TCP (#152). |
