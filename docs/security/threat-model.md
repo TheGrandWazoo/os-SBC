@@ -184,8 +184,9 @@ threats:
     title: "Port exhaustion: many fake calls hold relay ports"
     mitigation: "Calls start only after the PBX accepts them; per-source dialog limit; media timeout."
     requirements: [FR-SBC-SEC-0008]
-    tests: [S-4]
+    tests: [S-4, T-FRAUD-6]
     residual: medium
+    note: "Per-source limit built in #106 (DES-SBC-0004 section 11): 10 calls at once per WAN address that is not a trunk by default, checked before the call reaches the PBX or takes relay ports. Residual stays medium: many addresses together can still fill the relay range, and trunks are exempt."
   - id: THR-SBC-0012
     boundary: B2
     stride: [D]

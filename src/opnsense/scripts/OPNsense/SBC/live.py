@@ -24,7 +24,7 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-"""Live view of the SBC for configd: calls, stats, bans or trunks, as JSON.
+"""Live view of the SBC for configd: calls, stats, bans, trunks or sources, as JSON.
 
 DES-SBC-0003. Asks Kamailio over JSON-RPC on its FIFO and rtpproxy over its control socket, using only the read-only commands in
 ALLOWED. Nothing is stored. Everything a caller can write in a SIP header is
@@ -56,6 +56,7 @@ TIMEOUT = 2.0
 MAX_CALLS = 500
 MAX_BANS = 500
 MAX_TRUNKS = 100
+MAX_SOURCES = 10  # the busiest remote-phone sources shown (DES-SBC-0004 11)
 BUCKET = 300  # the fraud table's 5-minute buckets; 12 make an hour (DES-SBC-0004 4)
 LIVE_STATES = {1, 2, 3, 4}
 FIELD_MAX = 64
@@ -243,6 +244,16 @@ def settings(path: str) -> tuple[dict[str, str], int]:
     return names, ban_minutes
 
 
+def source_limit(path: str) -> int:
+    """Calls at once from one WAN source that is not a trunk (#106)."""
+    try:
+        root = ET.parse(path).getroot()
+    except (OSError, ET.ParseError):
+        return 10
+    limit = as_int(root.findtext("OPNsense/SBC/security/source_concurrent", "10"))
+    return limit if 1 <= limit <= 1000 else 10
+
+
 def trunk_settings(path: str) -> list[dict]:
     """Enabled trunks with their outbound limits, in config order."""
     trunks: list[dict] = []
@@ -388,7 +399,8 @@ def last_hour(result: object, now: int) -> dict[tuple[str, str], int]:
     """htable.dump fraud -> {(kind, uuid): count} over the last 12 buckets.
 
     Keys are "out:<uuid>:<bucket>" (calls let through) and
-    "ref:<uuid>:<bucket>" (calls refused), bucket = time / 300.
+    "ref:<uuid>:<bucket>" (calls refused), bucket = time / 300. Refusals by
+    the per-source limit are "ref:sources:<bucket>" (#106).
     """
     first = now // BUCKET - 11
     totals: dict[tuple[str, str], int] = {}
@@ -404,6 +416,34 @@ def last_hour(result: object, now: int) -> dict[tuple[str, str], int]:
             key = (parts[0], parts[1])
             totals[key] = totals.get(key, 0) + max(0, as_int(slot.get("value")))
     return totals
+
+
+def phone_sources(result: object) -> dict[str, int]:
+    """dlg.list -> calls up or ringing from remote phones, by source address."""
+    counts: dict[str, int] = {}
+    for entry in result if isinstance(result, list) else []:
+        if not isinstance(entry, dict) or as_int(entry.get("state")) not in LIVE_STATES:
+            continue
+        variables: dict[str, object] = {}
+        for item in entry.get("variables") or []:
+            if isinstance(item, dict):
+                variables.update(item)
+        peer = address(variables.get("sbc_peer"))
+        if variables.get("sbc_dir") == "phone-in" and peer:
+            counts[peer] = counts.get(peer, 0) + 1
+    return counts
+
+
+def build_sources(limit: int, dialogs: object, fraud: object, now: int) -> dict:
+    """The per-source call limit and the busiest sources (DES-SBC-0004 section 11)."""
+    counts = phone_sources(dialogs)
+    # IPv4 before IPv6: the two can't be compared with each other.
+    ips = {a: ipaddress.ip_address(a) for a in counts}
+    busiest = sorted(counts.items(), key=lambda item: (-item[1], ips[item[0]].version, ips[item[0]]))
+    return {"status": "ok", "limit": limit,
+            "refused_last_hour": last_hour(fraud, now).get(("ref", "sources"), 0),
+            "total": len(counts),
+            "sources": [{"address": a, "calls": n} for a, n in busiest[:MAX_SOURCES]]}
 
 
 def parse_block(result: object) -> bool | None:
@@ -483,7 +523,18 @@ def trunks(config: str) -> dict:
     return build_trunks(settings_, dialogs, fraud, int(time.time()), block)
 
 
-COMMANDS = {"calls": calls, "stats": stats, "bans": bans, "trunks": trunks}
+def sources(config: str) -> dict:
+    limit = source_limit(config)
+    try:
+        dialogs = rpc("dlg.list")
+        fraud = rpc("htable.dump", ("fraud",))
+    except Unavailable:
+        return {"status": "kamailio not responding", "limit": limit, "refused_last_hour": 0,
+                "total": 0, "sources": []}
+    return build_sources(limit, dialogs, fraud, int(time.time()))
+
+
+COMMANDS = {"calls": calls, "stats": stats, "bans": bans, "trunks": trunks, "sources": sources}
 
 
 def main(argv: list[str] | None = None) -> int:

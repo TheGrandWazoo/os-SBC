@@ -282,6 +282,63 @@ def test_trunk_limits_from_hostile_config():
     assert live.trunk_settings("/nonexistent") == []
 
 
+# --- Per-source call limit (#106, DES-SBC-0004 section 11) ------------------
+
+
+def phone_dialog(peer: object, state: int = 3, direction: str = "phone-in") -> dict:
+    """A dlg.list entry as route[DLG_START] labels a call from a remote phone."""
+    return {"state": state, "init_ts": 1, "start_ts": 1 if state in (3, 4) else 0,
+            "profiles": [{"phone_src": peer}],
+            "variables": [{"sbc_dir": direction}, {"sbc_peer": peer}]}
+
+
+def test_sources_count_live_phone_calls_by_address():
+    dialogs = [
+        phone_dialog("198.51.100.82"), phone_dialog("198.51.100.82", state=1),
+        phone_dialog("198.51.100.83", state=2),
+        phone_dialog("198.51.100.84", state=5),  # ending: not counted
+        phone_dialog("198.51.100.85", direction="phone-out"),  # the PBX calling a phone
+        phone_dialog("198.51.100.86", direction="trunk-in"),
+    ]
+    fraud = [{"slot": [{"name": "ref:sources:100", "value": 3}, {"name": "ref:sources:88", "value": 9},
+                       {"name": f"ref:{CI_TRUNK}:100", "value": 4}]}]
+    out = live.build_sources(2, dialogs, fraud, 100 * live.BUCKET)
+    # Bucket 88 is more than an hour old; a trunk's refusals are its own.
+    assert out == {"status": "ok", "limit": 2, "refused_last_hour": 3, "total": 2,
+                   "sources": [{"address": "198.51.100.82", "calls": 2}, {"address": "198.51.100.83", "calls": 1}]}
+
+
+def test_sources_are_capped_and_sorted_by_calls_then_address():
+    dialogs = [phone_dialog(f"203.0.113.{n}") for n in range(30, 0, -1)]
+    dialogs += [phone_dialog("203.0.113.200")] * 3 + [phone_dialog("2001:db8::1")] * 3
+    out = live.build_sources(10, dialogs, [], 0)
+    assert out["total"] == 32 and len(out["sources"]) == live.MAX_SOURCES
+    assert [s["address"] for s in out["sources"][:3]] == ["203.0.113.200", "2001:db8::1", "203.0.113.1"]
+    assert out["sources"][3] == {"address": "203.0.113.2", "calls": 1}
+
+
+@pytest.mark.parametrize("peer", ["", "x", "198.51.100.300", "198.51.100.82\nos-sbc", 7, None, ["198.51.100.82"]])
+def test_sources_drop_hostile_addresses(peer):
+    out = live.build_sources(10, [phone_dialog(peer), "junk", {"state": "3"}], "junk", 0)
+    assert out["sources"] == [] and out["total"] == 0 and out["refused_last_hour"] == 0
+
+
+def test_source_limit_from_config():
+    assert live.source_limit(str(CONFIGS / "enabled.xml")) == 2
+    # Hostile, missing or out of range: the default.
+    assert live.source_limit(str(CONFIGS / "hostile-general.xml")) == 10
+    assert live.source_limit(str(CONFIGS / "disabled.xml")) == 10
+    assert live.source_limit("/nonexistent") == 10
+
+
+def test_sources_command_reports_kamailio_down(monkeypatch):
+    def down(*_args, **_kwargs):
+        raise live.Unavailable("no reply")
+    monkeypatch.setattr(live, "rpc", down)
+    assert live.sources(str(CONFIGS / "enabled.xml")) == {
+        "status": "kamailio not responding", "limit": 2, "refused_last_hour": 0, "total": 0, "sources": []}
+
+
 # --- The transports, with stand-in daemons ----------------------------------
 
 
@@ -477,7 +534,7 @@ def test_trunks_menu_entry_follows_the_settings_acl():
 def test_live_actions_take_no_parameters_and_log_nothing():
     conf = configparser.ConfigParser(delimiters=(":",), interpolation=None)
     conf.read(SRC / "service/conf/actions.d/actions_sbc.conf")
-    for what in ("calls", "stats", "bans"):
+    for what in ("calls", "stats", "bans", "trunks", "sources"):
         action = conf[f"live.{what}"]
         assert action["command"].endswith(f"/SBC/live.py {what}")
         assert action["parameters"] == "" and action["type"] == "script_output"

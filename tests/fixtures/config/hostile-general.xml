@@ -33,6 +33,7 @@
         <scanner_drop>0; PWNED</scanner_drop>
         <scanner_agents>friendly-scanner,sip") || PWNED("</scanner_agents>
         <phone_networks>203.0.113.0/24") PWNED</phone_networks>
+        <source_concurrent>2;PWNED</source_concurrent>
       </security>
       <pbx>
         <address>192.0.2.20"); exit; #PWNED</address>

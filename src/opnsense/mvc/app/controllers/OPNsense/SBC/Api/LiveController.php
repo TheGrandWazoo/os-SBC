@@ -32,8 +32,8 @@ use OPNsense\Base\ApiControllerBase;
 use OPNsense\Core\Backend;
 
 /**
- * /api/sbc/live/{calls,stats,bans,trunks}: the live view (DES-SBC-0003,
- * DES-SBC-0004 section 8), and /api/sbc/live/restart_status: whether the
+ * /api/sbc/live/{calls,stats,bans,trunks,sources}: the live view
+ * (DES-SBC-0003, DES-SBC-0004 sections 8 and 11), and /api/sbc/live/restart_status: whether the
  * running SBC is older than its files, after an upgrade (DES-SBC-0001
  * section 2.1).
  *
@@ -86,6 +86,11 @@ class LiveController extends ApiControllerBase
     public function trunksAction()
     {
         return $this->live('trunks');
+    }
+
+    public function sourcesAction()
+    {
+        return $this->live('sources');
     }
 
     /**

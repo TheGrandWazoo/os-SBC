@@ -273,3 +273,36 @@ def test_every_request_to_the_pbx_goes_through_pbx_socket():
     # In-dialog requests from the WAN, after the check that they go to the PBX.
     check = wan_check()
     assert check.index('sl_send_reply("403", "Forbidden");') < check.index("route(PBX_SOCKET);")
+
+
+# --- #106: per-source call limit (DES-SBC-0004 section 11) ------------------
+# The behaviour is S-4 in check-service.sh (CI); these check the wiring.
+
+
+def test_source_limit_is_checked_for_phones_before_the_dialog_starts():
+    body = route("route[FROM_WAN]")
+    phone = body[body.index('$var(sbc_dir) = "phone-in";'):body.index("route(DLG_START);")]
+    # Only a phone's initial INVITE: trunks take the other branch.
+    assert 'if (is_method("INVITE")) {\n            route(SOURCE_LIMIT);' in phone
+    after = body[body.index("route(DLG_START);"):]
+    assert ('if ($var(trunk) == 0 && is_method("INVITE")) {\n'
+            '        set_dlg_profile("phone_src", "$si");') in after
+    # Counted before the call gets relay ports or reaches the PBX.
+    assert after.index('set_dlg_profile("phone_src"') < after.index("route(MEDIA);")
+
+
+def test_source_limit_refuses_with_503_and_alerts_but_never_bans():
+    body = route("route[SOURCE_LIMIT]")
+    assert body.index('get_profile_size("phone_src", "$si", "$var(src_calls)");') < body.index("route(ALERT);")
+    assert "if ($var(src_calls) < {{ source_limit }}) {\n        return;" in body
+    assert '$var(key) = "ref:sources:" + ($Ts / 300);' in body
+    assert '$var(alert_kind) = "limit-source";' in body and "$var(alert_key) = $si;" in body
+    assert body.rstrip().endswith('sl_send_reply("503", "Call limit reached");\n    exit;')
+    assert "ipban" not in body and "BAN_BURST" not in body
+
+
+def test_source_limit_setting_is_validated():
+    text = TEMPLATE.read_text()
+    assert ("{% set source_limit = source_limit if source_limit is regex_match(re_digits) "
+            "and 1 <= source_limit|int <= 1000 else '10' %}") in text
+    assert 'modparam("dialog", "profiles_with_value", "trunk_out;phone_src")' in text

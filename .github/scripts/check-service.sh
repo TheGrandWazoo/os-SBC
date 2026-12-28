@@ -315,6 +315,40 @@ assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, 
                  "hourly_limit": 8, "refused_last_hour": 19}, trunk
 assert out["outbound_block"] is False, out
 CHECK
+echo ">>> Per-source call limit (S-4 in CI; #106, DES-SBC-0004 section 11)"
+# The enabled fixture allows 2 calls at once per source. "ring" makes the
+# stand-in PBX ring for 4 seconds, so the calls hold their places.
+for A in 82 83; do
+    ifconfig lo0 alias "198.51.100.${A}/32"
+done
+phone() {
+    probe --host 127.0.0.1 --port 5070 --method INVITE --bind "$1" --to sip:ring@127.0.0.1 --expect "$2" ||
+        fail "INVITE from $1: expected $2"
+}
+phone 198.51.100.82 180
+phone 198.51.100.82 180
+phone 198.51.100.82 503
+phone 198.51.100.83 180
+LIVE_SOURCES="$(live sources)" || fail "live.py sources"
+echo "${LIVE_SOURCES}"
+"${PY}" - "${LIVE_SOURCES}" <<'CHECK' || fail "live view busiest sources"
+import json, sys
+out = json.loads(sys.argv[1])
+assert out == {"status": "ok", "limit": 2, "refused_last_hour": 1, "total": 2, "sources": [
+    {"address": "198.51.100.82", "calls": 2}, {"address": "198.51.100.83", "calls": 1}]}, out
+CHECK
+sleep 6
+# The ringing calls ended with 486: their places are free again.
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.82 --expect 486 ||
+    fail "a source's places were not freed when its calls ended"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc ALERT limit-source: source 198.51.100.82, calls 2, limit 2$' "${ALERT_LOG}" ||
+        fail "no limit-source alert"
+    if grep -q 'os-sbc: banned 198.51.100.8[23] ' "${ALERT_LOG}"; then
+        fail "the per-source limit led to a ban"
+    fi
+fi
 echo ">>> Kill switch (I-SEC-8 in CI, T-FRAUD-4; #102, DES-SBC-0004 section 6)"
 # What configd runs after the API saves the setting. The hourly limit is
 # used up by now, so a call that passes the kill switch gets 503, not 486.

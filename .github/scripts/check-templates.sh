@@ -124,6 +124,9 @@ grep -qF 'modparam("mtree", "mtree", "name=trunks;dbtable=trunks;type=0")' "${K}
 grep -qF 'modparam("mtree", "db_url", "text:///usr/local/etc/kamailio/sbc-policy")' "${K}" || fail "kamailio.cfg policy directory"
 grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out")' "${K}" || fail "kamailio.cfg trunk_out profile"
 grep -qF '$var(limit_conc) = 2;' "${K}" || fail "kamailio.cfg concurrent limit"
+# Per-source call limit (#106): the fixture's 2, checked before the dialog starts.
+grep -qF 'if ($var(src_calls) < 2) {' "${K}" || fail "kamailio.cfg per-source call limit"
+grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out;phone_src")' "${K}" || fail "kamailio.cfg phone_src profile"
 grep -qF '$var(limit_hour) = 8;' "${K}" || fail "kamailio.cfg hourly limit"
 grep -qF '$var(warn_conc) = 1;' "${K}" || fail "kamailio.cfg concurrent warning level"
 grep -qF '$var(warn_hour) = 4;' "${K}" || fail "kamailio.cfg hourly warning level"
@@ -192,6 +195,8 @@ grep -q '^listen=udp:SBC_EXT_IP:5060 ' "${HG}" || fail "an invalid SIP port did 
 grep -qF 'authfail=>size=8;autoexpire=600;updateexpire=0;' "${HG}" || fail "invalid ban settings did not fall back to the defaults"
 grep -qF '    $sht(sbcctl=>outbound_block) = 0;' "${HG}" || fail "an invalid kill-switch value did not leave it off"
 grep -qF 'modparam("pike", "reqs_density_per_unit", 40)' "${HG}" || fail "an invalid flood limit did not fall back to 20"
+grep -qF '# source that is not a trunk (phone_src, at most 10 each; #106,' "${HG}" ||
+    fail "an invalid per-source call limit did not fall back to 10"
 SO="${OUT}/scanners-off/usr/local/etc/kamailio/kamailio.cfg"
 grep -qF 'route(WAN_SCREEN);' "${SO}" || fail "scanners-off kamailio.cfg does not screen WAN requests"
 if grep -qF '$(ua{s.tolower})' "${SO}"; then

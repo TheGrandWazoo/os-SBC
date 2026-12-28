@@ -27,6 +27,8 @@
 {#
  # Services > SBC > Live calls (DES-SBC-0003): live calls, load, bans and
  # each trunk's outbound calls against its limits (DES-SBC-0004 section 8),
+ # and the busiest remote-phone sources against the per-source limit
+ # (section 11, #106),
  # polled every 5 seconds while the page is visible. Every value is written
  # with .text(), never as HTML: caller and callee come from SIP headers that
  # anyone on the internet can write (THR-SBC-0027).
@@ -100,7 +102,7 @@
                 ["{{ lang._('Banned sources') }}", s.banned_sources],
                 ["{{ lang._('Kamailio shared memory used') }}", shm]
             ];
-            const $body = $('#sbc_live_load tbody').empty();
+            const $body = $('#sbc_live_load_stats').empty();
             rows.forEach(function (row) {
                 $body.append($('<tr/>').append(cell(row[0]), cell(row[1])));
             });
@@ -169,6 +171,26 @@
             }
         }
 
+        function showSources(data) {
+            const ok = !!(data && data.status === 'ok');
+            const $load = $('#sbc_live_load_sources').empty();
+            $load.append(
+                $('<tr/>').append(cell("{{ lang._('Calls at once allowed from one address') }}"), cell(ok ? data.limit : '')),
+                $('<tr/>').append(cell("{{ lang._('Refused by that limit in the last hour') }}"), cell(ok ? data.refused_last_hour : ''))
+            );
+            const $body = $('#sbc_live_sources tbody').empty();
+            if (!ok) {
+                $body.append($('<tr/>').append(cell(data && data.status ? data.status : "{{ lang._('no answer') }}").attr('colspan', 2)));
+                return;
+            }
+            (data.sources || []).forEach(function (s) {
+                $body.append($('<tr/>').append(cell(s.address), cell(s.calls + ' / ' + data.limit)));
+            });
+            if (!(data.sources || []).length) {
+                $body.append($('<tr/>').append(cell("{{ lang._('No calls from remote phones.') }}").attr('colspan', 2)));
+            }
+        }
+
         function poll() {
             clearTimeout(timer);
             if (!document.hidden) {
@@ -176,6 +198,7 @@
                 ajaxGet('/api/sbc/live/calls', {}, showCalls);
                 ajaxGet('/api/sbc/live/bans', {}, showBans);
                 ajaxGet('/api/sbc/live/trunks', {}, showTrunks);
+                ajaxGet('/api/sbc/live/sources', {}, showSources);
             }
             timer = setTimeout(poll, POLL_MS);
         }
@@ -228,6 +251,18 @@
             <div class="content-box">
                 <table id="sbc_live_load" class="table table-condensed">
                     <thead><tr><th colspan="2">{{ lang._('Load') }}</th></tr></thead>
+                    <tbody id="sbc_live_load_stats"></tbody>
+                    <tbody id="sbc_live_load_sources"></tbody>
+                </table>
+            </div>
+            <div class="content-box">
+                <table id="sbc_live_sources" class="table table-condensed table-striped">
+                    <thead>
+                        <tr>
+                            <th>{{ lang._('Busiest remote-phone sources') }}</th>
+                            <th>{{ lang._('Calls now / limit') }}</th>
+                        </tr>
+                    </thead>
                     <tbody></tbody>
                 </table>
             </div>

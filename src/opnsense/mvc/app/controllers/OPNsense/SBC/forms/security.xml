@@ -61,6 +61,12 @@
         <help>Optional: the only internet addresses or networks remote phones may use; anything else that is not a carrier gets no answer. Leave empty to let phones in from anywhere.</help>
     </field>
     <field>
+        <id>sbc.security.source_concurrent</id>
+        <label>Calls at once from one address</label>
+        <type>text</type>
+        <help>The most calls, ringing or answered, that one internet address other than a carrier may hold; more get 503 and an alert. Phones behind one office NAT share an address, so allow for all of them.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Alert thresholds</label>
         <advanced>true</advanced>
