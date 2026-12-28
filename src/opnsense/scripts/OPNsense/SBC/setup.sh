@@ -32,7 +32,8 @@
 # WAN addresses can change (DHCP, PPPoE).
 #
 # Reads /usr/local/etc/sbc/sbc.conf (generated from the OPNsense model).
-# Writes /usr/local/etc/kamailio/sbc-local.cfg and
+# Writes /usr/local/etc/kamailio/sbc-local.cfg, the TLS files through tls.py
+# (ADR-SBC-0021), and
 # /etc/rc.conf.d/{kamailio,rtpproxy,rtpproxy_carrier}.
 
 set -eu
@@ -58,6 +59,7 @@ fi
 SBC_ENABLED=0
 SBC_EXT_ADV=""
 SBC_CARRIER_RELAY=0
+SBC_TLS=0
 # shellcheck source=/dev/null
 . "${CONF}"
 
@@ -138,6 +140,21 @@ fi
 # (FR-SBC-NET-0002); otherwise advertise the interface address itself.
 EXT_ADV="${SBC_EXT_ADV:-${EXT_IP}}"
 
+# SIP over TLS (ADR-SBC-0021 D-4): tls.py exports and checks the
+# certificate and prints the defines that turn the listener on. A failed
+# check prints nothing and logs why, so the SBC starts on plain SIP alone.
+# With TLS off it removes tls.cfg. Only the two known lines are accepted.
+TLS_OUT="$("$(dirname "${SELF}")/tls.py" setup)" ||
+    echo "os-sbc: TLS setup failed; TLS listener off, plain SIP still up" >&2
+TLS_DEFINES=""
+if [ "${SBC_TLS}" = "1" ] && printf '%s\n' "${TLS_OUT}" | grep -qx '#!define SBC_TLS'; then
+    TLS_DEFINES="#!define SBC_TLS"
+    if printf '%s\n' "${TLS_OUT}" | grep -qx '#!define SBC_TLS_NAMECHECK'; then
+        TLS_DEFINES="${TLS_DEFINES}
+#!define SBC_TLS_NAMECHECK"
+    fi
+fi
+
 umask 022
 mkdir -p "$(dirname "${LOCAL}")"
 cat > "${LOCAL}.new" <<EOF
@@ -146,6 +163,7 @@ cat > "${LOCAL}.new" <<EOF
 #!substdef "!SBC_EXT_IP!${EXT_IP}!g"
 #!substdef "!SBC_INT_IP!${INT_IP}!g"
 #!substdef "!SBC_EXT_ADV!${EXT_ADV}!g"
+${TLS_DEFINES}
 EOF
 mv "${LOCAL}.new" "${LOCAL}"
 

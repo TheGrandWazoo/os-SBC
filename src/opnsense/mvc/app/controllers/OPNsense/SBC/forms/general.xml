@@ -43,6 +43,29 @@
     </field>
     <field>
         <type>header</type>
+        <label>SIP over TLS</label>
+    </field>
+    <field>
+        <id>sbc.general.tls_enabled</id>
+        <label>Enable TLS</label>
+        <type>checkbox</type>
+        <help>Also accept SIP over TLS on the external interface, so phones and carriers that support it send logins and numbers encrypted. Plain SIP keeps working, and call audio stays unencrypted.</help>
+    </field>
+    <field>
+        <id>sbc.general.tls_certificate</id>
+        <label>Certificate</label>
+        <type>dropdown</type>
+        <help>The certificate from System > Trust that the SBC shows to phones and carriers, for its public name (the ACME client can provide one). An expired or broken certificate turns TLS off with a line in the log, while plain SIP keeps working.</help>
+    </field>
+    <field>
+        <id>sbc.general.tls_port</id>
+        <label>TLS port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>TCP port for SIP over TLS on the external interface. 5061 is the standard.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>PBX</label>
     </field>
     <field>

@@ -97,3 +97,27 @@ def test_no_carrier_rule_with_a_bad_range_or_rules_off() -> None:
     nets = {"media_networks": ["198.51.100.14"]}
     assert len(rules(CARRIER | nets | {"carrier_rtp_port_max": "21999 any"})) == 2
     assert rules(CARRIER | nets | {"firewall_rules": "0"}) == []
+
+
+# --- SIP over TLS (#105, ADR-SBC-0021 D-9) -----------------------------------
+
+
+def test_tls_rule_only_while_tls_is_on() -> None:
+    assert len(rules(ENABLED | {"tls_port": "5061"})) == 2
+    assert len(rules(ENABLED | {"tls_enabled": "0", "tls_port": "5061"})) == 2
+    tls = rules(ENABLED | {"tls_enabled": "1", "tls_port": "5061"})[2]
+    assert tls["protocol"] == "tcp"
+    assert tls["to_port"] == "5061"
+    assert tls["descr"] == "os-sbc: SIP over TLS"
+    assert "from" not in tls  # phones connect from anywhere, as for SIP
+
+
+def test_tls_rule_needs_a_plain_port() -> None:
+    assert len(rules(ENABLED | {"tls_enabled": "1", "tls_port": "5061 any"})) == 2
+    assert len(rules(ENABLED | {"tls_enabled": "1"})) == 2
+
+
+def test_tls_and_carrier_rules_together() -> None:
+    out = rules(CARRIER | {"tls_enabled": "1", "tls_port": "5061", "media_networks": ["203.0.113.0/26"]})
+    assert [r["descr"] for r in out] == ["os-sbc: SIP", "os-sbc: media relay", "os-sbc: SIP over TLS",
+                                         "os-sbc: carrier media relay"]

@@ -724,6 +724,112 @@ sys.exit(0 if stats.get("carrier_relay") == "running" else 1)' || fail "live vie
 "${SBC}" stop
 /usr/local/etc/rc.d/rtpproxy_carrier onestatus > /dev/null 2>&1 && fail "sbc.sh stop left the carrier media relay running"
 
+echo ">>> SIP over TLS (I-SEC-3, I-SEC-14, I-SEC-15 in CI; #105, ADR-SBC-0021)"
+# The tls fixture: TLS on 5071 with the certificate "sbccert", trunk B over
+# TCP (198.51.100.6), C over TLS with the certificate check on
+# (sip.tls.example.net) and D over TLS with it off (198.51.100.8:5062). The
+# certificate is made here and put in /conf/config.xml as System > Trust
+# keeps it; this VM's Kamailio is FreeBSD's, without the name check backport.
+PKI=/tmp/sbc-pki
+rm -rf "${PKI}"
+mkdir -p "${PKI}" /conf
+openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj '/CN=os-sbc CI CA' \
+    -addext 'basicConstraints=critical,CA:TRUE' -addext 'keyUsage=critical,keyCertSign,cRLSign' \
+    -keyout "${PKI}/ca.key" -out "${PKI}/ca.crt" 2>/dev/null
+sbc_cert() {
+    openssl req -newkey rsa:2048 -nodes -subj "/CN=$1" -keyout "${PKI}/$1.key" -out "${PKI}/$1.csr" 2>/dev/null
+    printf 'subjectAltName=DNS:%s,IP:127.0.0.1\nextendedKeyUsage=serverAuth,clientAuth\n' "$1" > "${PKI}/$1.ext"
+    openssl x509 -req -in "${PKI}/$1.csr" -CA "${PKI}/ca.crt" -CAkey "${PKI}/ca.key" -CAcreateserial \
+        -days 30 -extfile "${PKI}/$1.ext" -out "${PKI}/$1.crt" 2>/dev/null
+}
+sbc_cert sbc.test
+sbc_cert carrier.test
+"${PY}" "${SRC}/tests/tls_config.py" --fixture "${SRC}/tests/fixtures/config/tls.xml" --out /conf/config.xml \
+    --cert "${PKI}/sbc.test.crt" --key "${PKI}/sbc.test.key" --ca "${PKI}/ca.crt" || fail "tls_config.py"
+cp "${SRC}/work/render/tls/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+rm -rf /usr/local/etc/kamailio/sbc-policy
+cp -R "${SRC}/work/render/tls/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
+printf 'SBC_TLS="1"\nSBC_TLS_CERT="sbccert"\nSBC_TLS_PORT="5071"\n' >> /usr/local/etc/sbc/sbc.conf
+ifconfig lo0 alias 198.51.100.6/32
+ifconfig lo0 alias 198.51.100.8/32
+"${SBC}" start || fail "sbc.sh start with TLS"
+sleep 2
+STATUS="$("${SBC}" status)"
+[ "${STATUS}" = "sbc is running" ] || fail "status with TLS: ${STATUS}"
+ls -l /usr/local/etc/kamailio/tls /usr/local/etc/kamailio/tls/ca | head -n 12
+grep -qx '#!define SBC_TLS' /usr/local/etc/kamailio/sbc-local.cfg || fail "setup.sh did not turn TLS on"
+[ "$(stat -f '%Su:%Sg %Lp' /usr/local/etc/kamailio/tls/server.key)" = "root:kamailio 640" ] ||
+    fail "server.key is not root:kamailio 0640"
+sockstat -l -P tcp | grep kamailio | grep -q '127.0.0.1:5071' || fail "no Kamailio TLS listener on 127.0.0.1:5071"
+if sockstat -l -P tcp | grep kamailio | grep -q '127.0.0.3:5071'; then
+    fail "Kamailio listens for TLS on the internal interface"
+fi
+NAMECHECK=0
+grep -qx '#!define SBC_TLS_NAMECHECK' /usr/local/etc/kamailio/sbc-local.cfg && NAMECHECK=1
+"${PY}" "${SRC}/tests/sip_responder.py" --cert="${PKI}/carrier.test.crt" --key="${PKI}/carrier.test.key" \
+    pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060 carrier-tcp=198.51.100.6:5060 \
+    tls:carrier-tls=198.51.100.8:5062 > /tmp/sip_responder.log 2>&1 &
+RESPONDER_PID=$!
+sleep 1
+TLSP="--tls --tls-ca ${PKI}/ca.crt --tls-name sbc.test"
+# shellcheck disable=SC2086 # TLSP is several options
+probe --host 127.0.0.1 --port 5071 ${TLSP} --method OPTIONS --expect 200 || fail "OPTIONS over TLS"
+probe --host 127.0.0.1 --port 5071 --tls --tls-ca "${PKI}/ca.crt" --tls-name wrong.test --method OPTIONS \
+    --expect tls-fail || fail "a TLS client accepted the SBC certificate for another name"
+# shellcheck disable=SC2086
+OUT="$(probe --host 127.0.0.1 --port 5071 ${TLSP} --method REGISTER --expect 200 --show contact \
+    --contact '<sip:1011@10.0.0.21:5061;transport=tls>')" || fail "REGISTER over TLS: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -qF 'Contact: <sip:1011@10.0.0.21:5061;transport=tls>' || fail "TLS phone did not get its Contact back"
+grep -qE 'stored Contact: <sip:1011@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~3;sbco=10.0.0.21~5061;sbct=tls>' /tmp/sip_responder.log ||
+    fail "TLS Contact not stored with alias proto 3 and sbct=tls"
+# shellcheck disable=SC2086
+OUT="$(probe --host 127.0.0.1 --port 5071 ${TLSP} --method REGISTER --expect 200 --show contact \
+    --contact '<sips:1012@10.0.0.22:5061>')" || fail "sips: REGISTER over TLS: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -qF 'Contact: <sips:1012@10.0.0.22:5061>' || fail "the sips: phone did not get its Contact back"
+grep -qE 'stored Contact: <sip:1012@127.0.0.3:5070;alias=127.0.0.1~[0-9]+~3;sbco=10.0.0.22~5061;sbcs=1' /tmp/sip_responder.log ||
+    fail "sips: Contact not stored as sip: with sbcs=1"
+probe --host 127.0.0.1 --port 5070 --method REGISTER --contact '<sips:1013@10.0.0.23>' --expect 400 ||
+    fail "a sips: Contact over UDP was accepted"
+probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sips:1001@127.0.0.1:5070' --expect 416 ||
+    fail "a sips: request over UDP was not refused with 416"
+for P in RTP/SAVP RTP/SAVPF UDP/TLS/RTP/SAVP; do
+    probe --host 127.0.0.1 --port 5070 --method INVITE --sdp phone --sdp-proto "${P}" --expect 488 ||
+        fail "an SRTP-only ${P} offer from the WAN was not refused with 488"
+done
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.5' \
+    --sdp pbx --sdp-proto RTP/SAVPF --expect 488 || fail "an SRTP-only offer from the PBX was not refused with 488"
+OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
+    --expect 486)" || fail "PBX INVITE to the TCP trunk: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'carrier-tcp over TCP from 127.0.0.1:' || fail "the TCP trunk call did not go over TCP from the external address"
+OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.8:5062' \
+    --expect 486)" || fail "PBX INVITE to the TLS trunk with the check off: ${OUT}"
+echo "${OUT}"
+echo "${OUT}" | grep -q 'carrier-tls over TLS from 127.0.0.1:' || fail "the TLS trunk call did not go over TLS from the external address"
+if [ "${NAMECHECK}" = 0 ]; then
+    probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@sip.tls.example.net' \
+        --expect 503 || fail "a TLS trunk with the check on was not refused while the name check is unavailable"
+else
+    echo "note: this Kamailio has the name check; trunk C (no DNS here) is not called"
+fi
+echo ">>> TLS certificate reload (I-SEC-12 in CI; ADR-SBC-0021 D-5)"
+TR="$("${SCRIPTS}/tls.py" reload)"
+[ "${TR}" = "unchanged" ] || fail "tls.py reload with nothing new: ${TR}"
+sbc_cert sbc.test
+"${PY}" "${SRC}/tests/tls_config.py" --fixture "${SRC}/tests/fixtures/config/tls.xml" --out /conf/config.xml \
+    --cert "${PKI}/sbc.test.crt" --key "${PKI}/sbc.test.key" --ca "${PKI}/ca.crt" || fail "tls_config.py renewal"
+TR="$("${SCRIPTS}/tls.py" reload)"
+[ "${TR}" = "reloaded" ] || fail "tls.py reload of a renewed certificate: ${TR}"
+SERIAL="$(openssl x509 -noout -serial -in "${PKI}/sbc.test.crt" | cut -d= -f2)"
+echo | openssl s_client -connect 127.0.0.1:5071 -servername sbc.test 2>/dev/null |
+    openssl x509 -noout -serial | grep -qi "${SERIAL}" || fail "Kamailio still serves the old certificate after tls.reload"
+rs status | grep -qF '"stale": false' || fail "a reloaded certificate marked Kamailio stale"
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+"${SBC}" stop
+
 echo ">>> Disabled: nothing starts"
 sed -i '' 's/^SBC_ENABLED="1"/SBC_ENABLED="0"/' /usr/local/etc/sbc/sbc.conf
 "${SBC}" start

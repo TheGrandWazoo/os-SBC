@@ -164,9 +164,9 @@ threats:
     title: "Eavesdropping on signalling"
     mitigation: "SIP over TLS on the WAN side (ADR-SBC-0021): TLS 1.2 or later for phones and trunks; a TLS trunk's certificate is checked for chain and host name unless turned off per trunk. Plain SIP stays available, so only sites and phones that move to TLS are covered."
     requirements: [FR-SBC-SEC-0005]
-    tests: [I-SEC-3, I-SEC-12, I-SEC-13, I-SEC-14]
+    tests: [I-SEC-3, I-SEC-12, I-SEC-13, I-SEC-14, T-TLS-3, T-CFG-7]
     residual: high
-    note: "Same as today's plain-UDP setups until TLS ships (#105). With TLS in use, medium: media is still RTP in clear (SRTP in the parking lot), plain SIP stays open, and a trunk with its check turned off can be impersonated."
+    note: "High while a site uses plain SIP, which stays the default. Built in #105, tested in CI and local runs, with the lab tests to follow. With TLS in use, medium: media is still RTP in clear (SRTP in the parking lot), plain SIP stays open, and a trunk with its check turned off can be impersonated. A trunk with the check on is never called unchecked: without the name check in Kamailio it gets 503."
 
   # B2: RTP relay range
   - id: THR-SBC-0010

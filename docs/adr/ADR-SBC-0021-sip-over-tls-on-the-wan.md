@@ -2,7 +2,7 @@
 id: ADR-SBC-0021
 title: "Offer SIP over TLS on the WAN, with checked carrier certificates and SRTP-only offers refused"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-12-28
 deciders: [Kevin Adams]
 supersedes: []
@@ -20,6 +20,18 @@ related: [FR-SBC-SEC-0005, FR-SBC-NET-0002, THR-SBC-0009, RES-SBC-0011, ADR-SBC-
 > carry the fix upstream has merged until a release has it. TLS 1.2 is the
 > minimum. The PBX side stays plain UDP. An offer that has only SRTP audio
 > is refused with 488, because SRTP is still out of scope.
+
+**Accepted 2026-12-28** with Kevin's decisions on #105, on merging the
+design (#170). The implementation differs in five places, and the decisions
+below say so:
+
+- the carrier CA bundle is a hashed directory (`ca_path`), not `ca_list`
+  (D-3);
+- the certificate is read from config.xml by `tls.py` (D-4);
+- the trunk profile is chosen with `$xavp(tls[0]=>server_id)` (D-7);
+- a `sips:` request over UDP or TCP gets 416 (D-6);
+- a TLS trunk with the check on gets 503 while Kamailio has no name check
+  (D-8).
 
 ## Context
 
@@ -117,6 +129,14 @@ are refused.** The items are D-1 to D-10, in order.
        `verify_server_name` all on;
      - `ca_list = /usr/local/etc/ssl/cert.pem`.
 
+       *As built:* `ca_path` points to `tls/ca/`, a hashed directory that
+       `tls.py` builds from that bundle (one file per CA, named by subject
+       hash). Loading the bundle with `ca_list` took about 40 MB of shared
+       memory per profile, so Kamailio's default 64 MB ran out at two or
+       three profiles. With `ca_path`, 21 profiles used 23 MB. `tls.py`
+       keeps a digest of the bundle and rebuilds the directory only when
+       the bundle changes.
+
      A connection that matches no trunk profile therefore fails closed.
    - **One `[client:any]` per TLS trunk:** `server_id` is the trunk's model
      UUID and `server_name` its address. With the trunk's check off,
@@ -137,6 +157,12 @@ are refused.** The items are D-1 to D-10, in order.
    `sbc-local.cfg`, and the listener and module stay off. Plain SIP and
    calls keep working. A certificate that expires within 14 days logs a
    warning once a day.
+
+   *As built:* `tls.py` reads the certificate, its key and its CA chain
+   (through `caref`) straight from `/conf/config.xml`, where System > Trust
+   keeps them base64-encoded. This is the data `Store::getCertificate()`
+   reads, without starting PHP at every start. It writes `server.pem`
+   (certificate, then chain), `server.key` and `tls.cfg`.
 5. **Renewal without dropping calls.** A configd action, `sbc reload_tls`
    (described as "Reload SBC TLS certificate"), re-exports and checks the
    certificate, and runs `tls.reload` only if the files changed.
@@ -168,6 +194,9 @@ are refused.** The items are D-1 to D-10, in order.
    - `enable_double_rr` (already on) records both sockets, so the
      transport change from TLS to UDP is routed correctly within the
      dialog.
+   - *As built:* a request whose R-URI is `sips:` is accepted only over
+     TLS, and goes to the PBX as `sip:`. Over UDP or TCP it gets `416 sips:
+     needs TLS` (RFC 5630 says a `sips:` request must not leave TLS).
 7. **Trunk transport.** Two new trunk fields:
    - `transport`: UDP (default), TCP or TLS;
    - `tls_verify`, default on, shown only for TLS. The page warns when it
@@ -188,6 +217,11 @@ are refused.** The items are D-1 to D-10, in order.
 
    Two TLS trunks on the same address and port would share one connection
    and one check, so validation refuses them.
+
+   *As built:* the trunk's profile is chosen with
+   `$xavp(tls[0]=>server_id)` (the module's `xavp_cfg`), next to
+   `$xavp(tls=>server_name)`, rather than `tls_set_connect_server_id()`.
+   This has the same effect, and both values are set in one place.
 8. **Host-name check: carry the upstream fix.**
    - The deps build adds f9ef0dd, adapted to the port's Kamailio, as an
      extra patch on `net/kamailio`. The published source (GPL) includes the
@@ -201,6 +235,13 @@ are refused.** The items are D-1 to D-10, in order.
    - A trunk given by IP address is checked against the certificate's IP
      entries. Carriers usually issue certificates for names only, so the
      help text says to give a TLS trunk by host name.
+   - *As built:* the patch is `deps/patches/net/kamailio/patch-sbc-tls-verify-server-name`,
+     copied into the port's `files/` by the deps build, which adds 100 to
+     `PORTREVISION`. `tls.py` looks for `verify_server_name` in `tls.so`.
+     Without it (a stock Kamailio), the TLS listener and trunks with the
+     check off still work. A trunk with the check on is refused with
+     `503 TLS certificate check unavailable`, and logged, so it is never
+     called unchecked.
 9. **Firewall.** With automatic rules on and TLS on,
    `sbc_firewall_rules()` adds a pass rule on the external interface: TCP
    to `tls_port`.
@@ -257,9 +298,11 @@ are refused.** The items are D-1 to D-10, in order.
 - **New failure modes, made visible:**
   - an expired or bad certificate turns TLS off with a log line rather
     than stopping the SBC;
-  - a carrier certificate that fails the check fails the call (the TLS
-    connection is refused, so the PBX gets an error reply), and Kamailio
-    logs the TLS error. The lab confirms the exact reply code;
+  - a carrier certificate that fails the check fails the call, and
+    Kamailio logs the TLS error (`certificate verify failed`). In local
+    runs the PBX got no reply at once; its INVITE timed out with 408 after
+    about 32 seconds. The lab checks this against a real carrier;
+  - a TLS trunk while TLS is off gets `503 TLS unavailable`;
   - an SRTP-only offer gets a 488 with a reason.
 - **HA (#108):** config sync carries the trust store and settings. Each
   node exports its own copy at start.

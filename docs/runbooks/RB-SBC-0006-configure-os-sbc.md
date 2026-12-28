@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-28
 owners: [Kevin Adams]
-related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011]
+related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011, ADR-SBC-0021]
 ---
 
 # RB-SBC-0006: Configure os-sbc: every setting, where it is and what it does
@@ -34,7 +34,7 @@ flowchart LR
     M --> T["Trunks<br/>(opens the Trunks tab)"]
     M --> L["Live calls"]
     M --> F["Log File"]
-    S --> G["General<br/>Enable, Network, PBX, Media relay"]
+    S --> G["General<br/>Enable, Network, SIP over TLS,<br/>PBX, Media relay"]
     S --> TR["Trunks<br/>one dialog per carrier"]
     S --> SE["Security<br/>Brute-force protection, Flood and scanners,<br/>Remote phones, Alert thresholds"]
     S --> D["Dialling<br/>Numbering, Emergency"]
@@ -63,7 +63,15 @@ every restart clear all bans.
 | **Internal interface** | Where the PBX sits, usually LAN. The PBX is never exposed on the external interface. |
 | **Advertised external address** *(advanced)* | Only when this firewall sits behind another router (double NAT): the public IPv4 address that router uses. Kamailio and rtpproxy put it in SIP and SDP instead of the external interface's own address. Leave it empty otherwise. |
 | **SIP port** *(advanced)* | The SIP port on both interfaces. 5060 is the standard. |
-| **Automatic firewall rules** | Lets SIP (UDP and TCP) and the media range in on the external interface while the SBC is enabled. The rules show under Firewall > Rules as automatic rules, after your own rules, so a block rule of yours still wins. **Warning:** with this off, nothing reaches the SBC from the internet until you write rules of your own. Turn it off only to write stricter rules, for example to allow only your carriers and known phone networks. |
+| **Automatic firewall rules** | Lets SIP (UDP and TCP), the TLS port while TLS is on, and the media range in on the external interface while the SBC is enabled. The rules show under Firewall > Rules as automatic rules, after your own rules, so a block rule of yours still wins. **Warning:** with this off, nothing reaches the SBC from the internet until you write rules of your own. Turn it off only to write stricter rules, for example to allow only your carriers and known phone networks. |
+
+**SIP over TLS**
+
+| Setting | What it does |
+|---|---|
+| **Enable TLS** | Adds a TLS listener on the external interface, next to plain SIP. Remote phones can then register and call over TLS, and trunks can use TLS. The PBX side stays plain SIP. Off by default. |
+| **Certificate** | The SBC's certificate, from **System > Trust > Certificates**, with its private key. Phones and carriers check it, so use one for a name they reach the SBC by (for example from the ACME client), or one from a CA your phones trust. Required while TLS is on. See *Certificates for TLS* below. |
+| **TLS port** *(advanced)* | The TLS port on the external interface, 5061 by default. It must differ from the SIP port and the PBX trunk port, and lie outside both media ranges. |
 
 **PBX**
 
@@ -88,7 +96,9 @@ enabled is kept but takes no calls.
 | Setting | What it does |
 |---|---|
 | **Description** | A name for the trunk, such as the carrier's name. Alerts and the live page use it. |
-| **Address**, **Port** | The carrier's SIP server, an IPv4 address or a hostname, and its port (usually 5060). The PBX's outbound calls for this trunk go here. Outbound calls the PBX addresses to the SBC itself go to the first enabled trunk. |
+| **Address**, **Port** | The carrier's SIP server, an IPv4 address or a hostname, and its port. An empty port means 5060, or 5061 for TLS. The PBX's outbound calls for this trunk go here. Outbound calls the PBX addresses to the SBC itself go to the first enabled trunk. For TLS, give the hostname the carrier's certificate is issued for: the SBC checks the certificate against it. |
+| **Transport** | UDP (the default), TCP or TLS: how the SBC sends this carrier the PBX's calls. TLS needs **Enable TLS** on in General. Calls from the carrier are recognised by their source address whatever transport they use. |
+| **Check certificate** *(advanced, TLS only)* | On by default: the carrier's certificate must come from a trusted CA and match the trunk's address, or the call fails. **Warning:** turn it off only for a lab or a carrier that gives you no usable certificate; anyone in the path could then pose as the carrier. |
 | **Inbound networks** | The addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from them are carrier calls; everything else is treated as a phone. Required when the address is a hostname (the SBC never trusts DNS for this). Otherwise the address itself is used. Carriers often send from addresses other than the one you dial: add their published signalling ranges. |
 | **Media networks** *(advanced)* | Leave empty unless the carrier sends call audio from servers its SDP doesn't name, which shows as calls with no inbound audio from that carrier. List every network it sends audio from, as narrow as the carrier documents; wider than /16 is refused. This trunk's calls then use the carrier media range, which only these networks can reach, and the relay follows the first audio it gets from them. A host inside these networks could take a call's audio, so never list a cloud provider's whole block. |
 | **Concurrent outbound calls** | The most calls from the PBX to this carrier at once, ringing calls included. A call over the limit gets 503, so a PBX with a second route can try it. Emergency calls are never refused. |
@@ -150,6 +160,50 @@ enabled is kept but takes no calls.
 To have alerts emailed or sent to syslog, see
 [RB-SBC-0005](RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md).
 
+### 5. Certificates for TLS
+
+TLS works in both directions, with a different certificate for each:
+
+- **Inbound** (phones, and carriers that connect to the SBC): the SBC
+  shows the certificate chosen in General. The SBC sends its CA chain with
+  it, taken from the certificate's issuer under **System > Trust >
+  Authorities**. Phones must trust the CA that issued it.
+- **Outbound** (the SBC calling a TLS trunk): the carrier shows its
+  certificate, and the SBC checks it against the firewall's CA bundle. That
+  bundle holds the usual public CAs, plus every CA added under **System >
+  Trust > Authorities**.
+
+```mermaid
+flowchart LR
+    phone["Remote phone"] -- "checks the SBC's certificate<br/>(needs its CA)" --> sbc["SBC TLS listener"]
+    sbc -- "checks the carrier's certificate<br/>(firewall CA bundle + name)" --> carrier["TLS trunk"]
+    trust["System > Trust"] -- "certificate + chain" --> sbc
+    trust -- "Authorities, in the CA bundle" --> sbc
+```
+
+- **A certificate from the ACME client** (Let's Encrypt and others): in
+  **Services > ACME Client > Automations**, add an automation that runs the
+  system command **Reload SBC TLS certificate**, and attach it to the
+  certificate. A renewal then reaches the SBC within seconds, with calls
+  and open connections kept. Without the automation, an hourly job picks
+  the renewal up.
+- **A certificate replaced by hand** in System > Trust is picked up within
+  the hour, or at once with `configctl sbc reload_tls`.
+- **A privately issued SBC certificate** (your own CA, or self-signed):
+  load that CA onto every TLS phone, or the phones refuse the connection.
+- **A carrier with a private or self-signed CA:** add the carrier's CA
+  under **System > Trust > Authorities**. The SBC trusts it within the hour,
+  or at once with `configctl sbc reload_tls`. The firewall then trusts that
+  CA everywhere, so add only CAs you get from the carrier itself.
+- **A carrier that doesn't send its intermediate certificate:** add the
+  intermediate under **System > Trust > Authorities** and turn on **Store
+  intermediate certificates** in **System > Trust > Settings**. Otherwise
+  OPNsense leaves intermediates out of the CA bundle.
+- **An expired or broken SBC certificate** turns TLS off, with an
+  `os-sbc: TLS ...` line in the log naming the certificate and the reason.
+  Plain SIP and calls keep working. A certificate that expires within 14
+  days logs a warning once a day.
+
 ## If something goes wrong
 
 - **Apply does nothing and the page jumps to another tab:** a field on
@@ -168,6 +222,14 @@ To have alerts emailed or sent to syslog, see
   shows no blocked UDP to the carrier media range. Audio from an address
   outside the media networks is blocked by design: add that network if the
   carrier documents it.
+
+- **TLS phones or trunks fail after turning TLS on:** look in the log for
+  a line starting `os-sbc: TLS`. It says whether the certificate was
+  refused (TLS is then off), or a trunk was refused. A trunk with
+  **Check certificate** on gets `503 TLS certificate check unavailable`
+  while the SBC's Kamailio can't check certificate names. More in
+  [RB-SBC-0004](RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md), *If something
+  goes wrong*.
 
 ## Afterwards
 

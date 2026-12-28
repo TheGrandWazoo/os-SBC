@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-21
 owners: [Kevin Adams]
-related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018, ADR-SBC-0021, RB-SBC-0006]
 ---
 
 # RB-SBC-0004: Set up the PBX behind os-sbc
@@ -140,6 +140,14 @@ qualify_frequency=60
 "NAT" option for these extensions, so the stored Contact stays as the SBC
 wrote it. Keep the PBX's own NAT handling off for traffic from the SBC: the
 SBC is on the LAN and does the NAT work.
+
+**Phones over TLS** need nothing more on the PBX: the SBC takes TLS on
+its external address (when **Enable TLS** is on, RB-SBC-0006) and talks
+plain SIP to the PBX, as for any other phone. On the phone, set the
+transport to TLS, the port to the SBC's TLS port (5061), and the server
+to the name on the SBC's certificate. Turn on its keepalives: the SBC can
+only reach it over the connection the phone keeps open. Set media
+encryption (SRTP) to off or optional. An SRTP-only call gets 488.
 
 **If your remote phones only work from known places** (offices, staff with
 fixed home addresses), list those public addresses or networks under
@@ -371,8 +379,44 @@ anything on the PBX for that. Two things remain the PBX's:
   `.lan`, `.internal` or `.home.arpa`) with its own external address. If
   the carrier wants its own domain there, set that domain as the trunk's
   From domain on the PBX. The SBC leaves public domains alone.
-- **A REGISTER gets 400 "Only sip: Contacts are supported":** the phone uses
-  `sips:` (TLS), which comes with FR-SBC-SEC-0005.
+- **A REGISTER gets 400 "Only sip: Contacts, or sips: over TLS, are
+  supported":** the phone sends a `sips:` Contact over UDP or TCP. Set the
+  phone's transport to TLS and its port to the SBC's TLS port (5061), or
+  use a `sip:` account.
+- **A call gets 416 "sips: needs TLS":** a `sips:` address was called over
+  UDP or TCP. `sips:` means the whole path is TLS, so the SBC accepts it
+  only over TLS.
+- **A TLS phone registers, but calls to it fail, or it stops
+  ringing after a while:** the SBC can reach a TLS phone only over the
+  connection the phone opened, and NAT routers close idle connections.
+  Turn on the phone's keepalives (often called *TCP keep-alive* or *SIP
+  keep-alive*, every 30 to 60 seconds), or shorten its registration
+  interval. The SBC keeps a connection for an hour after the last message.
+- **A TLS phone can't connect at all:** the phone doesn't trust the SBC's
+  certificate, or the name it uses doesn't match it. Use the name on the
+  certificate as the phone's server address, or load the certificate's CA
+  onto the phone (RB-SBC-0006, *Certificates for TLS*). If the SBC's log
+  has a line starting `os-sbc: TLS` saying the listener is off, the SBC's
+  certificate was refused; fix it in System > Trust.
+- **Calls on a TLS trunk fail with 503 "TLS certificate check
+  unavailable":** the trunk's **Check certificate** is on, and the SBC's
+  Kamailio can't check certificate names (an os-sbc build without the name
+  check). Update os-sbc. Turning the check off works too, but then anyone
+  in the path can pose as the carrier.
+- **Calls on a TLS trunk fail with 503 "TLS unavailable":** TLS is off,
+  either in General or because the SBC's certificate was refused (see the
+  `os-sbc: TLS` log line).
+- **Calls on a TLS trunk time out with 408 and the SBC's log shows
+  `certificate verify failed`:** the carrier's certificate isn't trusted
+  or doesn't match the trunk's address. Give the trunk the hostname the
+  carrier's certificate names. For a carrier with a private CA, or one
+  that doesn't send its intermediate, see RB-SBC-0006, *Certificates for
+  TLS*.
+- **A call gets 488 "SRTP not supported":** the phone, carrier or PBX
+  offered encrypted media (SRTP) only, which the SBC doesn't relay yet.
+  Set media encryption to *optional* or *off* on that device (on FreePBX,
+  the extension's or trunk's *Media Encryption* to none). TLS still
+  protects the signalling.
 - **Carrier calls connect but have no audio, or audio stops after answer:**
   check that the carrier's signalling source is in the trunk's inbound
   networks (or is the trunk address). Media from a trunk follows the
