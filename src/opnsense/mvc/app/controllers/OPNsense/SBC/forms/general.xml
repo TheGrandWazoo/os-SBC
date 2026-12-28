@@ -3,7 +3,7 @@
         <id>sbc.general.enabled</id>
         <label>Enable</label>
         <type>checkbox</type>
-        <help>Start Kamailio and rtpproxy, and start them at boot. Carrier calls, and remote phones' registrations and calls, go to the PBX; the PBX's outbound calls go to your trunks.</help>
+        <help>Start Kamailio and rtpproxy now and at boot. Carrier calls and remote phones then reach the PBX through the SBC, and the PBX calls out through your trunks.</help>
     </field>
     <field>
         <type>header</type>
@@ -25,121 +25,21 @@
         <id>sbc.general.advertised_address</id>
         <label>Advertised external address</label>
         <type>text</type>
-        <help>Only when this firewall sits behind another router (double NAT): the public IPv4 address that router uses. Kamailio and rtpproxy put it in SIP and SDP instead of the external interface's own address. Leave empty otherwise.</help>
+        <advanced>true</advanced>
+        <help>Only when this firewall sits behind another router (double NAT): that router's public IPv4 address, which SIP and SDP then carry. Leave empty otherwise.</help>
     </field>
     <field>
         <id>sbc.general.sip_port</id>
         <label>SIP port</label>
         <type>text</type>
-        <help>Port for SIP signalling on both interfaces. 5060 is the standard.</help>
-    </field>
-    <field>
-        <type>header</type>
-        <label>Media relay</label>
-    </field>
-    <field>
-        <id>sbc.general.rtp_port_min</id>
-        <label>First media port</label>
-        <type>text</type>
-        <help>Start of the UDP range used to relay call audio. Each call takes a pair of ports only while it is up (ADR-SBC-0003).</help>
-    </field>
-    <field>
-        <id>sbc.general.rtp_port_max</id>
-        <label>Last media port</label>
-        <type>text</type>
-        <help>End of the media range. Two ports per call: 10000 to 20000 allows about 5000 calls.</help>
+        <advanced>true</advanced>
+        <help>SIP port on both interfaces. 5060 is the standard.</help>
     </field>
     <field>
         <id>sbc.general.firewall_rules</id>
         <label>Automatic firewall rules</label>
         <type>checkbox</type>
-        <help>Let SIP and the media range in on the external interface while the SBC is enabled. The rules are listed under Firewall > Rules as automatic rules. Turn this off to write your own, for example to allow only your carriers and known phone networks.</help>
-    </field>
-    <field>
-        <type>header</type>
-        <label>Outbound calls</label>
-    </field>
-    <field>
-        <id>sbc.general.numbering_plan</id>
-        <label>Numbering plan</label>
-        <type>dropdown</type>
-        <help>How dialled numbers are read. North American sorts them into domestic, toll-free, international, premium and service numbers; each trunk's settings say which pass. Other passes only each trunk's allowed prefixes.</help>
-    </field>
-    <field>
-        <id>sbc.general.emergency_numbers</id>
-        <label>Emergency numbers</label>
-        <type>select_multiple</type>
-        <style>tokenize</style>
-        <allownew>true</allownew>
-        <help>Numbers that always reach the carrier, whatever the limits, the kill switch and the destination settings say. With the North American plan, 1 or +1 in front also counts, so 911, 1911 and +1911 all pass; 9115551234 does not. 933 is the US emergency address test number.</help>
-    </field>
-    <field>
-        <id>sbc.general.emergency_alert</id>
-        <label>Alert on every emergency call</label>
-        <type>checkbox</type>
-        <help>Log an os-sbc ALERT line for each emergency call, so the alert email or syslog tells someone on site that help was called. Kari's Law requires that notification from the phone system.</help>
-    </field>
-    <field>
-        <type>header</type>
-        <label>Security</label>
-    </field>
-    <field>
-        <id>sbc.security.auth_fail_limit</id>
-        <label>Failed logins before a ban</label>
-        <type>text</type>
-        <help>Ban an internet address after this many wrong passwords, as reported by the PBX. The PBX only sees the SBC's address, so it cannot ban attackers itself. Your carriers are never banned. A phone's first login challenge does not count.</help>
-    </field>
-    <field>
-        <id>sbc.security.auth_fail_window</id>
-        <label>Counting window (minutes)</label>
-        <type>text</type>
-        <help>Failures are counted from the first one for this many minutes, then the count starts again.</help>
-    </field>
-    <field>
-        <id>sbc.security.ban_time</id>
-        <label>Ban time (minutes)</label>
-        <type>text</type>
-        <help>How long a banned address gets no answer at all. Bans are cleared when the SBC restarts, including on Apply.</help>
-    </field>
-    <field>
-        <id>sbc.security.ban_burst</id>
-        <label>Ban-burst alert</label>
-        <type>text</type>
-        <help>Log an "os-sbc ALERT ban-burst" line when this many addresses are banned within 10 minutes.</help>
-    </field>
-    <field>
-        <id>sbc.security.auth_burst</id>
-        <label>Login-failure alert</label>
-        <type>text</type>
-        <help>Log an "os-sbc ALERT auth-burst" line when this many wrong passwords arrive within 10 minutes from all addresses together: a guessing attack spread over many addresses stays under each one's ban limit.</help>
-    </field>
-    <field>
-        <id>sbc.security.flood_limit</id>
-        <label>Flood limit (requests a second)</label>
-        <type>text</type>
-        <help>Ban an internet address that sends more SIP requests than this, for the ban time above. The limit is approximate: up to three times this many may pass first. One phone sends a few a second at most; scanners send hundreds. Your carriers and the remote-phone networks below are never flood-banned.</help>
-    </field>
-    <field>
-        <id>sbc.security.scanner_drop</id>
-        <label>Drop SIP scanners</label>
-        <type>checkbox</type>
-        <help>Give no answer at all to requests from known SIP scanners, recognised by the User-Agents below. Scanners learn nothing, not even that a SIP service is here. The address is not banned.</help>
-    </field>
-    <field>
-        <id>sbc.security.scanner_agents</id>
-        <label>Scanner User-Agents</label>
-        <type>select_multiple</type>
-        <style>tokenize</style>
-        <allownew>true</allownew>
-        <help>A request whose User-Agent contains any of these, in any letter case, is dropped while Drop SIP scanners is on. If one of your phones matches, remove that entry.</help>
-    </field>
-    <field>
-        <id>sbc.security.phone_networks</id>
-        <label>Remote-phone networks</label>
-        <type>select_multiple</type>
-        <style>tokenize</style>
-        <allownew>true</allownew>
-        <help>Optional: the only internet addresses or networks remote phones may use, such as your offices' public addresses. Anything else that is not one of your carriers gets no answer. These networks are never flood-banned, but wrong passwords still ban them. Leave empty to let phones in from anywhere.</help>
+        <help>Let SIP and the media range in on the external interface while the SBC is enabled. Warning: turned off, nothing reaches the SBC from the internet until you write rules of your own.</help>
     </field>
     <field>
         <type>header</type>
@@ -149,18 +49,39 @@
         <id>sbc.pbx.address</id>
         <label>PBX address</label>
         <type>text</type>
-        <help>IPv4 address of the PBX on the internal network. Registrations and calls from the internet are sent here, and only this address may use the SBC from the internal network; the PBX stays the registrar (ADR-SBC-0008). Required when the SBC is enabled.</help>
+        <help>IPv4 address of the PBX on the internal network, required. Calls and registrations from the internet go here, and only this address may use the SBC from the inside.</help>
     </field>
     <field>
         <id>sbc.pbx.port</id>
         <label>PBX phone port</label>
         <type>text</type>
+        <advanced>true</advanced>
         <help>SIP port the PBX uses for phones. Remote phones' registrations and calls arrive here.</help>
     </field>
     <field>
         <id>sbc.pbx.trunk_port</id>
         <label>PBX trunk port</label>
         <type>text</type>
-        <help>Optional: a separate SIP port on the PBX for calls from your carriers, so the PBX can tell carrier calls from phone calls even though both now come from the SBC. The SBC sends carrier calls from this same port on its internal address, so on the PBX match the carrier by the SBC's internal address and this port. The PBX should also send its outbound carrier calls to the SBC on this port. Leave empty to use the phone port.</help>
+        <advanced>true</advanced>
+        <help>Optional: a separate PBX port for carrier calls, which the SBC also sends them from, so the PBX can tell them from phone calls. Leave empty to use the phone port.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Media relay</label>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>sbc.general.rtp_port_min</id>
+        <label>First media port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Start of the UDP range that relays call audio. Each call holds its ports only while it is up.</help>
+    </field>
+    <field>
+        <id>sbc.general.rtp_port_max</id>
+        <label>Last media port</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>End of the media range. Two ports per call: 10000 to 20000 allows about 5000 calls.</help>
     </field>
 </form>

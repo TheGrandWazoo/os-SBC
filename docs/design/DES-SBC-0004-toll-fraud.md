@@ -497,19 +497,22 @@ kill switch is on.
 
 ## 10. Settings summary
 
+Tabs of Services > SBC > Settings since #153 (RB-SBC-0006); *(advanced)*
+fields show in advanced mode only.
+
 | Where | Setting | Default |
 |---|---|---|
-| General | Numbering plan | North American |
-| General | Emergency numbers | `911, 933` |
-| General | Alert on every emergency call | on |
-| General | Block outbound calls (kill switch) | off |
-| Security | Ban-burst alert (bans in 10 minutes) | 5 |
-| Security | Authentication-burst alert (failures in 10 minutes) | 20 |
+| Dialling | Numbering plan | North American |
+| Dialling | Emergency numbers | `911, 933` |
+| Dialling | Alert on every emergency call | on |
+| Buttons on Settings and Live calls | Block outbound calls (kill switch) | off |
+| Security | Alert at this many bans in 10 minutes *(advanced)* | 5 |
+| Security | Alert at this many wrong passwords in 10 minutes *(advanced)* | 20 |
 | Trunk | Concurrent outbound calls | 10 |
 | Trunk | New outbound calls per hour | 60 |
-| Trunk | Warn at percent | 80 |
+| Trunk | Warn at this share of a limit (%) *(advanced)* | 80 |
 | Trunk | Allow international | off |
-| Trunk | Allow premium rate | off |
+| Trunk | Allow premium rate *(advanced)* | off |
 | Trunk | Allowed prefixes / Denied prefixes | empty |
 | Trunk | Outside business hours (off, alert, refuse) | off |
 | Trunk | Business days / start / end | Monday to Friday, 08:00 to 18:00 |

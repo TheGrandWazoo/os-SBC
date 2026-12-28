@@ -5,7 +5,7 @@ kind: architecture
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, PRD-SBC-0001, DES-SBC-0001, DES-SBC-0004]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, PRD-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0006, RES-SBC-0011]
 ---
 
 # ARC-SBC-0001: os-SBC architecture overview
@@ -111,6 +111,44 @@ sequenceDiagram
 
 A config that fails `kamailio -c` is not started, and the UI shows the error
 (FR-SBC-SVC-0002).
+
+## Settings UI
+
+One model (`SBC.xml`) behind four tabs and a dialog, laid out in setup
+order (#153, RES-SBC-0011 F-23 to F-28). Every setting is explained in
+RB-SBC-0006.
+
+```mermaid
+flowchart TB
+    subgraph Menu["Services > SBC"]
+        MS["Settings /ui/sbc"]
+        MT["Trunks /ui/sbc#trunks"]
+        ML["Live calls"]
+        MF["Log File"]
+    end
+    MS --> G["General tab, form general.xml<br/>Enable, Network, PBX, Media relay"]
+    MT --> T["Trunks tab: grid + dialogTrunk.xml"]
+    MS --> S["Security tab, form security.xml<br/>Brute-force, Flood and scanners,<br/>Remote phones, Alert thresholds"]
+    MS --> D["Dialling tab, form dialling.xml<br/>Numbering, Emergency"]
+    G & S & D -- "Apply: one POST /api/sbc/settings/set" --> M[("SBC model<br/>general, pbx, security")]
+    T -- "dialog save: *_trunk endpoints" --> M2[("SBC model<br/>trunks")]
+```
+
+- **Tabs follow the URL.** `index.volt` opens the tab named after `#`, so
+  the Trunks menu entry is a link to `/ui/sbc#trunks`, as OPNsense's
+  firmware page does. OPNsense drops the `#...` part before the ACL check,
+  so the entry shows only to users with *Services: SBC*; the read-only
+  *Live calls* ACL never sees it.
+- **One save for three forms.** Apply merges the General, Security and
+  Dialling forms into one request: one validation, one config change. On
+  an error the page shows the first tab that has one. No setting left its
+  model container, so there was no migration.
+- **Advanced mode** hides the fields most sites never change (ports,
+  double-NAT address, counting window, flood limit, scanner list, alert
+  thresholds; in the trunk dialog warn percent and premium). The
+  automatic firewall rules and every emergency setting stay visible.
+- **Help text** is one or two sentences and names no ADR; the detail is
+  in RB-SBC-0006.
 
 ## Live data flow
 

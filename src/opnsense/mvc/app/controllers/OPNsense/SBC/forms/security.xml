@@ -1,0 +1,82 @@
+<form>
+    <field>
+        <type>header</type>
+        <label>Brute-force protection</label>
+    </field>
+    <field>
+        <id>sbc.security.auth_fail_limit</id>
+        <label>Failed logins before a ban</label>
+        <type>text</type>
+        <help>Ban an internet address after this many wrong passwords, as reported by the PBX. Carriers are never banned, and a phone's first login challenge does not count.</help>
+    </field>
+    <field>
+        <id>sbc.security.auth_fail_window</id>
+        <label>Counting window (minutes)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Wrong passwords are counted for this many minutes from the first one, then the count starts again.</help>
+    </field>
+    <field>
+        <id>sbc.security.ban_time</id>
+        <label>Ban time (minutes)</label>
+        <type>text</type>
+        <help>How long a banned address gets no answer at all. Apply and every restart clear all bans.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Flood and scanners</label>
+    </field>
+    <field>
+        <id>sbc.security.flood_limit</id>
+        <label>Flood limit (requests a second)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Ban an internet address that sends more SIP requests a second than this; up to three times as many may pass first. Carriers and remote-phone networks are never flood-banned.</help>
+    </field>
+    <field>
+        <id>sbc.security.scanner_drop</id>
+        <label>Drop SIP scanners</label>
+        <type>checkbox</type>
+        <help>Give no answer at all to known SIP scanners, recognised by their User-Agent. They learn nothing, and are not banned.</help>
+    </field>
+    <field>
+        <id>sbc.security.scanner_agents</id>
+        <label>Scanner User-Agents</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <advanced>true</advanced>
+        <help>A User-Agent containing any of these, in any letter case, is dropped. If one of your phones matches, remove that entry.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Remote phones</label>
+    </field>
+    <field>
+        <id>sbc.security.phone_networks</id>
+        <label>Remote-phone networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Optional: the only internet addresses or networks remote phones may use; anything else that is not a carrier gets no answer. Leave empty to let phones in from anywhere.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Alert thresholds</label>
+        <advanced>true</advanced>
+    </field>
+    <field>
+        <id>sbc.security.ban_burst</id>
+        <label>Alert at this many bans in 10 minutes</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Log an "os-sbc ALERT ban-burst" line when this many addresses are banned within 10 minutes.</help>
+    </field>
+    <field>
+        <id>sbc.security.auth_burst</id>
+        <label>Alert at this many wrong passwords in 10 minutes</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>Counted over all addresses together, to catch a guessing attack spread too thin for any one ban. Logs an "os-sbc ALERT auth-burst" line.</help>
+    </field>
+</form>

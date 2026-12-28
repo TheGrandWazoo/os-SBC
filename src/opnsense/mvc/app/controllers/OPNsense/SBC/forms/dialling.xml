@@ -1,0 +1,30 @@
+<form>
+    <field>
+        <type>header</type>
+        <label>Numbering</label>
+    </field>
+    <field>
+        <id>sbc.general.numbering_plan</id>
+        <label>Numbering plan</label>
+        <type>dropdown</type>
+        <help>How dialled numbers are read. North American sorts them into domestic, toll-free, international, premium and service numbers for each trunk's settings; Other passes only each trunk's allowed prefixes.</help>
+    </field>
+    <field>
+        <type>header</type>
+        <label>Emergency</label>
+    </field>
+    <field>
+        <id>sbc.general.emergency_numbers</id>
+        <label>Emergency numbers</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <help>Numbers that always reach the carrier, whatever the limits, the kill switch and the destination settings say. With the North American plan, 1 or +1 in front also counts (911, 1911, +1911); 933 is the US address test number.</help>
+    </field>
+    <field>
+        <id>sbc.general.emergency_alert</id>
+        <label>Alert on every emergency call</label>
+        <type>checkbox</type>
+        <help>Log an "os-sbc ALERT emergency-call" line for each emergency call, so someone on site learns that help was called (Kari's Law).</help>
+    </field>
+</form>

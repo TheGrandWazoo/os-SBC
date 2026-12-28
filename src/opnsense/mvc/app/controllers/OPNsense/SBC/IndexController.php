@@ -40,7 +40,11 @@ class IndexController extends \OPNsense\Base\IndexController
         $this->view->canBlock = true;
         // And the service endpoints, for Restart now (DES-SBC-0001 2.1).
         $this->view->canRestart = true;
+        // Tabs General, Trunks, Security and Dialling (#153, RES-SBC-0011
+        // F-23 to F-28): three forms on the one settings model.
         $this->view->generalForm = $this->getForm('general');
+        $this->view->securityForm = $this->getForm('security');
+        $this->view->diallingForm = $this->getForm('dialling');
         $this->view->formDialogTrunk = $this->getForm('dialogTrunk');
         $this->view->formGridTrunk = $this->getFormGrid('dialogTrunk');
         $this->view->pick('OPNsense/SBC/index');

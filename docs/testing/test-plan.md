@@ -142,6 +142,16 @@ on #152). FreePBX got `transport-trunk-tcp` and `transport-lan-tcp`
 Step 1 used `pjsip_custom.conf`, not the FreePBX GUI setting, which is
 still untried.
 
+**Settings page** (T-UI-1, I-UI-1, #153): `tests/test_settings_forms.py`
+checks the form layout, and `tests/test_live.py` the Trunks menu entry
+against both ACLs, using a port of OPNsense core's `ACL::urlMatch()`. The
+page itself only renders on OPNsense, so I-UI-1 is a lab check: every tab
+loads its values, Apply saves all three forms and restarts the SBC, a wrong
+value on a hidden tab brings that tab forward with the field marked,
+advanced mode hides and shows the listed fields, **Services > SBC >
+Trunks** opens the Trunks tab (also from the settings page itself), and a
+read-only Live user doesn't see the entry. Screenshots go in the PR.
+
 **Hostile input** (T-CFG-6): `check-templates.sh` renders
 `tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
 every field. The marker must not reach any generated file, each rendered
@@ -356,6 +366,7 @@ tests:
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: T-MON-2, level: template, proves: [FR-SBC-MON-0001, NFR-SBC-0007], title: "live-view helper: hostile From/To values come out trimmed and printable, at most 500 calls; only allow-listed RPC methods can be sent (threats THR-SBC-0018, THR-SBC-0027)"}
   - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page and its API"}
+  - {id: T-UI-1, level: template, proves: [FR-SBC-SVC-0001, FR-SBC-SEC-0010], title: "settings page layout (#153): every setting on exactly one of the General, Security and Dialling forms; the agreed fields advanced, emergency and firewall-rule settings never; help at most two sentences without ADR references; Enable everywhere; the Trunks menu entry passes the settings ACL and not the read-only one (core's urlMatch)"}
   - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match plus the NANP 1 and +1 forms (#150), NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
   - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
@@ -435,6 +446,8 @@ tests:
      pass_when: "no reply to the ACK and no retransmitted 401; the call goes on with the authenticated INVITE; in-dialog requests from the WAN that are not ACKs and don't go to the PBX still get 403 (CI part in check-service.sh with sip_probe --ack-route)"}
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
+  - {id: I-UI-1, level: integration, proves: [FR-SBC-SVC-0001, FR-SBC-SEC-0010], title: "settings page in the lab (#153): four tabs load and save, Apply restarts, an error on a hidden tab brings it forward, advanced mode hides the listed fields, Services > SBC > Trunks opens the Trunks tab, and a read-only Live user doesn't see that entry",
+     pass_when: "every step as listed, with screenshots in the PR"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}
   - {id: I-HA-2, level: integration, proves: [FR-SBC-HA-0002], title: "new calls work after a CARP failover"}
   - {id: I-PKG-1, level: integration, proves: [FR-SBC-PKG-0001], title: "bootstrap os-ksa-repo, plugin appears, install, upgrade"}
