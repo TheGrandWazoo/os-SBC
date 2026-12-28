@@ -28,7 +28,11 @@ turned off). Internet addresses that keep failing the PBX's logins, or that
 flood the SBC with requests, are banned for a while. Known SIP scanners get
 no answer at all, and an optional list of remote-phone networks keeps
 everyone else but your carriers out (settings on the Security tab,
-[DES-SBC-0001](docs/design/DES-SBC-0001-kamailio-routing.md) 4.1). **Services > SBC >
+[DES-SBC-0001](docs/design/DES-SBC-0001-kamailio-routing.md) 4.1). From
+1.0.0-beta.1, one internet address other than a carrier may hold at most 10
+calls at once (**Calls at once from one address**). One more gets 503 and
+an alert, but no ban
+([DES-SBC-0004](docs/design/DES-SBC-0004-toll-fraud.md) section 11). **Services > SBC >
 Live calls** shows the calls in progress, the load and the banned addresses,
 and the dashboard has an SBC widget. **Services > SBC > Log File** has
 Kamailio's and rtpproxy's messages. A read-only access level, "Services:
@@ -68,7 +72,8 @@ Calls the PBX sends to a carrier are checked for toll fraud
 Refusals and warnings are logged as `os-sbc ALERT` lines, which OPNsense's
 Monit can email and remote syslog can forward
 ([RB-SBC-0005](docs/runbooks/RB-SBC-0005-send-sbc-alerts-by-email-or-syslog.md)).
-The live calls page shows each trunk's calls against its limits.
+The live calls page shows each trunk's calls against its limits, and the
+busiest remote-phone addresses against theirs.
 
 **Upgrading:** from 1.0.0-beta.1 on, the SBC restarts itself after an
 upgrade as soon as no calls are up, so the new version takes effect
@@ -86,6 +91,11 @@ left up with no audio until someone hung up.
 site with more than 10 outbound calls at once on a trunk, or more than 60
 an hour, must raise them under Services > SBC > Trunks, or calls over the
 limit get 503.
+
+**Upgrading to 1.0.0-beta.1:** remote phones get a limit of 10 calls at once
+per internet address. Phones behind one office NAT share an address. If
+such an office has more than 10 calls up or ringing at once, raise **Calls
+at once from one address** on the Security tab, or its extra calls get 503.
 
 Kamailio and
 rtpproxy are not in OPNsense's own repository, so the KSA repository carries

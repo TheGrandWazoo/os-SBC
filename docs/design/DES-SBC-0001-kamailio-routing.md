@@ -539,6 +539,9 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 3. **Not a trunk** (a remote phone): allow-list check, `$du` = PBX at the
    phone port. The PBX challenges the INVITE. (#55 sends these to the PBX;
    the allow-list check, #103, runs earlier, in REQINIT: section 4.1.4.)
+   An initial INVITE must also fit under the per-source call limit, 10
+   calls at once by default, or it gets 503 before it becomes a dialog
+   (#106, DES-SBC-0004 section 11).
 4. Strip any `Route` headers the caller pre-loaded. WAN requests are never
    source-routed.
 

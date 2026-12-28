@@ -5,7 +5,7 @@ kind: design
 status: draft
 date: 2026-12-22
 owners: [Kevin Adams]
-delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016]
+delivers: [FR-SBC-SEC-0011, FR-SBC-SEC-0012, FR-SBC-SEC-0013, FR-SBC-SEC-0014, FR-SBC-SEC-0015, FR-SBC-SEC-0016, FR-SBC-SEC-0008]
 related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, PRD-SBC-0001, RES-SBC-0007, RES-SBC-0008, RES-SBC-0011]
 ---
 
@@ -25,7 +25,8 @@ related: [DES-SBC-0001, DES-SBC-0003, ARC-SBC-0001, TM-SBC-0001, TST-SBC-0001, P
 > with changes to the number rules, the policy files and alert delivery.
 > Sections 1 to 5, 7 and 8 were built in alpha.2 (#49). The kill switch
 > (section 6) and the time-of-day policy (section 9) were built in beta.1
-> (#102). Where
+> (#102). Section 11, a limit on calls at once from one internet address,
+> was added in beta.1 (#106). Where
 > the build differs from the first plan, the section says so under
 > **As built**.
 
@@ -363,6 +364,7 @@ os-sbc ALERT <kind>: <details>
 |---|---|---|
 | `destination-denied` | policy refusal | trunk address, normalised number, class, PBX caller (From user) |
 | `limit-concurrent`, `limit-hourly` | limit refusal | trunk address, count, limit |
+| `limit-source` | a call refused by the per-source limit (section 11, #106) | source address, calls, limit |
 | `outbound-warning` | a trunk passes its warning level for concurrent or hourly calls (the "outbound spike") | trunk address, count, limit |
 | `refer-refused`, `redirect-refused` | section 5 | trunk address, the Refer-To or Contact user part |
 | `ban-burst` | 5 or more bans in 10 minutes (setting) | count |
@@ -508,6 +510,7 @@ fields show in advanced mode only.
 | Buttons on Settings and Live calls | Block outbound calls (kill switch) | off |
 | Security | Alert at this many bans in 10 minutes *(advanced)* | 5 |
 | Security | Alert at this many wrong passwords in 10 minutes *(advanced)* | 20 |
+| Security | Calls at once from one address (section 11) | 10 |
 | Trunk | Concurrent outbound calls | 10 |
 | Trunk | New outbound calls per hour | 60 |
 | Trunk | Warn at this share of a limit (%) *(advanced)* | 80 |
@@ -522,6 +525,84 @@ fields show in advanced mode only.
 - Emergency numbers match `^[0-9]{2,6}$`.
 - Only digits reach the generated files, so nothing an admin types can
   change the config's structure (THR-SBC-0015).
+
+## 11. Per-source call limit (FR-SBC-SEC-0008, beta.1)
+
+One internet address must not hold more than a set number of calls at once
+(#106, THR-SBC-0011). Examples are a phone with a stolen password, or a
+scanner that guessed one. Each call holds two relay ports and a place in
+the PBX, so an address with no limit could fill them. Decided by Kevin on
+2026-12-28:
+
+- **Which calls count:** INVITEs that start a call, from any WAN address that
+  isn't a trunk (`phone-in` in the live view). Addresses on the remote-phone
+  allow-list count too. Trunks are exempt: they send many inbound calls
+  from one address, and their outbound calls already have the section 4
+  limits. Calls from the PBX to a phone (`phone-out`) don't count: the PBX
+  starts them.
+- **How they are counted:** a second `dialog` profile with a value,
+  `phone_src`, keyed by the source address (`$si`). It works like
+  `trunk_out` in section 4: `get_profile_size()` is called before
+  `set_dlg_profile()`, ringing calls count, and a call leaves the profile
+  however it ends (RES-SBC-0007 F-8).
+- **Where it runs:** in `route[FROM_WAN]`, after the WAN screening (bans,
+  scanners, the allow-list and the flood check, DES-SBC-0001 4.1) and before
+  `route(DLG_START)`. A refused call never becomes a dialog, never reaches
+  the PBX, and gets no relay ports. Blocking those ports is the point of the
+  limit.
+- **Password challenges:** a phone's first INVITE gets 401 from the PBX.
+  That dialog fails and leaves the profile, so the retry with credentials
+  counts once, not twice.
+- **Over the limit:** **503** "Call limit reached", logged. A
+  `limit-source` alert goes out once per address every 5 minutes (section
+  7), and repeats are logged without `ALERT`. It does **not** count towards
+  a ban: a busy office behind one NAT address can reach the limit, and a ban
+  would cut off its calls already up.
+- **Refused count:** each refusal adds one to `ref:sources:<$Ts / 300>` in
+  the `fraud` table, so the live view can show the last hour's refusals
+  from the same twelve buckets as section 4.
+- **Not counted:** requests inside a dialog (re-INVITE, BYE), REGISTER,
+  OPTIONS, MESSAGE and SUBSCRIBE. None of them takes relay ports.
+- **Same limits as section 4:** if two INVITEs arrive at the same moment,
+  both can take the last free place, an overshoot of one call. Counters
+  live in each node's memory and start from zero after a failover.
+
+| Where | Setting | Default | Range |
+|---|---|---|---|
+| Security | Calls at once from one address | 10 | 1 to 1000 |
+
+Ten fits a small remote office behind NAT, where every phone shares one
+address. It holds one address to a tenth of the 100-call target
+(NFR-SBC-0002). The setting is not advanced: an admin with a bigger remote
+office has to find it. **Upgrades:** the default migration adds the
+setting at 10. A site with more than 10 calls at once from one remote
+office must raise it after upgrading (release notes, README).
+
+**Live view** (section 8): a new read-only command, `live.py sources`
+(configd `sbc live sources`, `/api/sbc/live/sources`). It returns:
+
+- the limit;
+- the refusals in the last hour;
+- the number of addresses with calls up;
+- the ten busiest addresses with their current calls, counted from
+  `dlg.list`'s `phone-in` dialogs by `sbc_peer`, which holds the same
+  `$si`.
+
+It uses only the RPCs the helper already allows (`dlg.list`, `htable.dump
+fraud`). Live calls shows the limit and the refused count under Load, and a
+**Busiest remote-phone sources** table with each address's calls against
+the limit.
+
+```mermaid
+flowchart TD
+    A[initial INVITE from the WAN] --> S[WAN screening:<br/>ban, scanner, allow-list, flood]
+    S --> T{from a trunk?}
+    T -->|yes| D[DLG_START, MEDIA, RELAY to the PBX]
+    T -->|no| C{calls from this address<br/>below the limit?}
+    C -->|no| R[503 Call limit reached<br/>alert: limit-source<br/>count refused]
+    C -->|yes| P[set_dlg_profile phone_src = source address]
+    P --> D
+```
 
 ## Open items before implementation
 
@@ -575,7 +656,7 @@ replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redire
 alerts:
   form: "os-sbc ALERT <kind>: <details>"
   level: L_ALERT
-  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours, restart-pending]
+  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours, restart-pending, limit-source]
   suppression_s: 300
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
   syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"
@@ -608,5 +689,20 @@ time_of_day:
   tests: [T-FRAUD-5, I-SEC-9]
   issue: 102
   research: RES-SBC-0008
-tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, T-FRAUD-5, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
+source_limit:
+  requirement: FR-SBC-SEC-0008
+  threat: THR-SBC-0011
+  counts: "initial INVITE from a WAN source that is not a trunk (phone-in), allow-listed sources included"
+  exempt: [trunks, phone-out, in-dialog requests, REGISTER, OPTIONS, MESSAGE, SUBSCRIBE]
+  module: dialog profile phone_src (with value), key $si
+  hook: "route[FROM_WAN], after WAN_SCREEN, before DLG_START"
+  setting: {field: security.source_concurrent, default: 10, range: [1, 1000], advanced: false, model_version: 1.9.0}
+  reply: 503 Call limit reached
+  alert: {kind: limit-source, key: source address, suppression_s: 300}
+  ban: false
+  refused_counter: "htable fraud ref:sources:<$Ts / 300>, 12 buckets"
+  live: {command: "live.py sources", configd: "sbc live sources", api: /api/sbc/live/sources, busiest: 10}
+  tests: [T-FRAUD-6, S-4]
+  issue: 106
+tests: [T-FRAUD-1, T-FRAUD-2, T-FRAUD-3, T-FRAUD-4, T-FRAUD-5, T-FRAUD-6, S-4, I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-8, I-SEC-9, I-SEC-10]
 ```

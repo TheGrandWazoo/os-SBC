@@ -70,8 +70,14 @@ I-SEC-1. The enabled fixture sets an allow-list (127.0.0.0/8 and
 of 20 a second. `tests/sip_flood.py` sends a burst from an unlisted
 address, which gets it banned, and the same burst from the trunk and from a
 listed address, which bans nothing. Scanner User-Agents get no reply, and an
-unlisted address is dropped without being banned. Media and calls with SIPp
-stay in the lab.
+unlisted address is dropped without being banned. Since #106 it also runs
+the CI part of S-4, after the toll-fraud checks. The enabled fixture allows
+2 calls at once per address. Two INVITEs from 198.51.100.82 ring at the
+stand-in PBX, and a third gets 503. One from 198.51.100.83 still rings.
+`live.py sources` must list both addresses with their counts and one
+refusal. Once the ringing calls end, .82 can call again. One
+`limit-source` alert is logged, and the address is not banned. Media and
+calls with SIPp stay in the lab.
 
 **S-1, S-2 and I-SEC-1 in the lab** (2026-12-25, os-sbc 1.0.0_193, FreePBX 17;
 results on #103). Settings were changed through the SBC model, as Save and
@@ -207,7 +213,7 @@ reply FIFO is left behind. In the lab:
    the ban list with when the ban ends, and leaves it after `kamcmd
    htable.delete ipban ADDRESS` (I-MON-5).
 
-**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-5, I-SEC-5 to I-SEC-10;
+**Toll-fraud controls** (T-FRAUD-1 to T-FRAUD-6, I-SEC-5 to I-SEC-10, S-4;
 DES-SBC-0004). The dialled numbers are checked on a running Kamailio, not on
 a copy of its rules in Python, so the test can't drift from the config:
 - **T-FRAUD-2** (`check-templates.sh`): the fixtures render the limits and
@@ -236,6 +242,23 @@ a copy of its rules in Python, so the test can't drift from the config:
   Kamailio: INVITE and MESSAGE get 403, 911 passes, the live view shows the
   switch on, and the on, off and refusal alerts are logged; `off` lets
   calls through again.
+- **T-FRAUD-6** (per-source call limit, #106, DES-SBC-0004 section 11):
+  `tests/test_routing_template.py` checks the wiring:
+  - only a phone's initial INVITE is checked, before the dialog starts and
+    before relay ports;
+  - a refusal gets 503 and an alert, is counted as `ref:sources`, and never
+    bans;
+  - the setting is validated.
+
+  `tests/test_live.py` checks `live.py sources`:
+  - only live `phone-in` calls count, by address;
+  - at most ten addresses, busiest first;
+  - hostile addresses are dropped;
+  - refusals count from the last hour's buckets;
+  - hostile or missing settings fall back to 10.
+
+  `check-templates.sh` checks that the fixture's 2 renders and that a hostile
+  value falls back to 10.
 - **T-FRAUD-5 and the CI part of I-SEC-9** (business hours, #102):
   `check-templates.sh` checks that trunk A's window renders to the minute
   (`20200106T083000|PT8H45M|weekly|||MO,WE`), that hostile hours fall
@@ -290,6 +313,19 @@ numbers:
    Set it to Alert: the call goes through and the alert is logged. Set the
    firewall's time zone to another zone and check the help text's advice:
    the hours follow the new zone only after an SBC restart.
+8. Per-source call limit (S-4, #106): set **Calls at once from one
+   address** to 2 and Apply. From the lab SIP host, as one remote phone
+   address, start three calls to a PBX extension that rings (or
+   `carrier_sim.py`-style INVITEs from that address).
+   - The first two ring, and the third gets 503 "Call limit reached".
+   - The SBC log has one `os-sbc ALERT limit-source` line.
+   - Live calls shows that address with 2 / 2 under **Busiest remote-phone
+     sources**, and 1 refused in the last hour under Load.
+   - A call from another address still rings.
+   - Hang up one call: the next call from the first address rings.
+   - The address is never banned.
+
+   Set the limit back to 10.
 
 **Restart after an upgrade** (T-SVC-2, I-SVC-3 to I-SVC-5; #111,
 ADR-SBC-0016, DES-SBC-0001 section 2.1): `tests/test_restart.py` checks
@@ -379,6 +415,7 @@ tests:
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
   - {id: T-FRAUD-3, level: template, proves: [FR-SBC-SEC-0013], title: "alert lines have the fixed form, are suppressed for 5 minutes per kind and trunk, and carry only digits, the trunk address and a cleaned From user (threat THR-SBC-0030)"}
   - {id: T-FRAUD-4, level: template, proves: [FR-SBC-SEC-0014], title: "kill switch: starts as set, hostile values leave it off, checked after the emergency numbers; outbound.py takes only on or off, sends the value as a number and logs an alert"}
+  - {id: T-FRAUD-6, level: template, proves: [FR-SBC-SEC-0008], title: "per-source call limit (#106): only a phone's initial INVITE is checked, before the dialog and relay ports; 503, alert and refused count but no ban; hostile settings fall back to 10; live.py sources counts live phone-in calls by address, at most ten, hostile addresses dropped (threat THR-SBC-0011)"}
   - {id: T-FRAUD-5, level: template, proves: [FR-SBC-SEC-0015], title: "business-hours window renders as a tmrec rule to the minute; hostile hours fall back to the default window with the action kept; checked after the kill switch"}
   - {id: B-1, level: build, proves: [FR-SBC-PKG-0001], title: "os-sbc package builds on FreeBSD 15.1"}
   - {id: B-2, level: build, proves: [NFR-SBC-0010], title: "deps build writes a source archive with the distfiles, port directory and build settings of every hosted package, and publishes it with the packages"}
@@ -474,7 +511,8 @@ tests:
      pass_when: "OPTIONS and REGISTER with User-Agent friendly-scanner, or SIPVicious in other letter case, get no reply and the source is not banned; the same request with a phone's User-Agent is answered (CI part in check-service.sh, #103; passed in the lab 2026-12-25 on os-sbc 1.0.0_193: svmap found nothing)"}
   - {id: S-3, level: security, proves: [FR-SBC-SEC-0006], title: "repeated wrong passwords from one WAN source get it banned; the PBX sees no further attempts",
      pass_when: "after N 401/403 replies within M minutes the source gets no response; other sources unaffected; ban expires (CI: all but expiry, check-service.sh; lab: all including expiry, against FreePBX 17, passed 2026-12-22)"}
-  - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls"}
+  - {id: S-4, level: security, proves: [FR-SBC-SEC-0008], title: "one WAN source cannot hold more than the configured number of concurrent calls",
+     pass_when: "with the limit at N, N calls from one WAN address that is not a trunk ring and the next gets 503 with one limit-source ALERT line; another address is unaffected; the live view lists the address at N / N and the refusal; a place frees when a call ends; no ban (CI: check-service.sh with the enabled fixture's limit of 2, #106; lab: toll-fraud step 8)"}
   - {id: S-5, level: security, proves: [FR-SBC-SEC-0009], title: "RTP injected at a live relay port from a third host is neither forwarded nor latched (RTP bleed)",
      pass_when: "carrier_sim.py --attacker, before the carrier's first packet and during the call: the attacker receives nothing (WAN side passed 2026-12-21 with eir, RES-SBC-0004)"}
 

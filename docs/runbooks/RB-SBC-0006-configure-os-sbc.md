@@ -121,6 +121,7 @@ enabled is kept but takes no calls.
 | Setting | What it does |
 |---|---|
 | **Remote-phone networks** | Optional: the only internet addresses or networks remote phones may use, such as your offices' public addresses. Anything else that is not a carrier gets no answer (logged at most once every 10 minutes per address). These networks are never flood-banned, but wrong passwords still ban them. Empty lets phones in from anywhere. |
+| **Calls at once from one address** | The most calls, ringing or answered, that one internet address other than a carrier may hold (default 10). One more gets 503 "Call limit reached" and an `os-sbc ALERT limit-source` line, at most once every 5 minutes per address; the address is not banned. Phones behind one office NAT share its address, so set it to that office's busiest hour. **Services > SBC > Live calls** shows the busiest addresses against the limit and the refusals in the last hour. |
 
 **Alert thresholds** *(advanced)*
 

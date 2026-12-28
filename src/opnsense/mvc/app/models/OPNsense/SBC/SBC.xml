@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.8.0</version>
+    <version>1.9.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -132,6 +132,15 @@
                 <AddressFamily>ipv4</AddressFamily>
                 <ValidationMessage>Enter IPv4 addresses or networks, such as 203.0.113.0/24.</ValidationMessage>
             </phone_networks>
+            <!-- Calls at once from one WAN source that is not a trunk
+                 (FR-SBC-SEC-0008, #106, DES-SBC-0004 section 11). -->
+            <source_concurrent type="IntegerField">
+                <Default>10</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>1000</MaximumValue>
+                <ValidationMessage>Choose between 1 and 1000 calls.</ValidationMessage>
+            </source_concurrent>
         </security>
         <pbx>
             <address type="NetworkField">

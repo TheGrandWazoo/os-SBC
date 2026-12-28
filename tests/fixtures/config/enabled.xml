@@ -33,6 +33,8 @@
         <scanner_drop>1</scanner_drop>
         <scanner_agents>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</scanner_agents>
         <phone_networks>127.0.0.0/8,198.51.100.64/27</phone_networks>
+        <!-- #106: two calls at once per source, so S-4 needs only three INVITEs. -->
+        <source_concurrent>2</source_concurrent>
       </security>
       <pbx>
         <address>192.0.2.20</address>
