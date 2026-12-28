@@ -122,11 +122,10 @@ ORDER
 # (Kamailio never reports a bad line, RES-SBC-0007 F-3, F-6).
 grep -qF 'modparam("mtree", "mtree", "name=trunks;dbtable=trunks;type=0")' "${K}" || fail "kamailio.cfg trunks policy tree"
 grep -qF 'modparam("mtree", "db_url", "text:///usr/local/etc/kamailio/sbc-policy")' "${K}" || fail "kamailio.cfg policy directory"
-grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out")' "${K}" || fail "kamailio.cfg trunk_out profile"
 grep -qF '$var(limit_conc) = 2;' "${K}" || fail "kamailio.cfg concurrent limit"
 # Per-source call limit (#106): the fixture's 2, checked before the dialog starts.
 grep -qF 'if ($var(src_calls) < 2) {' "${K}" || fail "kamailio.cfg per-source call limit"
-grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out;phone_src")' "${K}" || fail "kamailio.cfg phone_src profile"
+grep -qF 'modparam("dialog", "profiles_with_value", "trunk_out;phone_src")' "${K}" || fail "kamailio.cfg trunk_out and phone_src profiles"
 grep -qF '$var(limit_hour) = 8;' "${K}" || fail "kamailio.cfg hourly limit"
 grep -qF '$var(warn_conc) = 1;' "${K}" || fail "kamailio.cfg concurrent warning level"
 grep -qF '$var(warn_hour) = 4;' "${K}" || fail "kamailio.cfg hourly warning level"
