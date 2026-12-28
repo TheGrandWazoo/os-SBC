@@ -32,7 +32,11 @@ everyone else but your carriers out (settings on the Security tab,
 1.0.0-beta.1, one internet address other than a carrier may hold at most 10
 calls at once (**Calls at once from one address**). One more gets 503 and
 an alert, but no ban
-([DES-SBC-0004](docs/design/DES-SBC-0004-toll-fraud.md) section 11). **Services > SBC >
+([DES-SBC-0004](docs/design/DES-SBC-0004-toll-fraud.md) section 11). A carrier
+whose audio comes from servers its SDP doesn't name can be given **Media
+networks** (advanced): its calls then use a second relay on its own port
+range, open only to those networks
+([ADR-SBC-0020](docs/adr/ADR-SBC-0020-second-relay-range-for-carrier-media-networks.md)). **Services > SBC >
 Live calls** shows the calls in progress, the load and the banned addresses,
 and the dashboard has an SBC widget. **Services > SBC > Log File** has
 Kamailio's and rtpproxy's messages. A read-only access level, "Services:
@@ -170,7 +174,8 @@ install `os-sbc`.
   the SBC runs, it restarts itself once no calls are up, as after an upgrade.
 - **No audio, or SIP from the internet never reaches the SBC.** Check that
   **Firewall > Rules** on the external interface shows the automatic rules
-  "os-sbc: SIP" and "os-sbc: media relay". They exist only while the SBC is
+  "os-sbc: SIP" and "os-sbc: media relay", and "os-sbc: carrier media
+  relay" when a trunk lists media networks. They exist only while the SBC is
   enabled and **Automatic firewall rules** is ticked. Applying the SBC
   settings reloads the firewall. If you turned the automatic rules off, your
   own rules must let in UDP to the SIP port and the whole media range. A

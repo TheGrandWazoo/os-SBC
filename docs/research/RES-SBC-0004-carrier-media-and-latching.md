@@ -15,7 +15,7 @@ environment:
   freepbx: "17.0.35"
   asterisk: "22.12.0"
 artifacts: deploy/lab/carriers/
-related: [RES-SBC-0001, ADR-SBC-0003, FR-SBC-TRK-0003, FR-SBC-SEC-0009, THR-SBC-0010]
+related: [RES-SBC-0001, ADR-SBC-0003, FR-SBC-TRK-0003, FR-SBC-SEC-0009, THR-SBC-0010, ADR-SBC-0020]
 ---
 
 # RES-SBC-0004: Carrier media from other servers, and rtpproxy latching (#48, spike #10)
@@ -164,6 +164,28 @@ port-changing NATs are among real customers is still open (F-8), but they
 include carrier-grade NAT on mobile networks, so remote phones need a fix.
 The options are for #67 to decide (DES-SBC-0001 section 6).
 
+## Update 2026-12-28: media networks and the LAN side (#107)
+
+ADR-SBC-0020 gives a trunk **media networks**: its calls use a second
+relay, with symmetric latching on the carrier side, on a range pf opens
+only to those networks. The lab ran it on os-sbc 1.0.0_248, with the lab
+trunk's media networks set to 198.51.100.12/30 (media servers .13 to .15;
+the attacker .19 is outside). Results on #107.
+
+| Test | Result |
+|---|---|
+| I-TRK-6: SDP names .13, RTP from .14, then re-INVITE to .15 | **pass**: 201/201, then 226/226. Mid-call the carrier relay held the session and the main relay none; audio from the carrier range (:21242). |
+| I-TRK-4, I-TRK-5 on the carrier relay | pass |
+| S-5, attacker .19 outside the media networks, before the carrier's first packet | no bleed: pf drops it (sent 326, received 0) |
+| S-5, attacker .12 **inside** the media networks, 2 s before the carrier | **bleed**: the attacker got all 326 packets and the carrier none |
+| LAN side, attacker at a second LAN address (`pbx-call --attacker`), carrier relay and main relay | no bleed on either (626 sent, 0 received) |
+
+So I-TRK-6 works once the carrier's media networks are set (F-13), and
+the LAN side resists RTP bleed (F-9), because Kamailio never asks for
+symmetric latching there. Inside the media networks the latch is the same
+race as F-5 (F-14). ADR-SBC-0020 accepts that, and the setting's help text
+asks for the narrowest networks.
+
 ## Machine-readable
 
 ```yaml
@@ -204,8 +226,8 @@ findings:
     affects: [FR-SBC-REG-0002]
   - id: F-9
     claim: "The LAN side of the relay resists RTP bleed"
-    result: untested
-    reason: "Only the PBX talks to the LAN side and its SDP is trusted the same way; a LAN attacker test needs a second LAN address (beta.1, S-5)"
+    result: confirmed
+    note: "2026-12-28 update: a second LAN address sprayed the relay's LAN port of an outbound call on the main relay and on the carrier media relay; it received nothing (#107)"
     affects: [THR-SBC-0010]
   - id: F-10
     claim: "AT&T's real behaviour matches the simulated split-media profile"
@@ -220,4 +242,13 @@ findings:
     claim: "A real phone (MicroSIP) behind a real NAT that changes its RTP port gets two-way audio (2026-12-22 update)"
     result: refuted
     affects: [FR-SBC-REG-0002]
+  - id: F-13
+    claim: "With the trunk's media networks set, a call whose RTP comes from a host the SDP doesn't name has two-way audio (2026-12-28 update)"
+    result: confirmed
+    affects: [FR-SBC-SEC-0009]
+  - id: F-14
+    claim: "On the carrier media relay, an attacker outside the media networks can't take the call, and one inside them can't either"
+    result: refuted
+    note: "Outside: pf drops it (no bleed). Inside, before the carrier's first packet: bleed, all 326 packets. The residual risk ADR-SBC-0020 accepts"
+    affects: [THR-SBC-0010, FR-SBC-SEC-0009]
 ```
