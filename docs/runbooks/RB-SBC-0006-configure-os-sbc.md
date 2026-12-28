@@ -78,6 +78,7 @@ every restart clear all bans.
 | Setting | What it does |
 |---|---|
 | **First media port**, **Last media port** | The UDP range rtpproxy uses to relay call audio. Each call holds its ports only while it is up. Two ports per call: 10000 to 20000 allows about 5000 calls. |
+| **First carrier media port**, **Last carrier media port** | A second range, used only for calls on trunks that list **Media networks**, by a second relay (the *SBC carrier media relay* service). The firewall opens it only to those networks. It must not overlap the media range or include the SIP port. 21000 to 21999 (the default) allows about 500 calls. Nothing runs on it while no trunk lists media networks. |
 
 ### 2. Trunks
 
@@ -89,6 +90,7 @@ enabled is kept but takes no calls.
 | **Description** | A name for the trunk, such as the carrier's name. Alerts and the live page use it. |
 | **Address**, **Port** | The carrier's SIP server, an IPv4 address or a hostname, and its port (usually 5060). The PBX's outbound calls for this trunk go here. Outbound calls the PBX addresses to the SBC itself go to the first enabled trunk. |
 | **Inbound networks** | The addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from them are carrier calls; everything else is treated as a phone. Required when the address is a hostname (the SBC never trusts DNS for this). Otherwise the address itself is used. Carriers often send from addresses other than the one you dial: add their published signalling ranges. |
+| **Media networks** *(advanced)* | Leave empty unless the carrier sends call audio from servers its SDP doesn't name, which shows as calls with no inbound audio from that carrier. List every network it sends audio from, as narrow as the carrier documents; wider than /16 is refused. This trunk's calls then use the carrier media range, which only these networks can reach, and the relay follows the first audio it gets from them. A host inside these networks could take a call's audio, so never list a cloud provider's whole block. |
 | **Concurrent outbound calls** | The most calls from the PBX to this carrier at once, ringing calls included. A call over the limit gets 503, so a PBX with a second route can try it. Emergency calls are never refused. |
 | **New outbound calls per hour** | The most new calls to this carrier in any 60 minutes. A stolen phone account can run up a large bill in an hour; this caps it. |
 | **Warn at this share of a limit (%)** *(advanced)* | Logs an `os-sbc ALERT outbound-warning` line when either limit reaches this percentage (default 80). |
@@ -160,6 +162,12 @@ To have alerts emailed or sent to syslog, see
   the settings that were on General under *Security* and *Outbound calls*
   are on the **Security** and **Dialling** tabs, and some are in advanced
   mode (#153; the reasons are in RES-SBC-0011 F-23 to F-28).
+- **A trunk with media networks has calls with no audio:** check that the
+  *SBC carrier media relay* service is running (System > Diagnostics >
+  Services, or the status line on Live calls), and that the firewall log
+  shows no blocked UDP to the carrier media range. Audio from an address
+  outside the media networks is blocked by design: add that network if the
+  carrier documents it.
 
 ## Afterwards
 

@@ -64,3 +64,36 @@ def test_follows_interface_and_ports() -> None:
 ])
 def test_no_rules(change: dict[str, str]) -> None:
     assert rules(ENABLED | change) == []
+
+
+# --- Carrier media relay (#107, ADR-SBC-0020) --------------------------------
+
+CARRIER = ENABLED | {"carrier_rtp_port_min": "21000", "carrier_rtp_port_max": "21999"}
+
+
+def test_no_carrier_rule_without_media_networks() -> None:
+    assert len(rules(CARRIER)) == 2
+    assert len(rules(CARRIER | {"media_networks": []})) == 2
+
+
+def test_carrier_range_open_to_the_media_networks_only() -> None:
+    rule = rules(CARRIER | {"media_networks": ["203.0.113.0/26", "198.51.100.14", "203.0.113.0/26"]})[2]
+    assert rule["protocol"] == "udp"
+    assert rule["to_port"] == "21000:21999"
+    # One source list, duplicates removed; OPNsense makes one pf rule each.
+    assert rule["from"] == "203.0.113.0/26,198.51.100.14"
+    assert rule["interface"] == "wan" and rule["to"] == "(self)" and rule["quick"] is True
+    assert rule["descr"] == "os-sbc: carrier media relay"
+
+
+@pytest.mark.parametrize("bad", ["any", "203.0.113.0/26 any", "(self)", "203.0.113.0/26,any", ""])
+def test_carrier_sources_are_only_ipv4_networks(bad: str) -> None:
+    out = rules(CARRIER | {"media_networks": [bad, "198.51.100.14"]})
+    assert out[2]["from"] == "198.51.100.14"
+    assert len(rules(CARRIER | {"media_networks": [bad]})) == 2
+
+
+def test_no_carrier_rule_with_a_bad_range_or_rules_off() -> None:
+    nets = {"media_networks": ["198.51.100.14"]}
+    assert len(rules(CARRIER | nets | {"carrier_rtp_port_max": "21999 any"})) == 2
+    assert rules(CARRIER | nets | {"firewall_rules": "0"}) == []

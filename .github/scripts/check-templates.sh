@@ -74,6 +74,42 @@ grep -q 'rtpproxy_manage("eir");' "${K}" || fail "kamailio.cfg does not trust tr
 if grep -qE 'rtpproxy_manage\("[^"]*w' "${K}"; then
     fail "kamailio.cfg uses symmetric latching (w)"
 fi
+# Carrier media relay (#107, ADR-SBC-0020): off without media networks, so
+# the enabled fixture renders as before.
+grep -qxF 'SBC_CARRIER_RELAY=0' "${E}" || fail "enabled sbc.conf turns on the carrier media relay"
+if grep -qF '7723' "${K}" || grep -qF 'set_rtp_proxy_set(' "${K}"; then
+    fail "kamailio.cfg uses the carrier media relay without media networks"
+fi
+MN="${OUT}/media-networks/usr/local/etc/kamailio/kamailio.cfg"
+for EXPECT in 'SBC_CARRIER_RELAY=1' 'SBC_CARRIER_RTP_MIN=32000' 'SBC_CARRIER_RTP_MAX=32999'; do
+    grep -qxF "${EXPECT}" "${OUT}/media-networks/usr/local/etc/sbc/sbc.conf" || fail "media-networks sbc.conf lacks ${EXPECT}"
+done
+grep -qF 'modparam("rtpproxy", "rtpproxy_sock", "1 == udp:127.0.0.1:7723")' "${MN}" || fail "kamailio.cfg has no carrier media relay set"
+grep -qF '$var(trunk_media) = 1;' "${MN}" || fail "kamailio.cfg trunk A is not on the carrier media relay"
+"${PY}" - "${MN}" <<'CARRIER' || fail "kamailio.cfg symmetric latching outside the carrier media relay"
+import re, sys
+cfg = open(sys.argv[1]).read()
+# "w" appears once: in WAN_MEDIA, inside the carrier relay's branch.
+assert re.findall(r'rtpproxy_manage\("[^"]*w[^"]*"\)', cfg) == ['rtpproxy_manage("eirw")'], "w elsewhere"
+wan = cfg[cfg.index('route[WAN_MEDIA] {'):]
+wan = wan[:wan.index('\n}\n')]
+branch = wan[wan.index('if ($avp(sbc_relay) == 1) {'):]
+assert branch.index('rtpproxy_manage("eirw");') < branch.index('}'), branch
+# Every place that talks to rtpproxy for a call picks the relay first.
+for route in ('route[MEDIA] {', 'onreply_route[MANAGE_REPLY] {', 'failure_route[MANAGE_FAILURE] {'):
+    body = cfg[cfg.index(route):]
+    body = body[:body.index('\n}\n')]
+    assert 'route(RELAY_PICK);' in body, route
+    first = body.index('rtpproxy_')
+    assert 'route(RELAY_PICK);' in body[:first] or 'set_rtp_proxy_set(' in body[:first], route
+# A CANCEL has no relay of its own: it deletes on both.
+media = cfg[cfg.index('route[MEDIA] {'):]
+cancel = media[media.index('if (is_method("CANCEL")) {'):]
+cancel = cancel[:cancel.index('return;')]
+assert 'set_rtp_proxy_set("0");' in cancel and 'set_rtp_proxy_set("1");' in cancel, cancel
+CARRIER
+grep -qxF 'SBC_CARRIER_RELAY=1' "${OUT}/hostile-trunks/usr/local/etc/sbc/sbc.conf" ||
+    fail "the valid media network of Carrier C was dropped"
 # FR-SBC-SEC-0006 (DES-SBC-0001 4.1.1): the fixture allows 3 failures in 5
 # minutes and bans for 30.
 grep -qF 'modparam("htable", "htable", "authfail=>size=8;autoexpire=300;updateexpire=0;")' "${K}" ||
@@ -238,7 +274,7 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_INT_IP!127.0.0.2!g"
 #!substdef "!SBC_EXT_ADV!203.0.113.10!g"
 LOCAL
-for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}"; do
+for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

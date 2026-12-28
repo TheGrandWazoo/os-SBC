@@ -32,7 +32,8 @@
 # WAN addresses can change (DHCP, PPPoE).
 #
 # Reads /usr/local/etc/sbc/sbc.conf (generated from the OPNsense model).
-# Writes /usr/local/etc/kamailio/sbc-local.cfg and /etc/rc.conf.d/{kamailio,rtpproxy}.
+# Writes /usr/local/etc/kamailio/sbc-local.cfg and
+# /etc/rc.conf.d/{kamailio,rtpproxy,rtpproxy_carrier}.
 
 set -eu
 
@@ -45,6 +46,7 @@ disable()
 {
     echo 'kamailio_enable="NO"' > "${RCCONF}/kamailio"
     echo 'rtpproxy_enable="NO"' > "${RCCONF}/rtpproxy"
+    echo 'rtpproxy_carrier_enable="NO"' > "${RCCONF}/rtpproxy_carrier"
 }
 
 if [ ! -r "${CONF}" ]; then
@@ -55,6 +57,7 @@ fi
 
 SBC_ENABLED=0
 SBC_EXT_ADV=""
+SBC_CARRIER_RELAY=0
 # shellcheck source=/dev/null
 . "${CONF}"
 
@@ -83,6 +86,12 @@ is_ipv4()
 
 if ! is_port "${SBC_RTP_MIN:-}" || ! is_port "${SBC_RTP_MAX:-}"; then
     echo "os-sbc: invalid media port range in ${CONF}; not starting" >&2
+    disable
+    exit 1
+fi
+if [ "${SBC_CARRIER_RELAY}" = "1" ] &&
+    { ! is_port "${SBC_CARRIER_RTP_MIN:-}" || ! is_port "${SBC_CARRIER_RTP_MAX:-}"; }; then
+    echo "os-sbc: invalid carrier media port range in ${CONF}; not starting" >&2
     disable
     exit 1
 fi
@@ -157,6 +166,21 @@ rtpproxy_laddr="${INT_IP}/${EXT_IP}"
 rtpproxy_paddr="${INT_IP}/${EXT_ADV}"
 rtpproxy_flags="-m ${SBC_RTP_MIN} -M ${SBC_RTP_MAX}"
 EOF
+
+# The carrier media relay (ADR-SBC-0020): the same layout on its own range
+# and control socket, only when a trunk lists media networks. Kamailio's
+# relay set 1 points at it.
+if [ "${SBC_CARRIER_RELAY}" = "1" ]; then
+    cat > "${RCCONF}/rtpproxy_carrier" <<EOF
+rtpproxy_carrier_enable="YES"
+rtpproxy_carrier_ctrl_socket="udp:127.0.0.1:7723"
+rtpproxy_carrier_laddr="${INT_IP}/${EXT_IP}"
+rtpproxy_carrier_paddr="${INT_IP}/${EXT_ADV}"
+rtpproxy_carrier_flags="-m ${SBC_CARRIER_RTP_MIN} -M ${SBC_CARRIER_RTP_MAX}"
+EOF
+else
+    echo 'rtpproxy_carrier_enable="NO"' > "${RCCONF}/rtpproxy_carrier"
+fi
 
 # What Kamailio and rtpproxy are about to load, so the pages can tell when
 # the running SBC is older than the files on disk, after an upgrade

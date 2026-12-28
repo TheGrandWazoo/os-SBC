@@ -49,4 +49,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0017](ADR-SBC-0017-offer-os-sbc-and-its-dependencies-to-opnsense.md) | Offer os-sbc, Kamailio and rtpproxy to OPNsense's own repository | Draft (on hold) |
 | [ADR-SBC-0018](ADR-SBC-0018-hide-the-lan-from-the-wan-with-topos.md) | Hide the LAN from the WAN with topos, uac and a fixed product header | Accepted (amended by 0019) |
 | [ADR-SBC-0019](ADR-SBC-0019-deliberate-rfc-deviations-and-identity-headers.md) | Record the SBC's deliberate RFC deviations and its identity-header policy | Accepted |
-| [ADR-SBC-0020](ADR-SBC-0020-second-relay-range-for-carrier-media-networks.md) | Give trunks with media networks a second, pf-restricted relay range with symmetric latching | Proposed |
+| [ADR-SBC-0020](ADR-SBC-0020-second-relay-range-for-carrier-media-networks.md) | Give trunks with media networks a second, pf-restricted relay range with symmetric latching | Accepted |

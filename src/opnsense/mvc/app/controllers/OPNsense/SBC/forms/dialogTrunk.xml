@@ -40,6 +40,15 @@
         <help>Addresses or networks the carrier's calls come from, such as 203.0.113.0/24; calls from them are carrier calls. Required when the address is a hostname, otherwise the address itself is used.</help>
     </field>
     <field>
+        <id>trunk.media_networks</id>
+        <label>Media networks</label>
+        <type>select_multiple</type>
+        <style>tokenize</style>
+        <allownew>true</allownew>
+        <advanced>true</advanced>
+        <help>Only for a carrier whose audio comes from servers its SDP doesn't name: list every network it sends audio from, as narrow as the carrier documents (/16 or narrower). Its calls then use the carrier media range, open only to these networks; leave empty for every other carrier.</help>
+    </field>
+    <field>
         <type>header</type>
         <label>Outbound limits</label>
     </field>

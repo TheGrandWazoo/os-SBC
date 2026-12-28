@@ -560,3 +560,43 @@ def test_view_never_writes_html_from_data():
     widget = (SRC / "www/js/widgets/SBC.js").read_text()
     for field in ("caller", "callee", "trunk", "address"):
         assert field not in widget
+
+
+# --- Carrier media relay (#107, ADR-SBC-0020) --------------------------------
+
+
+def test_carrier_relay_adds_to_the_relay_figures():
+    reply = fixture("rtpproxy-I-2.txt").split(" ", 1)[1]
+    out = live.build_stats(None, None, reply, reply, True)
+    assert out["carrier_relay"] == "running"
+    assert out["stats"]["relay_sessions"] == 4 and out["stats"]["relay_streams"] == 8
+
+
+def test_carrier_relay_not_responding_is_reported():
+    reply = fixture("rtpproxy-I-2.txt").split(" ", 1)[1]
+    out = live.build_stats(None, None, reply, None, True)
+    assert out["carrier_relay"] == "not responding"
+    assert out["stats"]["relay_sessions"] == 2
+
+
+def test_no_carrier_relay_key_when_it_is_not_enabled():
+    assert "carrier_relay" not in live.build_stats(None, None, None)
+
+
+def test_carrier_relay_enabled_reads_setup_output(tmp_path):
+    rc = tmp_path / "rtpproxy_carrier"
+    assert live.carrier_relay_enabled(str(rc)) is False
+    rc.write_text('rtpproxy_carrier_enable="NO"\n')
+    assert live.carrier_relay_enabled(str(rc)) is False
+    rc.write_text('rtpproxy_carrier_enable="YES"\nrtpproxy_carrier_ctrl_socket="udp:127.0.0.1:7723"\n')
+    assert live.carrier_relay_enabled(str(rc)) is True
+
+
+def test_rtpproxy_only_talks_to_the_sbc_relays():
+    with pytest.raises(ValueError):
+        live.rtpproxy("I", address=("127.0.0.1", 9999))
+
+
+def test_rtpproxy_carrier_round_trip(fake_rtpproxy, monkeypatch):
+    monkeypatch.setattr(live, "RTPPROXY_CARRIER", live.RTPPROXY)
+    assert live.parse_rtpproxy(live.rtpproxy("I", address=live.RTPPROXY_CARRIER))["relay_sessions"] == 2

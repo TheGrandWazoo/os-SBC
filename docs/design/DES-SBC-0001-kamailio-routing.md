@@ -894,7 +894,7 @@ the call's audio (RES-SBC-0004 F-5). CI fails if a `w` flag appears
 outside the carrier media relay below.
 
 **Carrier media relay for trunks with media networks (FR-SBC-SEC-0009,
-ADR-SBC-0020, #107; proposed, not built yet).** A trunk whose RTP comes
+ADR-SBC-0020, #107).** A trunk whose RTP comes
 from a host its SDP doesn't name (I-TRK-6) lists its **media networks**.
 Its calls use a second rtpproxy with its own port range (default 21000 to
 21999, control socket `udp:127.0.0.1:7723`). That relay runs only when such
@@ -904,9 +904,9 @@ outsider winning the race:
 
 | Message | Relay (rtpproxy set) | Flags |
 |---|---|---|
-| SDP from a trunk with media networks | 2 | `eirw` |
-| SDP from the PBX, on such a trunk's call | 2 | `ie` (the LAN side stays asymmetric) |
-| Anything else | 1 | as in the table above |
+| SDP from a trunk with media networks | 1 | `eirw` |
+| SDP from the PBX, on such a trunk's call | 1 | `ie` (the LAN side stays asymmetric) |
+| Anything else | 0 (the default) | as in the table above |
 
 ```mermaid
 flowchart LR
@@ -916,8 +916,8 @@ flowchart LR
     subgraph FW["OPNsense"]
         PF1{"pf: relay range<br/>10000-20000<br/>any source"}
         PF2{"pf: carrier media range<br/>21000-21999<br/>media networks only"}
-        R1["rtpproxy set 1<br/>asymmetric (ei / eir)"]
-        R2["rtpproxy set 2<br/>symmetric for the carrier (eirw)"]
+        R1["rtpproxy set 0<br/>asymmetric (ei / eir)"]
+        R2["rtpproxy set 1<br/>symmetric for the carrier (eirw)"]
     end
     PBX["PBX (LAN)"]
     P --> PF1 --> R1 --> PBX
@@ -925,12 +925,21 @@ flowchart LR
     X -. dropped .-> PF2
 ```
 
-The set is chosen once per call and kept in `$dlg_var(sbc_relay)`:
-- inbound, from `route[TRUNK_SOURCE]`;
-- outbound, from the trunk the call is routed to.
+The set is chosen once per call in `route[DLG_START]`, from
+`$var(trunk_media)`:
+- inbound, set by `route[TRUNK_SOURCE]`;
+- outbound, set by `route[TRUNK_PARAMS]` for the trunk the call is routed
+  to.
 
-Every `rtpproxy_manage()` and `rtpproxy_destroy()` for the call calls
-`set_rtpproxy_set()` first, BYE and failure included. A latched stream
+It is kept in `$dlg_var(sbc_relay)` for later requests and in
+`$avp(sbc_relay)` for the transaction, so `MANAGE_REPLY` and
+`MANAGE_FAILURE` know it without a dialog lookup. `route[RELAY_PICK]` calls
+`set_rtp_proxy_set()` with 0 or 1 before every rtpproxy call, never
+relying on the default: the module keeps a selected set for the rest of the
+message only. A CANCEL is its own transaction and doesn't carry the call's
+set, so `route[MEDIA]` deletes its session on both relays. A BYE the SBC
+sends itself (`event_route[tm:local-request]`) does the same. Without media
+networks none of this is rendered, and the configuration is as before. A latched stream
 follows a new SDP address only for 10 seconds after each update. The risk
 left is a host inside a media network (ADR-SBC-0020).
 
@@ -1028,8 +1037,9 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   needs a generated pf table and is in the roadmap's parking lot;
 - pass UDP to (self) on the relay range, from any source;
 - only when an enabled trunk has media networks: pass UDP to (self) on the
-  carrier media range, from those networks only (ADR-SBC-0020, #107;
-  proposed). Nothing else may reach that range, because its relay latches
+  carrier media range, from those networks only (ADR-SBC-0020, #107).
+  OPNsense makes one pf rule per network. Nothing else may reach that
+  range, because its relay latches
   symmetrically.
 
 No rules for the PBX side. The TCP fallback (4.6.1) needs none either: the

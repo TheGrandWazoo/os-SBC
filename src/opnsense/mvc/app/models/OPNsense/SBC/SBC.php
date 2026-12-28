@@ -56,6 +56,39 @@ class SBC extends BaseModel
             ));
         }
 
+        // The carrier media relay is a second rtpproxy with its own range
+        // (ADR-SBC-0020); the two relays must never share a port.
+        $carrierMin = (int)(string)$general->carrier_rtp_port_min;
+        $carrierMax = (int)(string)$general->carrier_rtp_port_max;
+        $carrierChanged = $general->carrier_rtp_port_min->isFieldChanged() ||
+            $general->carrier_rtp_port_max->isFieldChanged();
+        if (($validateFullModel || $carrierChanged) && $carrierMin >= $carrierMax) {
+            $messages->appendMessage(new Message(
+                gettext('The first carrier media port must be lower than the last.'),
+                $general->carrier_rtp_port_min->__reference
+            ));
+        }
+        if (
+            ($validateFullModel || $carrierChanged || $rangeChanged) &&
+            $carrierMin <= (int)(string)$general->rtp_port_max &&
+            (int)(string)$general->rtp_port_min <= $carrierMax
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('The carrier media range must not overlap the media range.'),
+                $general->carrier_rtp_port_min->__reference
+            ));
+        }
+        $sipPort = (int)(string)$general->sip_port;
+        if (
+            ($validateFullModel || $carrierChanged || $general->sip_port->isFieldChanged()) &&
+            $carrierMin <= $sipPort && $sipPort <= $carrierMax
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('The carrier media range must not include the SIP port.'),
+                $general->carrier_rtp_port_min->__reference
+            ));
+        }
+
         if (
             ($validateFullModel || $general->external_interface->isFieldChanged() ||
                 $general->internal_interface->isFieldChanged()) &&
@@ -118,6 +151,34 @@ class SBC extends BaseModel
                         ));
                         break;
                     }
+                }
+            }
+
+            // Media networks open the carrier media range to these sources
+            // and let the first packet from them take the call's audio
+            // (ADR-SBC-0020), so they must be outside the LAN and narrow.
+            foreach ($trunk->media_networks->getValues() as $network) {
+                $parts = explode('/', $network);
+                if (isset($parts[1]) && (int)$parts[1] < 16) {
+                    $messages->appendMessage(new Message(
+                        sprintf(
+                            gettext('%s is too wide; list the carrier\'s media networks, /16 or narrower.'),
+                            $network
+                        ),
+                        $trunk->media_networks->__reference
+                    ));
+                    break;
+                }
+                if ($lan !== null && $this->networksOverlap($network, $lan)) {
+                    $messages->appendMessage(new Message(
+                        sprintf(
+                            gettext('%s overlaps the internal network %s; carrier media comes from the internet.'),
+                            $network,
+                            $lan
+                        ),
+                        $trunk->media_networks->__reference
+                    ));
+                    break;
                 }
             }
 

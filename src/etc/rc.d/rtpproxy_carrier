@@ -1,0 +1,36 @@
+#!/bin/sh
+#
+# PROVIDE: rtpproxy_carrier
+# REQUIRE: DAEMON
+# BEFORE: kamailio
+# KEYWORD: shutdown
+#
+# The os-sbc carrier media relay (ADR-SBC-0020, #107): a second rtpproxy for
+# calls on trunks that list media networks. rtpproxy's own rc script fixes
+# its name and pid file, so it can't run twice; this one does the same job
+# with its own name, pid file and settings. setup.sh writes the settings
+# into /etc/rc.conf.d/rtpproxy_carrier and enables it only when a trunk
+# lists media networks.
+
+. /etc/rc.subr
+
+name=rtpproxy_carrier
+desc="os-sbc carrier media relay (rtpproxy)"
+rcvar=rtpproxy_carrier_enable
+
+load_rc_config ${name}
+
+: ${rtpproxy_carrier_enable:="NO"}
+: ${rtpproxy_carrier_laddr:="127.0.0.1"}
+: ${rtpproxy_carrier_paddr:="127.0.0.1"}
+: ${rtpproxy_carrier_ctrl_socket:="udp:127.0.0.1:7723"}
+: ${rtpproxy_carrier_usr:="rtpproxy"}
+: ${rtpproxy_carrier_grp:="rtpproxy"}
+: ${rtpproxy_carrier_flags:=""}
+
+command=/usr/local/bin/rtpproxy
+pidfile=/var/run/rtpproxy_carrier.pid
+command_args="-u ${rtpproxy_carrier_usr}:${rtpproxy_carrier_grp} -A ${rtpproxy_carrier_paddr} -F \
+  -l ${rtpproxy_carrier_laddr} -s ${rtpproxy_carrier_ctrl_socket} -d INFO -p ${pidfile}"
+
+run_rc_command "$1"

@@ -63,7 +63,7 @@ goes through the SBC.
 |---|---|---|
 | **Kamailio 6.1** | `kamailio` user, `/usr/local/etc/rc.d/kamailio` | Stateful SIP proxy. Classifies traffic (trunk, remote phone, PBX), forwards it, adds Path for registrations, tracks dialogs, drives the media relay. Never a registrar or B2BUA (ADR-SBC-0008). |
 | **rtpproxy 3.1** | `rtpproxy` user, `/usr/local/etc/rc.d/rtpproxy` | Bridge-mode media relay: one address on the LAN, one on the WAN. Allocates a port pair per call, frees it at the end. |
-| **Carrier media relay** (proposed, ADR-SBC-0020) | a second rtpproxy, `rtpproxy` user | Runs only when a trunk lists media networks. Same bridge layout, its own port range, symmetric latching for those trunks' calls. |
+| **Carrier media relay** (ADR-SBC-0020) | a second rtpproxy, `rtpproxy` user, `/usr/local/etc/rc.d/rtpproxy_carrier` | Runs only when a trunk lists media networks. Same bridge layout, its own port range, symmetric latching for those trunks' calls. |
 | **Remote rtpengine** (optional) | separate Linux host | Replaces rtpproxy when transcoding, SRTP termination or WebRTC is needed (later). |
 | **Plugin MVC** | PHP in OPNsense's web stack | Model (`OPNsense/SBC`), settings and live-call pages, REST API under `/api/sbc/`. |
 | **configd actions** | root, via configd | `sbc start/stop/restart/reload/status`, `sbc calls`, `sbc stats`. |
@@ -78,12 +78,12 @@ goes through the SBC.
 | WAN address (or VIP) | 5060 | UDP, TCP | SIP from trunks and remote phones |
 | WAN address (or VIP) | 5061 | TLS | SIP over TLS (beta.1, optional) |
 | WAN address (or VIP) | 10000–20000 | UDP | Media relay range. Only ports allocated to a live call answer. |
-| WAN address (or VIP) | 21000–21999 | UDP | Carrier media range, only when a trunk lists media networks; pf allows those networks only (ADR-SBC-0020, proposed) |
+| WAN address (or VIP) | 21000–21999 | UDP | Carrier media range, only when a trunk lists media networks; pf allows those networks only (ADR-SBC-0020) |
 | LAN address | 5060 | UDP, TCP | SIP to and from the PBX. Requests to the PBX over 1300 bytes go over TCP (#152). |
 | LAN address | PBX trunk port (optional) | UDP, TCP | Carrier calls to the PBX, from this port so the PBX can tell them from phones |
 | LAN address | 10000–20000 | UDP | Media relay range, PBX side |
 | 127.0.0.1 | 7722 | UDP | rtpproxy control (Kamailio only) |
-| 127.0.0.1 | 7723 | UDP | carrier media relay control (Kamailio only; ADR-SBC-0020, proposed) |
+| 127.0.0.1 | 7723 | UDP | carrier media relay control (Kamailio only; ADR-SBC-0020) |
 | `/var/run/kamailio/` | FIFO | — | Kamailio JSON-RPC for the live-call page |
 
 The plugin adds pf rules for the WAN-side SIP ports and the relay range, to

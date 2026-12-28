@@ -93,6 +93,12 @@ timeout, and a reply is cut off at 8 MiB. If Kamailio does not answer, the
 helper reports `"kamailio": "not responding"`, and the page shows that
 instead of an empty list.
 
+When a trunk lists media networks, setup.sh enables the carrier media relay
+(ADR-SBC-0020), and `stats` also asks it (`I` on 127.0.0.1:7723). Its
+sessions and streams are added to the relay figures, and the reply gains
+`"carrier_relay": "running"` or `"not responding"`, which the status line
+shows. Without media networks the key is absent and nothing extra is asked.
+
 ## 2. What the helper asks
 
 | Word | Commands sent | Returned |
