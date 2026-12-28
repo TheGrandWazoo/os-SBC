@@ -29,7 +29,8 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
 - The SBC sends a request bigger than 1300 bytes to the PBX over TCP, so it
   is not sent as fragmented UDP (DES-SBC-0001 4.6.1, #152). **The PBX needs
   a TCP listener on its phone port and on `TRUNK_PORT`** (step 1). Without
-  one, small requests still work but large ones fail with 477.
+  one, small requests still work but large ones fail: on the firewall the
+  caller gets 408 Request Timeout after about 20 seconds (lab, #152).
 - The firewall lets the PBX reach the SBC. os-sbc's automatic rules cover
   only the external interface (DES-SBC-0001 section 8). OPNsense's original
   LAN interface allows this by default. **An extra interface (OPT1, a VLAN,
@@ -288,7 +289,8 @@ anything on the PBX for that. Two things remain the PBX's:
 - **Carrier calls are challenged for a password:** the PBX did not match the
   carrier by `SBC_LAN:TRUNK_PORT`. Check the identify and that `TRUNK_PORT`
   in os-sbc matches the PBX's trunk transport.
-- **Most calls and registrations work, but some fail with 477** (often the
+- **Most calls and registrations work, but some fail with 408 Request
+  Timeout after about 20 seconds** (477 at once on some systems; often the
   ones with long SDP, video, or a phone with several Contacts): they were
   over 1300 bytes, so the SBC sent them over TCP, and the PBX has no TCP
   listener. **Services > SBC > Log File** shows `connect PBX_ADDRESS:PORT
