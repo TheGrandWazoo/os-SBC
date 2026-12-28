@@ -109,7 +109,10 @@ placed authenticated calls to `*43` from lab-WAN phone addresses:
   address was banned.
 
 Apply restarts Kamailio, which resets the refused count with the other
-in-memory counters. The Live calls page itself still needs a screenshot.
+in-memory counters. With two calls held from .11 and the limit at 10,
+Live calls showed both calls as "From remote phone", 2 active calls and 2
+relay sessions under Load, the limit (10) and 0 refused, and 198.51.100.11
+at 2 / 10 under **Busiest remote-phone sources** (Kevin's screenshot, #166).
 
 **S-3 in the lab** (2026-12-22, os-sbc 1.0.0_117, FreePBX 17). Digest
 REGISTERs for extension 1001 went through the SBC from lab-WAN phone
