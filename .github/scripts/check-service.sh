@@ -670,7 +670,9 @@ ps -axww -o args | grep '[r]tpproxy.*127.0.0.1:7723' | tee /dev/stderr |
 kc rtpproxy.list || echo "note: rtpproxy.list not available"
 carrier_fail() {
     kc rtpproxy.list || true
-    tail -n 40 "${ALERT_LOG}" 2>/dev/null || true
+    grep -v 'probe_max_\|rtpp_test' "${ALERT_LOG}" 2>/dev/null | tail -n 20 || true
+    # rtpproxy logs each session it creates or deletes, with its own pid.
+    grep -h 'rtpproxy' /var/log/messages /var/log/daemon.log 2>/dev/null | tail -n 60 || true
     fail "$*"
 }
 # Active sessions while a call rings: the responder answers a user starting
