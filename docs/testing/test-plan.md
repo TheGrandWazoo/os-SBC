@@ -152,6 +152,14 @@ advanced mode hides and shows the listed fields, **Services > SBC >
 Trunks** opens the Trunks tab (also from the settings page itself), and a
 read-only Live user doesn't see the entry. Screenshots go in the PR.
 
+I-UI-1 passed in the lab on 2026-12-28 on os-sbc 1.0.0_230 (#153). All six
+steps passed. Failed logins set to `0` on Security, followed by Apply from
+General, brought Security forward with "Choose between 1 and 100 failures."
+and saved nothing. Beforehand, core's form parser read all four forms as
+designed from the shell, and the menu built as Settings, Trunks, Live calls,
+Log File. One cosmetic point is left: the longest alert label wraps onto two
+lines.
+
 **Hostile input** (T-CFG-6): `check-templates.sh` renders
 `tests/fixtures/config/hostile-*.xml`, which put the marker `PWNED` in
 every field. The marker must not reach any generated file, each rendered
@@ -447,7 +455,7 @@ tests:
   - {id: I-IOP-1, level: integration, proves: [NFR-SBC-0009], title: "registration, qualify and calls with FreeSWITCH as the PBX, using only the documented PBX settings"}
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-UI-1, level: integration, proves: [FR-SBC-SVC-0001, FR-SBC-SEC-0010], title: "settings page in the lab (#153): four tabs load and save, Apply restarts, an error on a hidden tab brings it forward, advanced mode hides the listed fields, Services > SBC > Trunks opens the Trunks tab, and a read-only Live user doesn't see that entry",
-     pass_when: "every step as listed, with screenshots in the PR"}
+     pass_when: "every step as listed, with screenshots in the PR (lab passed 2026-12-28 on os-sbc 1.0.0_230, #153)"}
   - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}
   - {id: I-HA-2, level: integration, proves: [FR-SBC-HA-0002], title: "new calls work after a CARP failover"}
   - {id: I-PKG-1, level: integration, proves: [FR-SBC-PKG-0001], title: "bootstrap os-ksa-repo, plugin appears, install, upgrade"}
