@@ -263,6 +263,62 @@ both would bind the same socket. Only UDP is relayed to the PBX for now.
 **As built (#152):** requests to the PBX bigger than 1300 bytes go over
 TCP (section 4.6.1). The trunk-port socket has a TCP listener for that.
 
+### 3.1 TLS on the WAN (FR-SBC-SEC-0005, #105, ADR-SBC-0021)
+
+**Designed, not built.** TLS is an extra listener on the WAN only, turned
+on in General settings, with a certificate from System > Trust:
+
+```
+#!ifdef SBC_TLS                 # written to sbc-local.cfg by setup, only
+enable_tls=yes                  # when the certificate passed its checks
+tls_threads_mode=2
+tcp_connection_lifetime=3605    # outlives a one-hour registration
+listen=tls:SBC_EXT_IP:<tls port> advertise SBC_EXT_ADV:<tls port>
+loadmodule "tls.so"
+modparam("tls", "config", "/usr/local/etc/kamailio/tls.cfg")
+modparam("tls", "xavp_cfg", "tls")
+#!endif
+```
+
+```mermaid
+flowchart LR
+    phone["Remote phone"] -- "TLS 5061" --> wan
+    carrier["TLS trunk"] <-- "TLS 5061<br/>chain + host name checked" --> wan
+    udp["UDP/TCP phones<br/>and trunks"] -- "UDP/TCP 5060" --> wan
+    subgraph sbc["SBC (Kamailio)"]
+        wan["WAN sockets"] --> int["LAN socket"]
+    end
+    int -- "UDP (TCP if large)" --> pbx["PBX"]
+    trust["System > Trust<br/>certificate"] -- "export + openssl checks<br/>(setup, sbc reload_tls)" --> tlscfg["tls.cfg and<br/>certificate files"]
+    tlscfg -. "start, or tls.reload" .-> wan
+```
+
+- **Certificate.** Setup exports the certificate, its chain and its key
+  (`Store::getCertificate()`) to `/usr/local/etc/kamailio/tls/`, and
+  checks with `openssl` that they parse, that the key matches and that the
+  certificate is valid now. A failed check leaves TLS off and logs one line
+  naming the certificate and the reason. Plain SIP keeps working, because a
+  bad certificate would otherwise stop Kamailio from starting.
+- **Renewal.** The configd action `sbc reload_tls` re-exports and
+  checks, then runs `tls.reload` if the files changed. Open connections and
+  calls stay up. The ACME client's configd automation and an hourly cron job
+  call it.
+- **`tls.cfg`.**
+  - `[server:default]`: TLS 1.2 and later, Mozilla intermediate ciphers
+    for TLS 1.2, no client certificate.
+  - `[client:default]`: verify the chain and the name, using
+    `/usr/local/etc/ssl/cert.pem`, so an unknown destination fails
+    closed.
+  - One `[client:any]` per TLS trunk, with `server_id` = the trunk UUID and
+    `server_name` = its address. When the trunk's check is off, its
+    profile verifies nothing.
+- **Host name.** `verify_server_name` comes from the upstream fix we carry
+  until a Kamailio release has it (ADR-SBC-0021 D-8).
+- **Phones** keep their TLS connection open. Calls to them reuse it, as for
+  TCP (section 4.3). The PBX side stays UDP.
+- **Trunks** with transport TLS (section 4.5) leave over a TLS connection
+  that the SBC opens from the TLS listener.
+
 ## 4. Request routing
 
 ```mermaid
@@ -515,6 +571,13 @@ The SBC counts the PBX's authentication failures per WAN source instead.
     the `x` after.
   - A `sips:` Contact is refused with 400 until TLS (FR-SBC-SEC-0005). IPv6
     is out of scope for 1.0.
+  - **Designed for #105 (ADR-SBC-0021 D-6), not built:**
+    - the alias PROTO is 3 for TLS, and `transport=tls` moves to `sbct=`
+      as for TCP;
+    - a `sips:` Contact is accepted when the REGISTER came over TLS. The
+      PBX sees `sip:` with `sbcs=1`, and the scheme is put back in the 200
+      OK and toward the phone;
+    - a `sips:` Contact over UDP or TCP is still refused with 400.
   - Lab and CI evidence: os-SBC #56.
 - No Path. With `mhomed=1` the REGISTER leaves from the LAN socket by itself.
 - `$du` = the PBX, then relay. The PBX authenticates (401/407 pass back to the
@@ -592,6 +655,17 @@ The SBC counts the PBX's authentication failures per WAN source instead.
      toll-fraud checks in `route[TRUNK_OUT]` before it becomes a dialog:
      emergency numbers, kill switch, destination policy, then the trunk's
      concurrent and hourly limits ([DES-SBC-0004](DES-SBC-0004-toll-fraud.md)).
+   - **Designed for #105 (ADR-SBC-0021 D-7), not built:**
+     - each trunk has a transport, UDP (the default), TCP or TLS. `$du`
+       gets `;transport=tcp` or `;transport=tls`, and `route[WAN_SOCKET]`
+       leaves those to their own connection;
+     - an empty port means 5060, or 5061 for TLS;
+     - a TLS trunk sets `tls_set_connect_server_id("<trunk uuid>")` and
+       `$xavp(tls=>server_name)` = the trunk's address, so SNI is sent and
+       the chain and the name are checked unless the trunk's check is off
+       (section 3.1);
+     - inbound trunk calls are still recognised by source address, over
+       any transport.
 3. **As built (#55):** only the PBX's address may send on the LAN side;
    anything else is dropped and logged (FR-SBC-SEC-0007). A REGISTER from
    the PBX gets 403. Step 1 (TO_PHONE) comes with #56; until then, an
@@ -863,6 +937,13 @@ BYEs (RES-SBC-0010 method).
 
 ## 5. Media handling (FR-SBC-MEDIA-0001)
 
+**SRTP-only offers (designed for #105, ADR-SBC-0021 D-10, not built).**
+Before the relay is asked for a session, an INVITE, re-INVITE or UPDATE
+from either side whose audio is only `RTP/SAVP`, `RTP/SAVPF` or
+`UDP/TLS/RTP/SAVP(F)` gets `488 SRTP not supported`. An offer with
+`RTP/AVP` audio passes, including best-effort SRTP that offers `RTP/AVP`
+with crypto attributes. SRTP stays in the parking lot.
+
 rtpproxy runs in bridge mode with **the LAN address first and the WAN address
 second**: `-l LAN/WAN -A LAN/WAN_ADV`. Kamailio's direction flags follow
 rtpproxy's interface order (`i` = first, `e` = second). The flags follow the
@@ -1036,6 +1117,8 @@ The SIP rule is UDP only until Kamailio listens on TCP (#55).
   (#103). Limiting this rule to the allow-list plus the trunk networks
   needs a generated pf table and is in the roadmap's parking lot;
 - pass UDP to (self) on the relay range, from any source;
+- only when TLS is on (designed for #105, ADR-SBC-0021 D-9): pass TCP to
+  (self) on the TLS port, from any source;
 - only when an enabled trunk has media networks: pass UDP to (self) on the
   carrier media range, from those networks only (ADR-SBC-0020, #107).
   OPNsense makes one pf rule per network. Nothing else may reach that

@@ -162,11 +162,11 @@ threats:
     boundary: B1
     stride: [I]
     title: "Eavesdropping on signalling"
-    mitigation: "SIP over TLS on the WAN side."
+    mitigation: "SIP over TLS on the WAN side (ADR-SBC-0021): TLS 1.2 or later for phones and trunks; a TLS trunk's certificate is checked for chain and host name unless turned off per trunk. Plain SIP stays available, so only sites and phones that move to TLS are covered."
     requirements: [FR-SBC-SEC-0005]
-    tests: [I-SEC-3]
+    tests: [I-SEC-3, I-SEC-12, I-SEC-13, I-SEC-14]
     residual: high
-    note: "Same as today's plain-UDP setups until TLS ships."
+    note: "Same as today's plain-UDP setups until TLS ships (#105). With TLS in use, medium: media is still RTP in clear (SRTP in the parking lot), plain SIP stays open, and a trunk with its check turned off can be impersonated."
 
   # B2: RTP relay range
   - id: THR-SBC-0010

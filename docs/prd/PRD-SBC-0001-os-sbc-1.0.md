@@ -179,8 +179,8 @@ requirements:
      title: "Optional allow-list of source networks for remote phones"}
   - {id: FR-SBC-SEC-0004, priority: should, milestone: 1.0.0-beta.1, status: draft,
      title: "Hide internal addresses and headers from the WAN side (topology hiding)"}
-  - {id: FR-SBC-SEC-0005, priority: could, milestone: 1.0.0-beta.1, status: draft,
-     title: "SIP over TLS on the WAN side, certificate from the OPNsense trust store"}
+  - {id: FR-SBC-SEC-0005, priority: could, milestone: 1.0.0-beta.1, status: draft, threats: [THR-SBC-0009],
+     title: "SIP over TLS on the WAN side, certificate from the OPNsense trust store, renewed without dropping calls; per-trunk transport UDP, TCP or TLS, with the carrier's certificate checked for chain and host name unless turned off per trunk; offers with SRTP-only audio refused with 488 (ADR-SBC-0021)"}
   - {id: FR-SBC-SEC-0006, priority: must, milestone: 1.0.0-alpha.1, status: draft, threats: [THR-SBC-0003],
      title: "Ban a WAN source after N authentication failures returned by the PBX within M minutes"}
   - {id: FR-SBC-SEC-0007, priority: must, milestone: 1.0.0-alpha.1, status: draft, threats: [THR-SBC-0014],
