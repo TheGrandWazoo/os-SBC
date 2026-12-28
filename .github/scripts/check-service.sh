@@ -665,6 +665,14 @@ STATUS="$("${SBC}" status)"
 sockstat -l -P udp | grep rtpproxy | grep -q '127.0.0.1:7723' || fail "carrier media relay control socket not on 127.0.0.1:7723"
 ps -axww -o args | grep '[r]tpproxy.*127.0.0.1:7723' | tee /dev/stderr |
     grep -q -- '-m 32000 -M 32999' || fail "carrier media relay not on 32000-32999"
+# What Kamailio thinks of its two relays: a relay it marked disabled at
+# start is skipped for a minute (rtpproxy_disable_tout).
+kc rtpproxy.list || echo "note: rtpproxy.list not available"
+carrier_fail() {
+    kc rtpproxy.list || true
+    tail -n 40 "${ALERT_LOG}" 2>/dev/null || true
+    fail "$*"
+}
 # Active sessions while a call rings: the responder answers a user starting
 # "ring" with 180, and 486 only 4 seconds later. rtpproxy's "sessions
 # created" counter is kept per thread and isn't a reliable total.
@@ -693,7 +701,7 @@ MAIN="$(active 7722)"
 CARRIER="$(active 7723)"
 wait "${CALL}" || fail "ringing trunk INVITE with media networks: $(cat /tmp/carrier_call.txt)"
 echo "trunk call ringing: main ${MAIN} active, carrier ${CARRIER} active"
-[ "${CARRIER}" -eq 1 ] && [ "${MAIN}" -eq 0 ] || fail "the trunk call did not use the carrier media relay"
+[ "${CARRIER}" -eq 1 ] && [ "${MAIN}" -eq 0 ] || carrier_fail "the trunk call did not use the carrier media relay"
 probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:ring-phone@127.0.0.1:5070' \
     --sdp phone --expect 486 --timeout 8 > /tmp/phone_call.txt 2>&1 &
 CALL=$!
@@ -702,7 +710,7 @@ MAIN="$(active 7722)"
 CARRIER="$(active 7723)"
 wait "${CALL}" || fail "ringing phone INVITE with the carrier media relay on: $(cat /tmp/phone_call.txt)"
 echo "phone call ringing: main ${MAIN} active, carrier ${CARRIER} active"
-[ "${MAIN}" -eq 1 ] && [ "${CARRIER}" -eq 0 ] || fail "the phone call did not use the main relay"
+[ "${MAIN}" -eq 1 ] && [ "${CARRIER}" -eq 0 ] || carrier_fail "the phone call did not use the main relay"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 live stats | tee /dev/stderr | "${PY}" -c '
