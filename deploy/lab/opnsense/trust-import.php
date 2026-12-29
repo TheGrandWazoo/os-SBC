@@ -52,11 +52,10 @@ require_once('script/load_phalcon.php');
 
 const USAGE = "usage: php trust-import.php ca|cert DESCRIPTION CRT.pem [KEY.pem] | -d ca|cert DESCRIPTION\n";
 
-function fail(string $msg): void
-{
+$fail = function (string $msg): void {
     fwrite(STDERR, "refused: {$msg}\n");
     exit(1);
-}
+};
 
 $args = array_slice($argv, 1);
 $delete = ($args[0] ?? '') === '-d';
@@ -96,17 +95,17 @@ if ($delete) {
 $crt = @file_get_contents($args[2]);
 $prv = isset($args[3]) ? @file_get_contents($args[3]) : '';
 if ($crt === false || $prv === false) {
-    fail('cannot read the PEM files');
+    $fail('cannot read the PEM files');
 }
 if (openssl_x509_parse($crt) === false) {
-    fail('Invalid X509 certificate provided');
+    $fail('Invalid X509 certificate provided');
 }
 if ($prv !== '') {
     if (openssl_pkey_get_private($prv) === false) {
-        fail('Invalid private key provided: cannot parse private key data');
+        $fail('Invalid private key provided: cannot parse private key data');
     }
     if (openssl_x509_check_private_key($crt, $prv) === false) {
-        fail('Invalid private key provided: private key does not match certificate data');
+        $fail('Invalid private key provided: private key does not match certificate data');
     }
 }
 if ($node === null) {
