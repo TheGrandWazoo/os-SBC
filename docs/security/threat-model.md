@@ -166,7 +166,7 @@ threats:
     requirements: [FR-SBC-SEC-0005]
     tests: [I-SEC-3, I-SEC-12, I-SEC-13, I-SEC-14, T-TLS-3, T-CFG-7]
     residual: high
-    note: "High while a site uses plain SIP, which stays the default. Built in #105, tested in CI and local runs, with the lab tests to follow. With TLS in use, medium: media is still RTP in clear (SRTP in the parking lot), plain SIP stays open, and a trunk with its check turned off can be impersonated. A trunk with the check on is never called unchecked: without the name check in Kamailio it gets 503."
+    note: "High while a site uses plain SIP, which stays the default. Built in #105, tested in CI, local runs and the lab (2026-12-29). With TLS in use, medium: media is still RTP in clear (SRTP in the parking lot), plain SIP stays open, and a trunk with its check turned off can be impersonated. A trunk with the check on is never called unchecked: without the name check in Kamailio it gets 503."
 
   # B2: RTP relay range
   - id: THR-SBC-0010
