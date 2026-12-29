@@ -307,7 +307,8 @@ flowchart LR
 - **Renewal.** The configd action `sbc reload_tls` (`tls.py reload`) re-exports and
   checks, then runs `tls.reload` if the files changed. Open connections and
   calls stay up. The ACME client's configd automation and an hourly cron job
-  call it.
+  call it. Apply rebuilds cron (`configctl cron restart`), so the job is
+  there only while TLS is on (#173).
 - **`tls.cfg`.**
   - `[server:default]`: TLS 1.2 and later, Mozilla intermediate ciphers
     for TLS 1.2, no client certificate.
