@@ -6,7 +6,7 @@ status: in-progress
 date: 2026-12-29
 owners: [Kevin Adams]
 issue: 172
-informs: []
+informs: [ADR-SBC-0022]
 environment: {kamailio: "6.1.3 (port), master feb7f09 (patched)", freebsd: "15.1 (CI)", linux: "Debian 13 (WSL, local test)"}
 artifacts: "deploy/lab/spikes/172/"
 related: [ADR-SBC-0021, DES-SBC-0001, RB-SBC-0004, RES-SBC-0011]
@@ -150,8 +150,8 @@ padded call worked again once TIME_WAIT had expired. Details on #172.
 ## What changes
 
 - **On hold (Kevin, 2026-12-29):** nothing goes upstream until the
-  design is decided. The choice between a carrier LAN address and the
-  patch goes in an ADR, since it changes #152's design. If the patch is
+  design is decided. ADR-SBC-0022 (draft) proposes a carrier LAN address
+  with `tcp_reuse_port` off, which fixes both legs without the patch. If the patch is
   still wanted, it first needs the F-9 fixes, a TLS run and a fresh test.
 - Upstream, if still wanted: Kevin opens the PR to kamailio/kamailio
   (patches 0001 and 0002) and the docs PR to kamailio/kamailio-wiki (0003). Their
