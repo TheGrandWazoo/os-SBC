@@ -1,0 +1,202 @@
+From f30174df902b348a8a1049e575409f267c9d4243 Mon Sep 17 00:00:00 2001
+From: Kevin Adams <kevin.adams@ksatechnologies.com>
+Date: Tue, 29 Dec 2026 11:17:02 -0500
+Subject: [PATCH 1/2] core: added set_forward_any_port() function
+
+- with tcp_reuse_port=yes, a new TCP, TLS or WS connection opened for a
+  forced send socket is bound to the listener's port as well as its
+  address
+- set_forward_any_port() makes the new connection for forwarding the
+  current request bind to the forced socket's address with any local
+  port, while tcp_reuse_port stays on for everything else
+- existing connections from that address are still reused
+- useful when the same proxy needs the listener's port as source towards
+  one peer and must avoid it towards another: a connection the proxy
+  closed leaves TIME_WAIT on its side, and a new connection with the same
+  addresses and ports fails with "Address already in use" until it
+  expires
+- exported also to KEMI
+---
+ src/core/action.c       |  4 ++++
+ src/core/cfg.lex        |  3 +++
+ src/core/cfg.y          |  8 ++++++++
+ src/core/forward.h      |  6 ++++--
+ src/core/ip_addr.h      |  1 +
+ src/core/kemi.c         | 19 +++++++++++++++++++
+ src/core/route_struct.h |  3 ++-
+ src/core/tcp_main.c     |  3 ++-
+ 8 files changed, 43 insertions(+), 4 deletions(-)
+
+diff --git a/src/core/action.c b/src/core/action.c
+index 09e229f..ff85738 100644
+--- a/src/core/action.c
++++ b/src/core/action.c
+@@ -1502,6 +1502,10 @@ int do_action(struct run_act_ctx *h, struct action *a, struct sip_msg *msg)
+ 			msg->rpl_send_flags.f |= SND_F_FORCE_CON_REUSE;
+ 			ret = 1; /* continue processing */
+ 			break;
++		case SET_FWD_ANY_PORT_T:
++			msg->fwd_send_flags.f |= SND_F_ANY_PORT;
++			ret = 1; /* continue processing */
++			break;
+ 		case SET_FWD_CLOSE_T:
+ 			msg->fwd_send_flags.f |= SND_F_CON_CLOSE;
+ 			ret = 1; /* continue processing */
+diff --git a/src/core/cfg.lex b/src/core/cfg.lex
+index 177d5a4..f849a20 100644
+--- a/src/core/cfg.lex
++++ b/src/core/cfg.lex
+@@ -221,6 +221,7 @@ SET_ADV_PORT	"set_advertised_port"
+ FORCE_SEND_SOCKET	"force_send_socket"
+ SET_FWD_NO_CONNECT		"set_forward_no_connect"
+ SET_RPL_NO_CONNECT	"set_reply_no_connect"
++SET_FWD_ANY_PORT	"set_forward_any_port"
+ SET_FWD_CLOSE	"set_forward_close"
+ SET_RPL_CLOSE	"set_reply_close"
+ SWITCH			"switch"
+@@ -755,6 +756,8 @@ IMPORTFILE      "import_file"
+ 									return SET_FWD_NO_CONNECT; }
+ <INITIAL>{SET_RPL_NO_CONNECT}	{ count(); yylval.strval=yytext;
+ 									return SET_RPL_NO_CONNECT; }
++<INITIAL>{SET_FWD_ANY_PORT}	{ count(); yylval.strval=yytext;
++									return SET_FWD_ANY_PORT; }
+ <INITIAL>{SET_FWD_CLOSE}		{ count(); yylval.strval=yytext;
+ 									return SET_FWD_CLOSE; }
+ <INITIAL>{SET_RPL_CLOSE}		{ count(); yylval.strval=yytext;
+diff --git a/src/core/cfg.y b/src/core/cfg.y
+index 5488e97..28bea2d 100644
+--- a/src/core/cfg.y
++++ b/src/core/cfg.y
+@@ -279,6 +279,7 @@ extern char *default_routename;
+ %token FORCE_SEND_SOCKET
+ %token SET_FWD_NO_CONNECT
+ %token SET_RPL_NO_CONNECT
++%token SET_FWD_ANY_PORT
+ %token SET_FWD_CLOSE
+ %token SET_RPL_CLOSE
+ %token SWITCH
+@@ -3044,6 +3045,7 @@ fcmd:
+ 				case ROUTE_T:
+ 				case SET_FWD_NO_CONNECT_T:
+ 				case SET_RPL_NO_CONNECT_T:
++				case SET_FWD_ANY_PORT_T:
+ 				case SET_FWD_CLOSE_T:
+ 				case SET_RPL_CLOSE_T:
+ 					$$=$1;
+@@ -4020,6 +4022,12 @@ cmd:
+ 	| SET_RPL_NO_CONNECT	{
+ 		$$=mk_action(SET_RPL_NO_CONNECT_T, 0); set_cfg_pos($$);
+ 	}
++	| SET_FWD_ANY_PORT LPAREN RPAREN	{
++		$$=mk_action(SET_FWD_ANY_PORT_T, 0); set_cfg_pos($$);
++	}
++	| SET_FWD_ANY_PORT	{
++		$$=mk_action(SET_FWD_ANY_PORT_T, 0); set_cfg_pos($$);
++	}
+ 	| SET_FWD_CLOSE LPAREN RPAREN	{
+ 		$$=mk_action(SET_FWD_CLOSE_T, 0); set_cfg_pos($$);
+ 	}
+diff --git a/src/core/forward.h b/src/core/forward.h
+index 2bbf8e0..6e756f5 100644
+--- a/src/core/forward.h
++++ b/src/core/forward.h
+@@ -276,7 +276,8 @@ static inline int msg_send_buffer(
+ 						&& dst->send_sock)) {
+ 				local_addr = dst->send_sock->su;
+ #ifdef SO_REUSEPORT
+-				if(cfg_get(tcp, tcp_cfg, reuse_port)) {
++				if(cfg_get(tcp, tcp_cfg, reuse_port)
++						&& !(dst->send_flags.f & SND_F_ANY_PORT)) {
+ 					LM_DBG("sending to: %s, force_socket=%d, send_sock=%p\n",
+ 							su2a(&dst->to, sizeof(struct sockaddr_in)),
+ 							(dst->send_flags.f & SND_F_FORCE_SOCKET),
+@@ -306,7 +307,8 @@ static inline int msg_send_buffer(
+ 						&& dst->send_sock)) {
+ 				local_addr = dst->send_sock->su;
+ #ifdef SO_REUSEPORT
+-				if(cfg_get(tcp, tcp_cfg, reuse_port)) {
++				if(cfg_get(tcp, tcp_cfg, reuse_port)
++						&& !(dst->send_flags.f & SND_F_ANY_PORT)) {
+ 					LM_DBG("sending to: %s, force_socket=%d, send_sock=%p\n",
+ 							su2a(&dst->to, sizeof(struct sockaddr_in)),
+ 							(dst->send_flags.f & SND_F_FORCE_SOCKET),
+diff --git a/src/core/ip_addr.h b/src/core/ip_addr.h
+index bd8dc91..71d604b 100644
+--- a/src/core/ip_addr.h
++++ b/src/core/ip_addr.h
+@@ -257,6 +257,7 @@ typedef enum send_flags
+ 	SND_F_FORCE_CON_REUSE = (1 << 0), /* reuse an existing connection or fail */
+ 	SND_F_CON_CLOSE = (1 << 1),		  /* close the connection after sending */
+ 	SND_F_FORCE_SOCKET = (1 << 2),	  /* send socket in dst is forced */
++	SND_F_ANY_PORT = (1 << 3), /* new tcp conn: any local port (no reuse) */
+ 	SND_F_FORCE_PROTO = (1 << 3),	  /* reuse connections of same proto */
+ 	SND_F_WSX_OUTBOUND = (1 << 4),	  /* allow no ws/wss open connection */
+ 	SND_F_WS_HANDSHAKE = (1 << 5), /* new conn: first reply is a ws handshake */
+diff --git a/src/core/kemi.c b/src/core/kemi.c
+index fe2f200..6c18fdf 100644
+--- a/src/core/kemi.c
++++ b/src/core/kemi.c
+@@ -1373,6 +1373,20 @@ static int sr_kemi_core_set_forward_no_connect(sip_msg_t *msg)
+ 	return SR_KEMI_TRUE;
+ }
+ 
++/**
++ *
++ */
++static int sr_kemi_core_set_forward_any_port(sip_msg_t *msg)
++{
++	if(msg == NULL) {
++		LM_WARN("invalid msg parameter\n");
++		return SR_KEMI_FALSE;
++	}
++
++	msg->fwd_send_flags.f |= SND_F_ANY_PORT;
++	return SR_KEMI_TRUE;
++}
++
+ /**
+  *
+  */
+@@ -1978,6 +1992,11 @@ static sr_kemi_t _sr_kemi_core[] = {
+ 			{ SR_KEMIP_NONE, SR_KEMIP_NONE, SR_KEMIP_NONE,
+ 				SR_KEMIP_NONE, SR_KEMIP_NONE, SR_KEMIP_NONE }
+ 	},
++	{ str_init(""), str_init("set_forward_any_port"),
++		SR_KEMIP_BOOL, sr_kemi_core_set_forward_any_port,
++			{ SR_KEMIP_NONE, SR_KEMIP_NONE, SR_KEMIP_NONE,
++				SR_KEMIP_NONE, SR_KEMIP_NONE, SR_KEMIP_NONE }
++	},
+ 	{ str_init(""), str_init("set_reply_close"),
+ 		SR_KEMIP_BOOL, sr_kemi_core_set_reply_close,
+ 			{ SR_KEMIP_NONE, SR_KEMIP_NONE, SR_KEMIP_NONE,
+diff --git a/src/core/route_struct.h b/src/core/route_struct.h
+index 9a3981d..1e9ae9d 100644
+--- a/src/core/route_struct.h
++++ b/src/core/route_struct.h
+@@ -179,7 +179,8 @@ enum action_type
+ 	SET_FWD_CLOSE_T,
+ 	SET_RPL_CLOSE_T,
+ 	CFG_SELECT_T,
+-	CFG_RESET_T
++	CFG_RESET_T,
++	SET_FWD_ANY_PORT_T
+ };
+ 
+ #define is_mod_func(a) ((a)->type >= MODULE0_T && (a)->type <= MODULEX_RVE_T)
+diff --git a/src/core/tcp_main.c b/src/core/tcp_main.c
+index 3dfb3fd..404a3df 100644
+--- a/src/core/tcp_main.c
++++ b/src/core/tcp_main.c
+@@ -5992,7 +5992,8 @@ int wss_send(dest_info_t *dst, const char *buf, unsigned len)
+ 
+ 			local_addr = dst->send_sock->su;
+ #ifdef SO_REUSEPORT
+-			if(cfg_get(tcp, tcp_cfg, reuse_port)) {
++			if(cfg_get(tcp, tcp_cfg, reuse_port)
++					&& !(dst->send_flags.f & SND_F_ANY_PORT)) {
+ 				LM_DBG("sending to: %s, force_socket=%d, send_sock=%p\n",
+ 						su2a(&dst->to, sizeof(struct sockaddr_in)),
+ 						(dst->send_flags.f & SND_F_FORCE_SOCKET),
+-- 
+2.47.3
+
