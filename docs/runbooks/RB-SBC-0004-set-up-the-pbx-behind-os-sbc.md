@@ -383,6 +383,15 @@ anything on the PBX for that. Two things remain the PBX's:
   supported":** the phone sends a `sips:` Contact over UDP or TCP. Set the
   phone's transport to TLS and its port to the SBC's TLS port (5061), or
   use a `sip:` account.
+- **A remote phone registers, but its calls get 401 or 403 "Unauthorized",
+  and after a few tries it can't register at all:** the phone hides its
+  caller ID. It then sends `From: "Anonymous" <sip:anonymous@anonymous.invalid>`
+  with `Privacy: id`. FreePBX finds the extension by the From user, so it
+  refuses the call ("No matching endpoint"), and the SBC counts each refusal
+  as a wrong password and bans the address. Turn off the phone's
+  hide-caller-ID option, and lift the ban by restarting the SBC (or wait for
+  it to end). To allow anonymous calls from registered phones, set
+  `identify_by=username,auth_username` on the extension's endpoint.
 - **A call gets 416 "sips: needs TLS":** a `sips:` address was called over
   UDP or TCP. `sips:` means the whole path is TLS, so the SBC accepts it
   only over TLS.

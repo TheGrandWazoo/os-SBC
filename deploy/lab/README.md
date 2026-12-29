@@ -86,6 +86,34 @@ config backup entry (System > Configuration > History), named after the
 fields it changed. `-n` saves without applying. Put every setting back when
 the test is done.
 
+Two more helpers work the same way (#105), copied over and run from the
+same directory:
+
+- `opnsense/sbc-trunk.php` adds, changes or removes a trunk, found by its
+  description, through the model, then applies:
+
+  ```sh
+  php /tmp/sbc-trunk.php "TLS ok" enabled=1 address=198.51.100.12 transport=tls tls_verify=1
+  php /tmp/sbc-trunk.php -g "TLS ok"
+  php /tmp/sbc-trunk.php -d "TLS ok"
+  ```
+
+- `opnsense/trust-import.php` imports a CA or a certificate into System >
+  Trust the way the Trust API's import does (the key must match, the CA
+  is linked, and the system trust store is rebuilt), and prints its refid.
+  An entry with the same description is replaced in place, as a renewal
+  would be:
+
+  ```sh
+  php /tmp/trust-import.php ca "os-sbc lab CA" /tmp/ca.crt
+  php /tmp/trust-import.php cert "os-sbc lab TLS" /tmp/sbc.crt /tmp/sbc.key
+  php /tmp/trust-import.php -d cert "os-sbc lab TLS"
+  ```
+
+  Make lab certificates with `openssl` on your own machine, from a lab CA,
+  and never commit them. The SBC's should name `198.51.100.1` (and a lab
+  name such as `sbc.lab.test`) in its subjectAltName.
+
 ## Real phones through the SIP host (#67)
 
 The SIP host can act as a NAT for real phones on the management network,
@@ -96,6 +124,13 @@ keeps ports (`keep`) or changes them (`random`):
 ```sh
 ansible-playbook siptools.yml -e '{"phone_nat_sources": ["PHONE_ADDRESS"], "phone_nat_ports": "keep"}'
 ```
+
+Even with `keep`, Linux changes the phone's RTP port when the SBC's audio
+arrives before the phone has sent any: the tracked inbound packet would
+clash with the phone's mapping. That happens on calls from the PBX to the
+phone, so the phone hears nothing (#84, seen on 2026-12-29 over UDP and
+TLS). Test audio from phone-originated calls, or put the phone on the
+lab-WAN directly.
 
 Running `siptools.yml` or `site.yml` again without `phone_nat_sources` turns
 it off.
