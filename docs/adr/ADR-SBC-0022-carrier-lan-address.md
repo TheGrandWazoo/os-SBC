@@ -6,7 +6,7 @@ status: draft
 date: 2026-12-29
 deciders: [Kevin Adams]
 supersedes: []
-related: [ADR-SBC-0008, ADR-SBC-0021, FR-SBC-PBX-0001, FR-SBC-PBX-0002, RES-SBC-0001, RES-SBC-0011, RES-SBC-0012, DES-SBC-0001, RB-SBC-0004]
+related: [ADR-SBC-0008, ADR-SBC-0021, FR-SBC-PBX-0001, FR-SBC-PBX-0002, RES-SBC-0001, RES-SBC-0011, RES-SBC-0012, RES-SBC-0013, DES-SBC-0001, RB-SBC-0004]
 ---
 
 # ADR-SBC-0022: Tell carrier calls from phone calls by a second LAN address, not a source port
@@ -18,8 +18,9 @@ related: [ADR-SBC-0008, ADR-SBC-0021, FR-SBC-PBX-0001, FR-SBC-PBX-0002, RES-SBC-
 > carriers fail with 477 (#172). This draft proposes sending carrier traffic
 > from a second LAN **address**, the carrier LAN address, and turning
 > `tcp_reuse_port` off. That would fix both cases without patching Kamailio,
-> and works with any PBX that can identify a trunk by IP address. It has not
-> been tried yet: a lab spike comes before the decision.
+> and works with any PBX that can identify a trunk by IP address. A lab
+> spike by hand (RES-SBC-0013) passed: no 477 after a restart on either
+> leg, and FreePBX told the calls apart by IP alone.
 
 ## Context
 
@@ -120,9 +121,14 @@ flowchart LR
 
 1. Keep the trunk port as a fallback for 1.0, or require a carrier LAN
    address whenever trunks are enabled?
-2. The PBX's in-dialog requests to a carrier call: does topos give the PBX
+2. ~~The PBX's in-dialog requests to a carrier call: does topos give the PBX
    a Record-Route with the carrier LAN address, so they arrive there? If
-   not, does that matter for the PBX or for point 5?
+   not, does that matter for the PBX or for point 5?~~ **Answered
+   (RES-SBC-0013 F-4, F-5):** topos gives no Record-Route, but the Contact
+   it gives the PBX is on the carrier LAN address, so the PBX's in-dialog
+   requests go there. The carrier's in-dialog requests reach the PBX from
+   the main LAN address, and the PBX accepts them by dialog. Point 5 must
+   therefore check only initial requests, not in-dialog ones.
 3. Media: should carrier calls' LAN-side relay ports also use the carrier
    LAN address, or stay on the LAN address (rtpproxy binds one address per
    side)? The PBX doesn't care where RTP comes from, so staying is the
@@ -149,6 +155,12 @@ did):
   refused and logged.
 
 The results go in a research note, and this ADR then moves to Proposed.
+
+**Result (2026-12-29, RES-SBC-0013):** the first three passed, in and out,
+over UDP and TCP, right after a restart; ACK and BYE reached the right
+side. Not tested: re-INVITEs, the refusal in point 5 (it needs code), and
+HA. The ADR moves to Proposed once open
+questions 1, 3, 4 and 5 are decided.
 
 ## Alternatives considered
 

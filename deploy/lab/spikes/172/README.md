@@ -5,6 +5,9 @@
 > 2026-12-29 it ran in WSL against Kamailio master built from source. The
 > findings are in RES-SBC-0012. Nothing here ships in the plugin: under the
 > #63 rule we carry a Kamailio patch only once upstream has merged it.
+> The patch is on hold (RES-SBC-0012 F-9). The design that replaces it,
+> ADR-SBC-0022, was tried in the lab with the files in
+> [`carrier-address/`](carrier-address/README.md) (RES-SBC-0013).
 
 ## Files
 
