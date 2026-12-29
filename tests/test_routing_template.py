@@ -306,3 +306,16 @@ def test_source_limit_setting_is_validated():
     assert ("{% set source_limit = source_limit if source_limit is regex_match(re_digits) "
             "and 1 <= source_limit|int <= 1000 else '10' %}") in text
     assert 'modparam("dialog", "profiles_with_value", "trunk_out;phone_src")' in text
+
+
+# --- #172: a request Kamailio could not send ---------------------------------
+# t_relay() returns the error at once (a 477), failure_route does not run,
+# so route[RELAY] frees a new call's relay session itself. The behaviour is
+# in check-service.sh (a TCP trunk call right after a restart).
+
+
+def test_a_new_call_that_could_not_be_sent_frees_its_relay_session():
+    relay = route("route[RELAY]")
+    failed = relay[relay.index("if (!t_relay()) {"):relay.index("sl_reply_error();")]
+    assert 'if (is_method("INVITE") && !has_totag()) {' in failed
+    assert failed.index("route(RELAY_PICK);") < failed.index("rtpproxy_destroy();")

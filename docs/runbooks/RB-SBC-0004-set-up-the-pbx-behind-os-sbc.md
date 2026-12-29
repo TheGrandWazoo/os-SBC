@@ -421,6 +421,13 @@ anything on the PBX for that. Two things remain the PBX's:
   carrier's certificate names. For a carrier with a private CA, or one
   that doesn't send its intermediate, see RB-SBC-0006, *Certificates for
   TLS*.
+- **Calls on a TCP or TLS trunk fail with 477 for about a minute after a
+  restart or an Apply:** the SBC's log shows `connect ... failed Address
+  already in use`. The SBC closed its connection to the carrier, and the
+  firewall holds the old one for 60 seconds before the same ports can be
+  used again. Calls work again after that minute; the PBX's retry, or the
+  caller dialling again, gets through. A fix is tracked in #172. UDP
+  trunks are not affected.
 - **A call gets 488 "SRTP not supported":** the phone, carrier or PBX
   offered encrypted media (SRTP) only, which the SBC doesn't relay yet.
   Set media encryption to *optional* or *off* on that device (on FreePBX,

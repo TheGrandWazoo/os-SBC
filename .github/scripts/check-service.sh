@@ -826,6 +826,28 @@ SERIAL="$(openssl x509 -noout -serial -in "${PKI}/sbc.test.crt" | cut -d= -f2)"
 echo | openssl s_client -connect 127.0.0.1:5071 -servername sbc.test 2>/dev/null |
     openssl x509 -noout -serial | grep -qi "${SERIAL}" || fail "Kamailio still serves the old certificate after tls.reload"
 rs status | grep -qF '"stale": false' || fail "a reloaded certificate marked Kamailio stale"
+
+echo ">>> A call to a TCP trunk right after a restart (#172)"
+# The SBC closes its connection to the carrier when it stops, so the
+# TIME_WAIT is on its side, and a new connection leaves from the same
+# listener port (tcp_reuse_port). FreeBSD keeps TIME_WAIT between local
+# addresses only briefly (msl_local), and CI's carriers are loopback
+# aliases, so lengthen it for this case.
+MSL_LOCAL="$(sysctl -n net.inet.tcp.msl_local 2>/dev/null || true)"
+[ -n "${MSL_LOCAL}" ] && sysctl net.inet.tcp.msl_local=30000 > /dev/null
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
+    --sdp pbx --expect 486 > /dev/null || fail "PBX INVITE to the TCP trunk before the restart"
+"${SBC}" restart > /dev/null
+sleep 2
+netstat -an -p tcp | grep '198\.51\.100\.6\.5060' | grep TIME_WAIT ||
+    fail "no TIME_WAIT towards the TCP trunk after the restart: the #172 case is not reproduced"
+# Until the source-port fix, the call fails at once with 477; it must not
+# leave its relay session behind (#172).
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
+    --sdp pbx --expect 477 || fail "PBX INVITE to the TCP trunk right after a restart did not get 477"
+RELAY="$("${PY}" "${SCRIPTS}/live.py" stats --config "${SRC}/tests/fixtures/config/enabled.xml")" || fail "live.py stats"
+echo "${RELAY}" | grep -q '"relay_sessions": 0' || fail "the 477 left its relay session: ${RELAY}"
+[ -n "${MSL_LOCAL}" ] && sysctl net.inet.tcp.msl_local="${MSL_LOCAL}" > /dev/null
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 "${SBC}" stop

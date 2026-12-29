@@ -1047,6 +1047,7 @@ Where it is called:
 | Replies with SDP (183, 200) | `rtpproxy_manage("<flags>")` in `MANAGE_REPLY` |
 | BYE, CANCEL | `rtpproxy_manage()`: deletes the session |
 | Negative final reply to INVITE | `rtpproxy_destroy()` in `MANAGE_FAILURE` |
+| New INVITE Kamailio could not send (477) | `rtpproxy_destroy()` in `route[RELAY]`: `MANAGE_FAILURE` does not run for an error `t_relay()` returns at once (#172) |
 | Lost BYE / dead call | rtpproxy media timeout frees the ports by itself |
 
 rtpproxy's control socket is UDP on 127.0.0.1:7722 rather than a Unix socket,
