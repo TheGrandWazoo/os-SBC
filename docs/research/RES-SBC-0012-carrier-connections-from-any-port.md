@@ -19,10 +19,12 @@ related: [ADR-SBC-0021, DES-SBC-0001, RB-SBC-0004, RES-SBC-0011]
 > opens the new connection from the same listener port and the old one is
 > still in TIME_WAIT. Kamailio has no setting that changes the source port
 > for one destination only, and #152 needs the fixed port toward the PBX.
-> A 45-line core change, `set_forward_any_port()`, fixes it and works in a
-> local test, including the #172 case itself: after a restart, 477 without
-> it and a connected call with it. Under the #63 rule we offer it upstream first and carry it
-> only once Kamailio has merged it.
+> A small core change, `set_forward_any_port()`, works in a local test,
+> including the #172 case itself: after a restart, 477 without it and a
+> connected call with it. But a review found two bugs in that draft (F-9),
+> and the lab showed the SBC-to-PBX leg fails the same way (F-8), which no
+> per-send function can fix while #152 needs a fixed source port. The patch
+> is on hold, and the fix is now a design decision.
 
 ## Question
 
@@ -116,10 +118,43 @@ because `failure_route` doesn't run for an error `t_relay()` returns at
 once. Fixed in PR #177 (`route[RELAY]`, new calls only). Reading that code
 found #178: a rejected re-INVITE may end the media of a call that is up.
 
+**F-8. The PBX leg fails the same way (lab, 2026-12-29).** On os-sbc
+1.0.0_262 with FreePBX 17, a carrier call padded to 1400 bytes reached the
+PBX over TCP from `192.168.202.1:5062`. After `configctl sbc restart`, both
+connections to the PBX were in TIME_WAIT on the firewall's side, and the
+same padded call got 477 (`connect 192.168.202.20:5062: (48) Address
+already in use`). An unpadded call (UDP) worked during the window, and the
+padded call worked again once TIME_WAIT had expired. Details on #172.
+#152 needs the trunk port as the source toward the PBX, so
+`set_forward_any_port()` can't help there.
+
+**F-9. Review of the draft patch (minions, 2026-12-29).**
+- `SND_F_ANY_PORT = (1 << 3)` collides with master's `SND_F_FORCE_PROTO`.
+  The free bits were checked in 6.1, which has fewer flags. F-4 and F-7
+  were measured with the collision, so they show the source port changing
+  but not the final code.
+- Every any-port connect logs `could not find corresponding listening
+  socket ... using default` (it is in our own test logs). `tcp_do_connect()`
+  must not match the ephemeral port when the flag is set.
+- The WS hunk and wording are wrong: Kamailio never opens WS connections
+  itself.
+- Core `tcp_close_rst` (RST on close, so no TIME_WAIT) exists and was
+  missed under F-2. It covers the idle close only; a restart closes
+  connections through `tcpconn_destroy_all()`, which ignores it.
+- Upstream kamailio/kamailio#5112 (open) and #5111 (withdrawn) are about
+  the same global `tcp_reuse_port` limit.
+- Classifying by TCP source port is unusual: clients normally connect from
+  ephemeral ports. A design that gives carrier traffic its own LAN address,
+  with `tcp_reuse_port` off, fixes both legs without a patch.
+
 ## What changes
 
-- Upstream: Kevin opens the PR to kamailio/kamailio (patches 0001 and
-  0002) and the docs PR to kamailio/kamailio-wiki (0003). Their
+- **On hold (Kevin, 2026-12-29):** nothing goes upstream until the
+  design is decided. The choice between a carrier LAN address and the
+  patch goes in an ADR, since it changes #152's design. If the patch is
+  still wanted, it first needs the F-9 fixes, a TLS run and a fresh test.
+- Upstream, if still wanted: Kevin opens the PR to kamailio/kamailio
+  (patches 0001 and 0002) and the docs PR to kamailio/kamailio-wiki (0003). Their
   contribution guide wants AI use declared in the PR template, not in
   commit trailers, so the commits have no `Co-Authored-By` line.
 - Once merged: a backport to 6.1 goes in
@@ -148,7 +183,8 @@ findings:
     affects: [DES-SBC-0001]
   - id: F-4
     claim: "a send flag set by set_forward_any_port() gives new connections a random port and still reuses existing ones"
-    result: confirmed
+    result: partial
+    reason: "measured with the flag-bit collision of F-9; the final code needs a retest"
     affects: [DES-SBC-0001]
   - id: F-5
     claim: "the TLS branch of the change behaves like the TCP branch"
@@ -157,8 +193,17 @@ findings:
     affects: [ADR-SBC-0021]
   - id: F-7
     claim: "with set_forward_any_port(), a call right after a restart connects while the old connection is in TIME_WAIT on Kamailio's side; without it, 477"
-    result: confirmed
+    result: partial
+    reason: "measured with the flag-bit collision of F-9; the final code needs a retest"
     affects: [DES-SBC-0001, RB-SBC-0004]
+  - id: F-8
+    claim: "the SBC-to-PBX TCP leg (#152) fails with 477 for 60 s after an SBC restart too"
+    result: confirmed
+    affects: [DES-SBC-0001, FR-SBC-PBX-0002]
+  - id: F-9
+    claim: "the draft upstream patch is correct as written"
+    result: refuted
+    affects: []
   - id: F-6
     claim: "a 477 from t_relay() leaves its relay session"
     result: confirmed
