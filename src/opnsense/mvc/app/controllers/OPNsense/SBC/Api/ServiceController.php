@@ -29,12 +29,14 @@
 namespace OPNsense\SBC\Api;
 
 use OPNsense\Base\ApiMutableServiceControllerBase;
+use OPNsense\Core\Backend;
 
 /**
  * /api/sbc/service/{start,stop,restart,status,reconfigure}
  *
  * reconfigure renders the OPNsense/SBC templates, then starts, restarts or
- * stops the SBC depending on general.enabled (FR-SBC-SVC-0001).
+ * stops the SBC depending on general.enabled (FR-SBC-SVC-0001), then
+ * rebuilds cron so sbc_cron()'s jobs follow the settings (#173).
  */
 class ServiceController extends ApiMutableServiceControllerBase
 {
@@ -50,5 +52,21 @@ class ServiceController extends ApiMutableServiceControllerBase
     protected function invokeFirewallReload()
     {
         return true;
+    }
+
+    /**
+     * OPNsense reads the plugins' cron jobs only when cron is rebuilt, so
+     * without this the hourly reload_tls job (sbc_cron(), ADR-SBC-0021 D-5)
+     * appears or goes only at the next reboot (#173). Rebuild after every
+     * Apply, as core does after its Trust settings: cheap, and right whether
+     * or not the SBC started. Detached, so Apply does not wait on cron.
+     */
+    public function reconfigureAction()
+    {
+        $result = parent::reconfigureAction();
+        if ($this->request->isPost()) {
+            (new Backend())->configdRun('cron restart', true);
+        }
+        return $result;
     }
 }

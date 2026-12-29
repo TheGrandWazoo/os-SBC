@@ -174,6 +174,9 @@ are refused.** The items are D-1 to D-10, in order.
      RB-SBC-0006 explains how to set that up.
    - An hourly cron job, registered by the plugin, runs the same action,
      so a certificate replaced by hand is picked up too.
+     *As built (#173):* OPNsense reads plugin cron jobs only when cron is
+     rebuilt, so the plugin's Apply runs `cron restart` after it applies
+     the settings. Turning TLS on adds the job; turning it off removes it.
    - TLS that was off because of a bad certificate needs a new listener,
      so a good certificate then sets the restart-pending flag
      (ADR-SBC-0016) instead of reloading.

@@ -230,6 +230,12 @@ flowchart LR
   while the SBC's Kamailio can't check certificate names. More in
   [RB-SBC-0004](RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md), *If something
   goes wrong*.
+- **A certificate replaced by hand is not picked up within the hour:**
+  check that the hourly job is there: `crontab -l | grep reload_tls`
+  should show it at minute 17 while TLS is on. If it is missing, press
+  **Apply** on the settings page, which rebuilds cron, or run
+  `configctl cron restart`. Builds before the fix for #173 added the job
+  only at the next reboot.
 
 ## Afterwards
 
