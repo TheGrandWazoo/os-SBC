@@ -1,8 +1,13 @@
 """TCP sink for the #172 spike: prints each connection's source address
-and the Call-ID of every request on it (RES-SBC-0012)."""
+and the Call-ID of every request on it (RES-SBC-0012). With --reply it
+answers each request with 486, and it closes its side when the peer does,
+so the side that closed first ends in TIME_WAIT."""
 
 import socket
+import sys
 import threading
+
+REPLY = "--reply" in sys.argv[1:]
 
 server = socket.socket()
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -16,6 +21,9 @@ def serve(conn: socket.socket, peer: tuple[str, int]) -> None:
         for line in data.decode(errors="replace").split("\r\n"):
             if line.startswith("Call-ID"):
                 print(f"  {line} via {peer[0]}:{peer[1]}", flush=True)
+                if REPLY:
+                    conn.sendall(b"SIP/2.0 486 Busy Here\r\n" + data.split(b"\r\n", 1)[1])
+    conn.close()
     print(f"closed {peer[0]}:{peer[1]}", flush=True)
 
 

@@ -14,8 +14,9 @@
 | `upstream/0002-debugger-added-name-for-set_forward_any_port-action.patch` | The action's name for the debugger module, a separate commit because Kamailio wants one commit per component |
 | `upstream/0003-core-docs-for-set_forward_any_port.patch` | The docs, against kamailio/kamailio-wiki (`docs/cookbooks/devel/core.md`) |
 | `local-test/k.cfg` | Kamailio with `tcp_reuse_port=yes` that forwards every request from UDP over TCP from a forced socket, and calls `set_forward_any_port()` when the request has an `X-Any-Port` header |
-| `local-test/sink.py` | TCP sink on 127.0.1.40:5099: prints each connection's source address and the Call-IDs on it |
-| `local-test/send.py` | Sends one OPTIONS to the test Kamailio |
+| `local-test/sink.py` | TCP sink on 127.0.1.40:5099: prints each connection's source address and the Call-IDs on it, answers 486 with `--reply`, and closes when Kamailio does |
+| `local-test/send.py` | Sends one OPTIONS to the test Kamailio; `--wait` prints the reply |
+| `local-test/timewait.sh` | The #172 case end to end in a private network namespace: a call, a Kamailio restart, then the same call without and with the function |
 
 ## How to rerun
 
@@ -46,6 +47,17 @@ In WSL (Debian 13), without root:
 Expected: C1 opens a connection from 127.0.1.30 with a random port, C2
 reuses it, and C3 (without the function) opens one from 127.0.1.30:5090,
 the listener's port, as before.
+
+For the #172 case itself (RES-SBC-0012 F-7), in `local-test/`:
+
+```sh
+unshare -rn sh timewait.sh /path/to/build/src/kamailio
+```
+
+It needs no root: inside the namespace it turns off `tcp_tw_reuse` and TCP
+timestamps, so Linux keeps the TIME_WAIT the way FreeBSD does. Expected:
+P2 (without the function) gets 477, and A1 and A2 (with it) get 486 over
+one new connection from a random port.
 
 The 127.0.1.x addresses keep clear of 127.0.0.x:5070, where earlier local
 runs left a Kamailio bound.

@@ -20,7 +20,8 @@ related: [ADR-SBC-0021, DES-SBC-0001, RB-SBC-0004, RES-SBC-0011]
 > still in TIME_WAIT. Kamailio has no setting that changes the source port
 > for one destination only, and #152 needs the fixed port toward the PBX.
 > A 45-line core change, `set_forward_any_port()`, fixes it and works in a
-> local test. Under the #63 rule we offer it upstream first and carry it
+> local test, including the #172 case itself: after a restart, 477 without
+> it and a connected call with it. Under the #63 rule we offer it upstream first and carry it
 > only once Kamailio has merged it.
 
 ## Question
@@ -91,9 +92,24 @@ listener as well. Local test (Kamailio master + the change, Linux):
 - The TLS branch has the same one-line change but was not run locally
   (the build had no TLS). The FreeBSD CI case will cover TLS once the
   patch is carried.
-- Linux didn't reproduce the 477 itself: the sink hadn't closed, so
-  Kamailio's side was in FIN-WAIT-2, not TIME_WAIT. FreeBSD CI did
-  reproduce it (F-1).
+- Not yet run on FreeBSD or with the SBC's own config. F-7 shows the
+  fix end to end on Linux.
+
+**F-7. The fix, end to end.** `local-test/timewait.sh` runs the #172 case
+against the patched Kamailio in a private Linux network namespace:
+a call, a Kamailio restart, then the same call without and with the
+function. Inside the namespace, `tcp_tw_reuse` and TCP timestamps are off,
+because Linux otherwise recycles a TIME_WAIT pair for a bound port, which
+FreeBSD doesn't. A first run with timestamps on connected without the
+function too, so it proved nothing.
+
+| Request | Result |
+|---|---|
+| P1, before the restart | 486 from the sink, over 127.0.1.30:5090 |
+| after the restart | `TIME-WAIT 127.0.1.30:5090 127.0.1.40:5099` on Kamailio's side |
+| P2, without the function | **477**, `connect ... failed Cannot assign requested address` (the #172 failure) |
+| A1, with the function | **486** from the sink, over a new connection from 127.0.1.30:41735 |
+| A2, with the function | 486, the same connection reused |
 
 **F-6. A side bug, fixed.** Each 477 left its relay session in rtpproxy,
 because `failure_route` doesn't run for an error `t_relay()` returns at
@@ -139,6 +155,10 @@ findings:
     result: untested
     reason: "the local build had no TLS module; covered by FreeBSD CI once the patch is carried"
     affects: [ADR-SBC-0021]
+  - id: F-7
+    claim: "with set_forward_any_port(), a call right after a restart connects while the old connection is in TIME_WAIT on Kamailio's side; without it, 477"
+    result: confirmed
+    affects: [DES-SBC-0001, RB-SBC-0004]
   - id: F-6
     claim: "a 477 from t_relay() leaves its relay session"
     result: confirmed
