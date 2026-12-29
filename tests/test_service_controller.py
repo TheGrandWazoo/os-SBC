@@ -18,7 +18,7 @@ PLUGIN = ROOT / "src/etc/inc/plugins.inc.d/sbc.inc"
 
 
 def _method(source: str, name: str) -> str:
-    match = re.search(r"public function " + name + r"\(\)\s*\{(.*?)\n    \}", source, re.S)
+    match = re.search(r"public function " + name + r"\(\)\s*\{(.*?)\n    \}", source, re.DOTALL)
     assert match, f"{name} not found"
     return match.group(1)
 
@@ -32,7 +32,7 @@ def test_apply_rebuilds_cron_after_applying_the_settings():
 
 
 def test_the_cron_job_still_depends_on_tls():
-    body = re.search(r"function sbc_cron\(\)\s*\{(.*?)\n\}", PLUGIN.read_text(), re.S)
+    body = re.search(r"function sbc_cron\(\)\s*\{(.*?)\n\}", PLUGIN.read_text(), re.DOTALL)
     assert body, "sbc_cron() not found"
     assert "tls_enabled" in body.group(1)
     assert "configctl sbc reload_tls" in body.group(1)
