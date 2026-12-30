@@ -113,7 +113,7 @@ def test_hosts_are_hidden_before_the_request_is_routed():
 
 def test_pbx_product_name_is_replaced_both_ways():
     request = route("request_route")
-    lan = request[request.index('if ($Ri == "SBC_INT_IP") {'):request.index("} else {")]
+    lan = request[request.index('if ({{ on_lan }}) {'):request.index("} else {")]
     assert "route(PBX_UA);" in lan
     assert 'append_hf("User-Agent: os-sbc\\r\\n");' in route("route[PBX_UA]")
     reply = route("reply_route")
@@ -248,19 +248,60 @@ def test_large_requests_to_the_pbx_switch_to_tcp_only():
     assert text.count("udp_mtu_try_proto(TCP);") == 2
     sock = route("route[PBX_SOCKET]")
     assert sock.count("udp_mtu_try_proto(TCP);") == 2
-    for port in ("{{ sip_port }}", "{{ trunk_port }}"):
+    for host in ("SBC_INT_IP", "{{ carrier_ip }}"):
         # Over UDP the switch finds the TCP listener on the same address
         # and port; without a forced socket TCP would leave from the WAN one.
-        assert f"force_send_socket(udp:SBC_INT_IP:{port});\n" in sock
-        assert f"force_send_socket(tcp:SBC_INT_IP:{port});" in sock
+        assert f"force_send_socket(udp:{host}:{{{{ sip_port }}}});\n" in sock
+        assert f"force_send_socket(tcp:{host}:{{{{ sip_port }}}});" in sock
 
 
-def test_carrier_calls_keep_the_trunk_port_over_tcp():
+# --- #181: the carrier LAN address (ADR-SBC-0022) ----------------------------
+# The PBX tells carrier calls from phone calls by source address. The
+# behaviour (no 477 after a restart, the refusal) is in check-service.sh.
+
+
+def test_tcp_connections_take_a_random_source_port():
     text = TEMPLATE.read_text()
-    assert re.search(r"^tcp_reuse_port=yes$", text, re.MULTILINE)
-    assert "listen=udp:SBC_INT_IP:{{ trunk_port }}\nlisten=tcp:SBC_INT_IP:{{ trunk_port }}\n" in text
-    # The trunk socket is forced in route[PBX_SOCKET] only.
-    assert text.count("force_send_socket(udp:SBC_INT_IP:{{ trunk_port }});") == 1
+    assert re.search(r"^tcp_reuse_port=no$", text, re.MULTILINE)
+    assert "trunk_port" not in text
+
+
+def test_carrier_calls_leave_from_the_carrier_lan_address():
+    text = TEMPLATE.read_text()
+    assert "listen=udp:{{ carrier_ip }}:{{ sip_port }}\nlisten=tcp:{{ carrier_ip }}:{{ sip_port }}\n" in text
+    # The carrier socket is forced in route[PBX_SOCKET] only.
+    assert text.count("force_send_socket(udp:{{ carrier_ip }}:{{ sip_port }});") == 1
+    wan = route("route[FROM_WAN]")
+    tail = wan[wan.index("route(DLG_START);"):]
+    assert '$du = "sip:{{ pbx_ip }}:{{ pbx_port }}";' in tail
+    assert "$var(pbx_trunk) = 1;" in tail[tail.index("if ($var(trunk) > 0) {"):]
+
+
+def test_every_lan_side_check_includes_the_carrier_lan_address():
+    text = TEMPLATE.read_text()
+    # Only the two Jinja variables spell out the LAN-side test by hand.
+    assert text.count('$Ri == "SBC_INT_IP"') == 2 and text.count('$Ri != "SBC_INT_IP"') == 2
+    assert text.count("{{ on_lan }}") == 2
+    assert text.count("{{ off_lan }}") == 4
+
+
+def test_phone_calls_from_the_pbx_on_the_carrier_lan_address_are_refused():
+    body = route("route[FROM_PBX]")
+    phone = body[body.index('if ($(ru{uri.param,alias}) != "") {'):]
+    refusal = phone[:phone.index("route(TO_PHONE);")]
+    assert 'if ($Ri == "{{ carrier_ip }}") {' in refusal
+    assert 'sl_send_reply("403", "Not a carrier destination");' in refusal
+    assert "xlog(" in refusal
+    # Initial requests only: route[WITHINDLG] does not check the socket.
+    assert "carrier_ip" not in withindlg()
+
+
+def test_trunks_without_a_carrier_lan_address_refuse_every_carrier_call():
+    wan = route("route[FROM_WAN]")
+    refuse = wan[wan.index("{% if trunks_off %}"):wan.index("route(DLG_START);")]
+    assert 'sl_send_reply("503", "Service Unavailable");' in refuse
+    to_trunk = route("route[TO_TRUNK]")
+    assert to_trunk.index("{% elif trunks_off %}") < to_trunk.index('sl_send_reply("503", "No carrier LAN address set");')
 
 
 def test_every_request_to_the_pbx_goes_through_pbx_socket():

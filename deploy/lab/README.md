@@ -46,10 +46,14 @@ Then:
 ## FreePBX test configuration
 
 `freepbx/` holds the lab FreePBX's standing test setup: the carrier trunk
-through the SBC (trunk port 5062), extension 1001 as a remote phone
-(RB-SBC-0004), echo extension 7000 for carrier calls, and 9 + number to
-call out. Copy the files to `/etc/asterisk/` (owner `asterisk`) and run
-`fwconsole reload`. Extension 1001 and its secret are created separately;
+through the SBC (identified by the carrier LAN address 192.168.202.2,
+ADR-SBC-0022), extension 1001 as a remote phone (RB-SBC-0004), echo
+extension 7000 for carrier calls, and 9 + number to call out. Copy the files
+to `/etc/asterisk/` (owner `asterisk`) and run `fwconsole reload`. A changed
+`identify` needs `asterisk -rx 'module reload res_pjsip.so'` and
+`asterisk -rx 'module reload res_pjsip_endpoint_identifier_ip.so'` as well
+(RES-SBC-0013). The lab firewall needs 192.168.202.2 as an IP alias on its
+LAN (Interfaces > Virtual IPs) and chosen as the SBC's carrier LAN address. Extension 1001 and its secret are created separately;
 the secret never goes in the repo. The `spikes/` folders keep each spike's
 own files as they were.
 

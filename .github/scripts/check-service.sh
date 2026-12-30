@@ -9,7 +9,10 @@
 # install, #23), sends real SIP requests, then stops it. Small responders
 # (tests/sip_responder.py) stand in for the PBX and a carrier, so the routing
 # from the enabled fixture is exercised for real (#55):
-#   PBX 192.0.2.20 (phones on 5060, trunk port 5080), trunk A 198.51.100.5:5060.
+#   PBX 192.0.2.20:5060, trunk A 198.51.100.5:5060. The SBC's LAN address is
+#   127.0.0.3 and its carrier LAN address 127.0.0.4 (ADR-SBC-0022): the
+#   stand-in PBX's reason phrases name the source address, which is how
+#   these checks tell carrier calls from phone calls, as a real PBX does.
 
 set -eu
 
@@ -51,12 +54,15 @@ service syslogd restart || service syslogd onestart || echo "note: syslogd not r
 ifconfig lo1 create 2>/dev/null || true
 ifconfig lo1 inet 127.0.0.3/32 up
 ifconfig lo1 alias 192.0.2.20/32
+ifconfig lo1 alias 127.0.0.4/32
 ifconfig lo0 alias 198.51.100.5/32
 cat > /usr/local/etc/sbc/sbc.conf <<CONF
 SBC_ENABLED="1"
 SBC_EXT_IF="lo0"
 SBC_INT_IF="lo1"
 SBC_EXT_ADV="203.0.113.10"
+SBC_CARRIER_IP="127.0.0.4"
+SBC_TRUNKS="1"
 SBC_SIP_PORT="5070"
 SBC_RTP_MIN="30000"
 SBC_RTP_MAX="31000"
@@ -78,6 +84,7 @@ sockstat -l | grep -E 'kamailio|rtpproxy' || true
 echo ">>> Listeners only where configured"
 sockstat -l -P udp | grep kamailio | grep -q '127.0.0.1:5070' || fail "no Kamailio listener on 127.0.0.1:5070"
 sockstat -l -P udp | grep kamailio | grep -q '127.0.0.3:5070' || fail "no Kamailio listener on 127.0.0.3:5070"
+sockstat -l -P udp | grep kamailio | grep -q '127.0.0.4:5070' || fail "no Kamailio listener on the carrier LAN address 127.0.0.4:5070"
 if sockstat -l -P udp | grep kamailio | grep -qE '\*:5070|0\.0\.0\.0:5070'; then
     fail "Kamailio listens on all addresses"
 fi
@@ -89,7 +96,7 @@ probe --host 127.0.0.1 --uri-host 203.0.113.10 --port 5070 --method OPTIONS --ex
     fail "OPTIONS to the advertised address not treated as local"
 
 echo ">>> Stand-in PBX and carrier"
-"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 \
     carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
 RESPONDER_PID=$!
 sleep 1
@@ -98,31 +105,31 @@ echo ">>> Routing (I-TRK-1, I-TRK-3, I-SEC-4)"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --expect 486)" ||
     fail "trunk INVITE: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'pbx-trunk from 127.0.0.3:5080' || fail "trunk INVITE not sent to the PBX trunk port from 127.0.0.3:5080"
+echo "${OUT}" | grep -q 'Busy pbx from 127.0.0.4:' || fail "trunk INVITE not sent to the PBX from the carrier LAN address 127.0.0.4"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail "non-trunk INVITE: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'Busy pbx from' || fail "non-trunk INVITE not sent to the PBX phone port"
+echo "${OUT}" | grep -q 'Busy pbx from 127.0.0.3:' || fail "non-trunk INVITE not sent to the PBX from the LAN address 127.0.0.3"
 
 echo ">>> Requests to the PBX over 1300 bytes go over TCP (I-PBX-1, #152)"
 # The unpadded INVITEs above arrived over UDP (their reason phrases have no
-# "over TCP"). Padded, the phone's comes from the SIP port and the
-# carrier's still from the trunk port (tcp_reuse_port), so the PBX can tell
-# them apart.
+# "over TCP"). Padded, the phone's comes from the LAN address and the
+# carrier's from the carrier LAN address, each from a random port
+# (tcp_reuse_port off, ADR-SBC-0022), so the PBX can still tell them apart.
 PAD="X-Pad: $(printf '%01300d' 0)"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --header "${PAD}" --expect 486)" ||
     fail "large trunk INVITE: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'pbx-trunk over TCP from 127.0.0.3:5080' ||
-    fail "large trunk INVITE not sent to the PBX over TCP from 127.0.0.3:5080"
+echo "${OUT}" | grep -q 'Busy pbx over TCP from 127.0.0.4:' ||
+    fail "large trunk INVITE not sent to the PBX over TCP from the carrier LAN address"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --header "${PAD}" --expect 486)" ||
     fail "large non-trunk INVITE: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'Busy pbx over TCP from 127.0.0.3:5070' ||
-    fail "large non-trunk INVITE not sent to the PBX over TCP from 127.0.0.3:5070"
+echo "${OUT}" | grep -q 'Busy pbx over TCP from 127.0.0.3:' ||
+    fail "large non-trunk INVITE not sent to the PBX over TCP from the LAN address"
 OUT="$(probe --host 127.0.0.1 --port 5070 --method REGISTER --bind 127.0.0.1:40002 --header "${PAD}" --expect 200 \
     --contact '<sip:1009@10.0.0.19:5070>;expires=60')" || fail "large REGISTER: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'OK pbx over TCP from 127.0.0.3:5070' || fail "large REGISTER not sent to the PBX over TCP"
+echo "${OUT}" | grep -q 'OK pbx over TCP from 127.0.0.3:' || fail "large REGISTER not sent to the PBX over TCP from the LAN address"
 
 echo ">>> ACK for a negative reply, with a preloaded Route, is absorbed (#122, I-SEC-11)"
 # A phone with an outbound proxy set routes that ACK through the SBC with the
@@ -135,6 +142,11 @@ OUT="$(probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --e
     fail "PBX OPTIONS to the trunk: ${OUT}"
 echo "${OUT}"
 echo "${OUT}" | grep -q 'carrier from' || fail "PBX request not sent to the trunk"
+OUT="$(probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
+    fail "PBX OPTIONS to the trunk through the carrier LAN address: ${OUT}"
+echo "${OUT}" | grep -q 'carrier from' || fail "PBX request to the carrier LAN address not sent to the trunk"
+probe --host 127.0.0.4 --port 5070 --method OPTIONS --expect none --timeout 2 ||
+    fail "a request to the carrier LAN address not from the PBX was answered"
 probe --host 127.0.0.3 --port 5070 --method OPTIONS --expect none --timeout 2 ||
     fail "a LAN request not from the PBX was answered"
 probe --host 127.0.0.3 --port 5070 --method REGISTER --bind 192.0.2.20 --expect 403 || fail "REGISTER from the PBX"
@@ -178,6 +190,14 @@ sleep 1
 U='sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x'
 probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method OPTIONS --uri "${U}" --expect 200 || fail "PBX qualify of the phone"
 probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri "${U}" --expect 486 || fail "PBX INVITE to the phone"
+# A phone's call on the carrier LAN address is a misconfigured PBX
+# (ADR-SBC-0022 point 5): refused, and never sent to the phone.
+probe --host 127.0.0.4 --port 5070 --bind 192.0.2.20 --method INVITE --uri "${U}" --expect 403 ||
+    fail "PBX INVITE to a phone on the carrier LAN address was not refused"
+sleep 1
+[ "$(grep -c '^phone got INVITE ' /tmp/sip_phone.log)" -eq 1 ] || fail "a phone call on the carrier LAN address reached the phone"
+grep -q 'to a remote phone that the PBX sent to the carrier LAN address' "${ALERT_LOG}" ||
+    echo "note: the carrier LAN address refusal line is not in ${ALERT_LOG}"
 kill "${PHONE_PID}"
 cat /tmp/sip_phone.log
 grep -qF 'phone got INVITE sip:1001@10.0.0.5:5070;line=x SIP/2.0 from 127.0.0.1:5070' /tmp/sip_phone.log ||
@@ -300,7 +320,7 @@ done
 [ "$(stat -f %Sp /var/run/kamailio/kamailio_rpc.fifo)" = "prw-------" ] || fail "the JSON-RPC FIFO is not 0600"
 echo ">>> Toll fraud (I-SEC-5, I-SEC-6, I-SEC-7, I-SEC-10; DES-SBC-0004)"
 # After the live view's counts above: these calls add failed dialogs.
-SBC_LAN=127.0.0.3 SBC_WAN=127.0.0.1 SBC_PORT=5070 PBX=192.0.2.20 TRUNK=198.51.100.5 \
+SBC_LAN=127.0.0.4 SBC_WAN=127.0.0.1 SBC_PORT=5070 PBX=192.0.2.20 TRUNK=198.51.100.5 \
     BAN_SOURCES="198.51.100.80 198.51.100.81" ALERT_LOG="${ALERT_LOG}" sh "${SRC}/tests/check_fraud.sh" ||
     fail "toll-fraud checks"
 LIVE_TRUNKS="$(live trunks)" || fail "live.py trunks"
@@ -499,13 +519,13 @@ echo ">>> Topology hiding (I-SEC-2 in CI; #104, #146, DES-SBC-0001 4.7, ADR-SBC-
 # P-Preferred-Identity reach a carrier with the advertised address as host and
 # the number, display name, parameters and tel: entry kept, and never reach a
 # phone. The stand-in PBX's replies carry them too (sip_responder.py --pbx).
-LEAKS='192\.0\.2\.20|127\.0\.0\.3|10\.20\.30\.|pbx\.local|FPBX|Asterisk|alias=|sbco='
+LEAKS='192\.0\.2\.20|127\.0\.0\.[34]|10\.20\.30\.|pbx\.local|FPBX|Asterisk|alias=|sbco='
 FPBX_UA='User-Agent: FPBX-17.0.35(22.12.0)'
 PAI='P-Asserted-Identity: "Lab, <test>" <sip:7999@10.20.30.42;user=phone>, <tel:+12125550199>'
 PPI='P-Preferred-Identity: <sip:7999@pbx.local:5060>'
 "${PY}" "${SRC}/tests/sip_responder.py" --answer --dump carrier=198.51.100.5:5060 > /tmp/th_carrier.log 2>&1 &
 TH_CARRIER=$!
-"${PY}" "${SRC}/tests/sip_responder.py" --answer --pbx --dump pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+"${PY}" "${SRC}/tests/sip_responder.py" --answer --pbx --dump pbx=192.0.2.20:5060 \
     > /tmp/th_pbx.log 2>&1 &
 TH_PBX=$!
 "${PY}" "${SRC}/tests/sip_responder.py" --dump phone=127.0.0.1:40001 > /tmp/th_phone.log 2>&1 &
@@ -531,7 +551,7 @@ no_leaks() {
 has() { grep -qF -- "$2" "$3" || th_fail "$1: no '$2'"; }
 
 # Outbound: the PBX calls through the trunk, then hangs up itself.
-OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE \
+OUT="$(probe --host 127.0.0.4 --port 5070 --bind 192.0.2.20 --method INVITE \
     --uri 'sip:2125550100@198.51.100.5:5060' --to 'sip:2125550100@pbx.local' --from-host 10.20.30.40 \
     --header "${FPBX_UA}" --header "${PAI}" --header "${PPI}" --sdp Asterisk --expect 200 --dialog --dump)" ||
     th_fail "outbound call: ${OUT}"
@@ -540,8 +560,10 @@ echo "${OUT}" > /tmp/th_pbx_side.txt
 has "outbound, PBX side" 'BYE -> SIP/2.0 200 OK' /tmp/th_pbx_side.txt
 # uac gives the PBX its own From back; topos gives it a Contact at the SBC.
 has "outbound, PBX side" '  | From: <sip:probe@10.20.30.40>' /tmp/th_pbx_side.txt
-grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '127\.0\.0\.3' ||
-    th_fail "outbound: the PBX's 200 OK has no Contact at the SBC's LAN address"
+# The PBX sent the call to the carrier LAN address, so its in-dialog
+# requests go there too (RES-SBC-0013 F-4).
+grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '127\.0\.0\.4' ||
+    th_fail "outbound: the PBX's 200 OK has no Contact at the SBC's carrier LAN address"
 if grep -E '^  \| Contact: ' /tmp/th_pbx_side.txt | grep -q '198\.51\.100\.5'; then
     th_fail "outbound: the carrier's Contact reached the PBX"
 fi
@@ -576,16 +598,17 @@ has "inbound, carrier side" '  | User-Agent: os-sbc' /tmp/th_wan_side.txt
 has "inbound, carrier side" '  | s=-' /tmp/th_wan_side.txt
 
 # The same call padded past 1300 bytes (I-PBX-1, #152): the INVITE reaches
-# the PBX over TCP from the trunk port, the PBX's Contact then says
-# transport=tcp, and the ACK and BYE follow over TCP.
+# the PBX over TCP from the carrier LAN address, the PBX's Contact then
+# says transport=tcp, and the ACK and BYE follow over TCP, from the LAN
+# address: the PBX accepts in-dialog requests by dialog (RES-SBC-0013 F-5).
 OUT="$(probe --host 127.0.0.1 --port 5070 --bind 198.51.100.5 --method INVITE --sdp carrier \
     --header "X-Pad: $(printf '%01300d' 0)" --expect 200 --dialog)" || th_fail "inbound call over TCP: ${OUT}"
 echo "${OUT}"
 echo "${OUT}" | grep -q 'BYE -> SIP/2.0 200 OK' || th_fail "inbound call over TCP: the BYE got no 200"
-grep -qE '^pbx-trunk got INVITE .* over TCP from 127\.0\.0\.3:5080$' /tmp/th_pbx.log ||
-    th_fail "inbound call over TCP: the PBX got no INVITE over TCP from the trunk port"
+grep -qE '^pbx got INVITE .* over TCP from 127\.0\.0\.4:[0-9]+$' /tmp/th_pbx.log ||
+    th_fail "inbound call over TCP: the PBX got no INVITE over TCP from the carrier LAN address"
 for M in ACK BYE; do
-    grep -qE "^pbx-trunk got ${M} sip:pbx-trunk@192\.0\.2\.20:5080;transport=tcp .* over TCP from 127\.0\.0\.3:" /tmp/th_pbx.log ||
+    grep -qE "^pbx got ${M} sip:pbx@192\.0\.2\.20:5060;transport=tcp .* over TCP from 127\.0\.0\.3:" /tmp/th_pbx.log ||
         th_fail "inbound call over TCP: the PBX got no ${M} over TCP from the SBC's LAN address"
 done
 # The PBX's 200 OK named the answering party with internal hosts.
@@ -594,7 +617,7 @@ has "inbound, carrier side" '  | P-Preferred-Identity: sip:7999@203.0.113.10' /t
 grep -E '^  \| Contact: ' /tmp/th_wan_side.txt | grep -q '203\.0\.113\.10' ||
     th_fail "inbound: the 200 OK has no Contact at the advertised address"
 for M in INVITE ACK BYE; do
-    grep -q "^pbx-trunk got ${M} " /tmp/th_pbx.log || th_fail "inbound: the PBX got no ${M}"
+    grep -q "^pbx got ${M} " /tmp/th_pbx.log || th_fail "inbound: the PBX got no ${M}"
 done
 
 # Glare (#178): the carrier's re-INVITE gets 491 from the PBX. The call
@@ -710,7 +733,7 @@ for line in reply.splitlines():
         print(int(line.split(":")[1]))
 INFO
 }
-"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 \
+"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 \
     carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
 RESPONDER_PID=$!
 sleep 1
@@ -784,7 +807,7 @@ fi
 NAMECHECK=0
 grep -qx '#!define SBC_TLS_NAMECHECK' /usr/local/etc/kamailio/sbc-local.cfg && NAMECHECK=1
 "${PY}" "${SRC}/tests/sip_responder.py" --cert="${PKI}/carrier.test.crt" --key="${PKI}/carrier.test.key" \
-    pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060 carrier-tcp=198.51.100.6:5060 \
+    pbx=192.0.2.20:5060 carrier=198.51.100.5:5060 carrier-tcp=198.51.100.6:5060 \
     tls:carrier-tls=198.51.100.8:5062 > /tmp/sip_responder.log 2>&1 &
 RESPONDER_PID=$!
 sleep 1
@@ -844,30 +867,77 @@ echo | openssl s_client -connect 127.0.0.1:5071 -servername sbc.test 2>/dev/null
     openssl x509 -noout -serial | grep -qi "${SERIAL}" || fail "Kamailio still serves the old certificate after tls.reload"
 rs status | grep -qF '"stale": false' || fail "a reloaded certificate marked Kamailio stale"
 
-echo ">>> A call to a TCP trunk right after a restart (#172)"
-# The SBC closes its connection to the carrier when it stops, so the
-# TIME_WAIT is on its side, and a new connection leaves from the same
-# listener port (tcp_reuse_port). FreeBSD keeps TIME_WAIT between local
-# addresses only briefly (msl_local), and CI's carriers are loopback
+echo ">>> Calls over TCP right after a restart: to a TCP trunk and to the PBX (I-TRK-7, I-PBX-1, #172)"
+# The SBC closes its connections when it stops, so the TIME_WAIT is on its
+# side. With tcp_reuse_port off a new connection takes a random port, so it
+# never meets that TIME_WAIT (ADR-SBC-0022). FreeBSD keeps TIME_WAIT between
+# local addresses only briefly (msl_local), and CI's peers are loopback
 # aliases, so lengthen it for this case.
 MSL_LOCAL="$(sysctl -n net.inet.tcp.msl_local 2>/dev/null || true)"
 [ -n "${MSL_LOCAL}" ] && sysctl net.inet.tcp.msl_local=30000 > /dev/null
 probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
     --sdp pbx --expect 486 > /dev/null || fail "PBX INVITE to the TCP trunk before the restart"
+PAD="X-Pad: $(printf '%01300d' 0)"
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --header "${PAD}" --expect 486 > /dev/null ||
+    fail "large trunk INVITE to the PBX before the restart"
 "${SBC}" restart > /dev/null
 sleep 2
 netstat -an -p tcp | grep '198\.51\.100\.6\.5060' | grep TIME_WAIT ||
     fail "no TIME_WAIT towards the TCP trunk after the restart: the #172 case is not reproduced"
-# Until the source-port fix, the call fails at once with 477; it must not
-# leave its relay session behind (#172).
-probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
-    --sdp pbx --expect 477 || fail "PBX INVITE to the TCP trunk right after a restart did not get 477"
+netstat -an -p tcp | grep '192\.0\.2\.20\.5060' | grep TIME_WAIT ||
+    echo "note: no TIME_WAIT towards the PBX after the restart; the PBX leg of #172 is not reproduced here"
+# Before ADR-SBC-0022 both calls failed at once with 477 (#172).
+OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.6' \
+    --sdp pbx --expect 486)" || fail "PBX INVITE to the TCP trunk right after a restart: ${OUT}"
+echo "${OUT}" | grep -q 'carrier-tcp over TCP from 127.0.0.1:' || fail "the TCP trunk call after a restart did not go over TCP"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --header "${PAD}" --expect 486)" ||
+    fail "large trunk INVITE to the PBX right after a restart: ${OUT}"
+echo "${OUT}" | grep -q 'Busy pbx over TCP from 127.0.0.4:' ||
+    fail "large trunk INVITE after a restart not sent to the PBX over TCP from the carrier LAN address"
 RELAY="$("${PY}" "${SCRIPTS}/live.py" stats --config "${SRC}/tests/fixtures/config/enabled.xml")" || fail "live.py stats"
-echo "${RELAY}" | grep -q '"relay_sessions": 0' || fail "the 477 left its relay session: ${RELAY}"
+echo "${RELAY}" | grep -q '"relay_sessions": 0' || fail "a call after the restart left its relay session: ${RELAY}"
 [ -n "${MSL_LOCAL}" ] && sysctl net.inet.tcp.msl_local="${MSL_LOCAL}" > /dev/null
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 "${SBC}" stop
+
+echo ">>> Carrier LAN address not on the internal interface: nothing starts (ADR-SBC-0022)"
+cp /usr/local/etc/sbc/sbc.conf /tmp/sbc.conf.saved
+sed -i '' 's/^SBC_CARRIER_IP=.*/SBC_CARRIER_IP="127.0.0.9"/' /usr/local/etc/sbc/sbc.conf
+if "${SCRIPTS}/setup.sh" 2> /tmp/setup-carrier.err; then
+    fail "setup.sh accepted a carrier LAN address that is not on the internal interface"
+fi
+cat /tmp/setup-carrier.err
+grep -q 'carrier LAN address 127.0.0.9 is not on lo1' /tmp/setup-carrier.err || fail "setup.sh did not say why it refused"
+grep -qx 'kamailio_enable="NO"' /etc/rc.conf.d/kamailio || fail "kamailio left enabled without its carrier LAN address"
+
+echo ">>> Trunks without a carrier LAN address: phones work, carrier calls refused (ADR-SBC-0022 point 7)"
+cp /tmp/sbc.conf.saved /usr/local/etc/sbc/sbc.conf
+sed -i '' -e 's/^SBC_CARRIER_IP=.*/SBC_CARRIER_IP=""/' -e '/^SBC_CARRIER_RELAY=/d' -e '/^SBC_TLS/d' /usr/local/etc/sbc/sbc.conf
+cp "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+rm -rf /usr/local/etc/kamailio/sbc-policy
+cp -R "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
+"${SCRIPTS}/setup.sh" > /dev/null 2> /tmp/setup-nocarrier.err || fail "setup.sh without a carrier LAN address: $(cat /tmp/setup-nocarrier.err)"
+grep -q 'trunks are enabled but no carrier LAN address is set' /tmp/setup-nocarrier.err ||
+    fail "setup.sh did not log the missing carrier LAN address"
+"${SBC}" start || fail "sbc.sh start without a carrier LAN address"
+sleep 2
+"${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
+RESPONDER_PID=$!
+sleep 1
+probe --host 127.0.0.1 --port 5070 --method INVITE --bind 198.51.100.5 --expect 503 ||
+    fail "a carrier call without a carrier LAN address was not refused"
+probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method INVITE --uri 'sip:2125551234@198.51.100.5' \
+    --expect 503 || fail "a call to a carrier without a carrier LAN address was not refused"
+OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail "phone INVITE without a carrier LAN address: ${OUT}"
+echo "${OUT}" | grep -q 'Busy pbx from 127.0.0.3:' || fail "phone INVITE without a carrier LAN address did not reach the PBX"
+[ "$(grep -c '^pbx got INVITE ' /tmp/sip_responder.log)" -eq 1 ] ||
+    fail "a carrier call without a carrier LAN address reached the PBX"
+grep -q '^carrier got ' /tmp/sip_responder.log && fail "a call reached the carrier without a carrier LAN address"
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+"${SBC}" stop
+cp /tmp/sbc.conf.saved /usr/local/etc/sbc/sbc.conf
 
 echo ">>> Disabled: nothing starts"
 sed -i '' 's/^SBC_ENABLED="1"/SBC_ENABLED="0"/' /usr/local/etc/sbc/sbc.conf

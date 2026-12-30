@@ -82,11 +82,10 @@
         <help>SIP port the PBX uses for phones. Remote phones' registrations and calls arrive here.</help>
     </field>
     <field>
-        <id>sbc.pbx.trunk_port</id>
-        <label>PBX trunk port</label>
-        <type>text</type>
-        <advanced>true</advanced>
-        <help>Optional: a separate PBX port for carrier calls, which the SBC also sends them from, so the PBX can tell them from phone calls. Leave empty to use the phone port.</help>
+        <id>sbc.pbx.carrier_address</id>
+        <label>Carrier LAN address</label>
+        <type>dropdown</type>
+        <help>Required when a trunk is enabled: a virtual IP on the internal interface (an IP alias, or on an HA pair a CARP VIP that fails over with the LAN address) that carrier calls reach the PBX from. Set the PBX to identify its carrier trunk by this address alone and to send outbound calls to it.</help>
     </field>
     <field>
         <type>header</type>

@@ -56,12 +56,30 @@ grep -q '^alias=SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg alias for the ad
 grep -q '^listen=udp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal listener"
 grep -q '^listen=tcp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external TCP listener"
 grep -q '^listen=tcp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal TCP listener"
-grep -q '^listen=udp:SBC_INT_IP:5080$' "${K}" || fail "kamailio.cfg PBX trunk-port listener"
-grep -q 'force_send_socket(udp:SBC_INT_IP:5080);' "${K}" || fail "kamailio.cfg trunk calls not sent from the trunk port"
-grep -q '^listen=tcp:SBC_INT_IP:5080$' "${K}" || fail "kamailio.cfg PBX trunk-port TCP listener (#152)"
+# The carrier LAN address (ADR-SBC-0022): listeners on it, carrier calls
+# sent from it over UDP and TCP, and no fixed TCP source port (#172).
+grep -qxF 'SBC_CARRIER_IP=127.0.0.4' "${E}" || fail "enabled sbc.conf lacks the carrier LAN address"
+grep -qxF 'SBC_TRUNKS=1' "${E}" || fail "enabled sbc.conf does not say trunks are enabled"
+grep -q '^listen=udp:127.0.0.4:5070$' "${K}" || fail "kamailio.cfg carrier LAN address listener"
+grep -q '^listen=tcp:127.0.0.4:5070$' "${K}" || fail "kamailio.cfg carrier LAN address TCP listener"
+grep -q 'force_send_socket(udp:127.0.0.4:5070);' "${K}" || fail "kamailio.cfg carrier calls not sent from the carrier LAN address"
+grep -q 'force_send_socket(tcp:127.0.0.4:5070);' "${K}" || fail "kamailio.cfg TCP carrier calls not sent from the carrier LAN address"
 grep -q '^udp_mtu=1300$' "${K}" || fail "kamailio.cfg udp_mtu (#152)"
-grep -q '^tcp_reuse_port=yes$' "${K}" || fail "kamailio.cfg tcp_reuse_port (#152)"
-grep -q 'force_send_socket(tcp:SBC_INT_IP:5080);' "${K}" || fail "kamailio.cfg TCP to the PBX trunk port not from the trunk port (#152)"
+grep -q '^tcp_reuse_port=no$' "${K}" || fail "kamailio.cfg tcp_reuse_port must be off (#172)"
+if grep -qE 'SBC_INT_IP:5080|:5080\)' "${K}"; then
+    fail "kamailio.cfg still uses the old trunk port"
+fi
+# No carrier LAN address with trunks enabled: phones still work, carrier
+# calls are refused, and the PBX trunk listeners are gone (ADR point 7).
+NC="${OUT}/no-carrier/usr/local/etc/kamailio/kamailio.cfg"
+grep -qxF "SBC_CARRIER_IP=''" "${OUT}/no-carrier/usr/local/etc/sbc/sbc.conf" || fail "no-carrier sbc.conf has a carrier address"
+grep -qxF 'SBC_TRUNKS=1' "${OUT}/no-carrier/usr/local/etc/sbc/sbc.conf" || fail "no-carrier sbc.conf does not say trunks are enabled"
+grep -qF 'sl_send_reply("503", "No carrier LAN address set");' "${NC}" || fail "no-carrier kamailio.cfg sends calls to carriers"
+grep -qF 'no carrier LAN address is set' "${NC}" || fail "no-carrier kamailio.cfg does not refuse carrier calls"
+grep -qF 'is_in_subnet("$si", "198.51.100.5/32")' "${NC}" || fail "no-carrier kamailio.cfg forgets the trunk's networks"
+if grep -qE '^listen=(udp|tcp):127\.0\.0\.4' "${NC}"; then
+    fail "no-carrier kamailio.cfg listens on a carrier LAN address"
+fi
 grep -q 'is_in_subnet("$si", "198.51.100.5/32")' "${K}" || fail "kamailio.cfg trunk A source match"
 if grep -q '198.51.100.0/24\|sip.example.net' "${K}"; then
     fail "kamailio.cfg includes the disabled trunk B"
@@ -259,7 +277,7 @@ for C in "${OUT}"/hostile-*/usr/local/etc/sbc/sbc.conf; do
 done
 [ ! -e /tmp/os-sbc-PWNED ] || fail "sourcing a hostile sbc.conf ran a command"
 G="${OUT}/hostile-general/usr/local/etc/sbc/sbc.conf"
-for EXPECT in "SBC_EXT_IF=''" "SBC_INT_IF=''" "SBC_EXT_ADV=''" 'SBC_SIP_PORT=5060' \
+for EXPECT in "SBC_EXT_IF=''" "SBC_INT_IF=''" "SBC_EXT_ADV=''" "SBC_CARRIER_IP=''" 'SBC_SIP_PORT=5060' \
     'SBC_RTP_MIN=10000' 'SBC_RTP_MAX=20000'; do
     grep -qxF "${EXPECT}" "${G}" || fail "hostile-general sbc.conf lacks ${EXPECT}"
 done
@@ -307,6 +325,8 @@ fi
 echo ">>> kamailio -c on the rendered configuration"
 # Two local addresses stand in for the external and internal interfaces.
 ifconfig lo0 alias 127.0.0.2/32 2>/dev/null || true
+# The fixtures' carrier LAN address (ADR-SBC-0022).
+ifconfig lo0 alias 127.0.0.4/32 2>/dev/null || true
 mkdir -p /usr/local/etc/kamailio
 cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 #!substdef "!SBC_EXT_IP!127.0.0.1!g"
@@ -315,7 +335,7 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 LOCAL
 # The tls fixture is checked here with SBC_TLS undefined (no certificate);
 # check-service.sh runs it with TLS on.
-for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}" "${TK}"; do
+for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}" "${TK}" "${NC}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

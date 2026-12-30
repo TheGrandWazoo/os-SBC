@@ -38,7 +38,7 @@
       <pbx>
         <address>192.0.2.20"); exit; #PWNED</address>
         <port>5060;PWNED</port>
-        <trunk_port>5080&#10;PWNED</trunk_port>
+        <carrier_address>127.0.0.4&#10;PWNED</carrier_address>
       </pbx>
     </SBC>
   </OPNsense>

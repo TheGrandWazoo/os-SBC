@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-21
 owners: [Kevin Adams]
-related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018, ADR-SBC-0021, RB-SBC-0006]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RB-SBC-0006]
 ---
 
 # RB-SBC-0004: Set up the PBX behind os-sbc
@@ -18,19 +18,21 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
 
 ## Before you start
 
-- os-sbc is enabled, with the PBX address, the PBX phone port and a **PBX
-  trunk port** set, and at least one enabled trunk (Services > SBC >
-  Settings; the two PBX ports show in **advanced mode**. Every setting is
-  explained in [RB-SBC-0006](RB-SBC-0006-configure-os-sbc.md)).
+- os-sbc is enabled, with the PBX address, a **carrier LAN address** and
+  at least one enabled trunk (Services > SBC > Settings; every setting is
+  explained in [RB-SBC-0006](RB-SBC-0006-configure-os-sbc.md)). The
+  carrier LAN address is a second address on the internal interface,
+  added first under Interfaces > Virtual IPs: an IP alias, or on an HA
+  pair a CARP VIP (ADR-SBC-0022).
 - Note three values; this runbook calls them:
   - `SBC_LAN`: the SBC's address on the PBX side (the internal interface);
-  - `SIP_PORT`: the SBC's SIP port (default 5060);
-  - `TRUNK_PORT`: the PBX trunk port set in os-sbc (the lab uses 5062).
+  - `SBC_CARRIER`: the carrier LAN address (the lab uses 192.168.202.2);
+  - `SIP_PORT`: the SBC's SIP port (default 5060).
 - The PBX talks UDP to the SBC. Remote phones may use UDP or TCP towards
   the SBC; the SBC handles that leg.
 - The SBC sends a request bigger than 1300 bytes to the PBX over TCP, so it
   is not sent as fragmented UDP (DES-SBC-0001 4.6.1, #152). **The PBX needs
-  a TCP listener on its phone port and on `TRUNK_PORT`** (step 1). Without
+  a TCP listener on its SIP port** (step 1). Without
   one, small requests still work but large ones fail: on the firewall the
   caller gets 408 Request Timeout after about 20 seconds (lab, #152).
 - The firewall lets the PBX reach the SBC. os-sbc's automatic rules cover
@@ -39,8 +41,8 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
   the lab's LABLAN) has no pass rules until you add them.** If the PBX is on
   one, add a pass rule on that interface:
   - **source:** the PBX address;
-  - **destination:** `SBC_LAN`, protocol UDP and TCP;
-  - **ports:** `SIP_PORT`, `TRUNK_PORT` and the media relay range
+  - **destination:** `SBC_LAN` and `SBC_CARRIER`, protocol UDP and TCP;
+  - **ports:** `SIP_PORT` and the media relay range
     (Services > SBC > Settings, General, advanced mode; default 10000:20000).
 
   A rule that already passes everything from that network covers this. Keep
@@ -50,57 +52,74 @@ related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, 
 
 ### 1. The carrier trunk
 
-The SBC sends carrier calls to the PBX at `TRUNK_PORT`, **from**
-`SBC_LAN:TRUNK_PORT`. Phones arrive from `SBC_LAN:SIP_PORT`. The PBX tells
-them apart by source port.
+The SBC sends carrier calls to the PBX's SIP port **from** `SBC_CARRIER`,
+and everything else (phones, registrations) from `SBC_LAN`, each from any
+source port. The PBX tells them apart by source **address** alone
+(ADR-SBC-0022). Any PBX that can identify an IP trunk can do this.
 
-1. Give the PBX a SIP listener (transport) on `TRUNK_PORT`, one for UDP and
-   one for TCP. Large carrier INVITEs come over TCP, still from
-   `SBC_LAN:TRUNK_PORT`. Turn on TCP on the phone port too: in FreePBX,
-   Settings > Asterisk SIP Settings > SIP Settings [chan_pjsip], the `tcp`
-   transport on the PBX's address (not yet tried in the lab).
-2. Point the carrier trunk at `SBC_LAN`, port `TRUNK_PORT`, on that
-   transport. Outbound calls addressed to the SBC go to the first enabled
+1. Make one carrier trunk that points at `SBC_CARRIER`, port `SIP_PORT`,
+   with no registration and no authentication. The PBX sends its outbound
+   calls there. Calls addressed to the SBC itself go to the first enabled
    trunk in os-sbc; to pick a trunk, address the call to that trunk's own
    address instead.
-3. Identify incoming carrier calls by source `SBC_LAN:TRUNK_PORT`.
+2. Identify incoming carrier calls by source IP `SBC_CARRIER` only, with no
+   port. **Never identify anything by `SBC_LAN`, and never let a phone
+   extension match `SBC_CARRIER`**: a PBX that treats phone traffic as the
+   trusted carrier would let it call out unauthenticated (THR-SBC-0033).
+   The SBC refuses a call to a remote phone that the PBX sends to
+   `SBC_CARRIER`, and logs it.
+3. Turn on TCP on the PBX's SIP port, next to UDP: large requests, carrier
+   and phone, come over TCP (#152). In FreePBX, Settings > Asterisk SIP
+   Settings > SIP Settings [chan_pjsip], the `tcp` transport on the PBX's
+   address.
 4. Turn off direct media (re-INVITEs that try to bridge media around the
    PBX). Media goes through the SBC's relay either way.
 
-Asterisk (PJSIP), as in the lab's `pjsip_custom.conf`:
+FreePBX: Connectivity > Trunks > Add SIP (chan_pjsip) Trunk, with
+Registration and Authentication both **None**, SIP Server `SBC_CARRIER`,
+SIP Server Port `SIP_PORT`, and on the Advanced tab **Match (Permit)**
+`SBC_CARRIER` (a bare IP), Direct Media **No** and the inbound context you
+use. FreePBX gives such a trunk an `identify` that matches that address,
+and `send_pai=yes` (read from FreePBX 17's code, RES-SBC-0013; saving it
+through the GUI is checked in the #181 lab run).
+
+Asterisk (PJSIP) by hand, as in the lab's `pjsip_custom.conf`:
 
 ```ini
-[transport-trunk]
-type=transport
-protocol=udp
-bind=<PBX address>:TRUNK_PORT
-
-[transport-trunk-tcp]          ; large requests from the SBC (#152)
+[transport-lan-tcp]            ; large requests from the SBC (#152)
 type=transport
 protocol=tcp
-bind=<PBX address>:TRUNK_PORT
+bind=<PBX address>:5060
 
 [carrier]
 type=endpoint
-transport=transport-trunk
-context=from-pstn            ; your inbound context
+transport=0.0.0.0-udp          ; FreePBX's UDP transport on 5060
+context=from-pstn              ; your inbound context
 direct_media=no
 rtp_symmetric=yes
 aors=carrier
 
 [carrier]
 type=aor
-contact=sip:SBC_LAN:TRUNK_PORT
+contact=sip:SBC_CARRIER:SIP_PORT
 
 [carrier]
 type=identify
 endpoint=carrier
-match=SBC_LAN:TRUNK_PORT
+match=SBC_CARRIER
 ```
 
-FreePBX: the lab sets this up in `pjsip_custom.conf` rather than through
-the trunk pages, because the identify must match on the source port. Using
-the FreePBX GUI for it has not been tested yet.
+After changing an `identify` by hand, Asterisk needs
+`module reload res_pjsip.so` and
+`module reload res_pjsip_endpoint_identifier_ip.so`; `pjsip reload` alone
+did not apply it in the lab (RES-SBC-0013).
+
+**Upgrading from the trunk port.** Before ADR-SBC-0022 the PBX identified
+the carrier by `SBC_LAN:TRUNK_PORT`. That setting is gone: after the
+upgrade the SBC keeps serving phones but refuses carrier calls (503, one
+log line) until a carrier LAN address is set. Add the virtual IP, choose
+it in os-sbc, then change the PBX's trunk as above and remove the old
+trunk-port transports.
 
 ### 2. Remote phone extensions
 
@@ -297,8 +316,23 @@ anything on the PBX for that. Two things remain the PBX's:
 - **A second registration from a new NAT port gets 403:** the extension has
   reached `max_contacts` and `remove_existing` is off.
 - **Carrier calls are challenged for a password:** the PBX did not match the
-  carrier by `SBC_LAN:TRUNK_PORT`. Check the identify and that `TRUNK_PORT`
-  in os-sbc matches the PBX's trunk transport.
+  carrier by `SBC_CARRIER`. Check the trunk's identify (Match (Permit) in
+  FreePBX) names the carrier LAN address, with no port, and that an
+  edited identify was reloaded (step 1). If only some carriers' calls are
+  challenged, their source is not in the trunk's inbound networks in
+  os-sbc, so the SBC treated them as phone calls.
+- **Carrier calls get 503 and the log says `no carrier LAN address is
+  set`:** trunks are enabled in os-sbc but the carrier LAN address isn't
+  (an install upgraded from the trunk port). Set it (*Before you start*).
+  Phones are not affected.
+- **The SBC doesn't start, and the log says `carrier LAN address ... is
+  not on`:** the virtual IP was deleted or moved to another interface.
+  Add it back under Interfaces > Virtual IPs, on the internal interface,
+  or choose another.
+- **A call from the PBX to a remote phone gets 403 "Not a carrier
+  destination":** the PBX sent it to `SBC_CARRIER`. Phone extensions must
+  reach the SBC at `SBC_LAN`; check no phone endpoint uses the carrier
+  trunk's address or transport.
 - **Most calls and registrations work, but some fail with 408 Request
   Timeout after about 20 seconds** (477 at once on some systems; often the
   ones with long SDP, video, or a phone with several Contacts): they were
@@ -306,8 +340,8 @@ anything on the PBX for that. Two things remain the PBX's:
   listener. **Services > SBC > Log File** shows `connect PBX_ADDRESS:PORT
   failed`. Add the TCP transports in step 1, and on an extra interface let
   TCP through as well (*Before you start*). If only large carrier calls are
-  challenged for a password, the TCP connection did not come from
-  `TRUNK_PORT`: report it with the log, as the SBC should keep that port.
+  challenged for a password, the PBX's identify includes a port: match
+  `SBC_CARRIER` alone, since TCP connections come from any port.
 - **A remote phone stops getting any answer at all, not even an error:**
   its address may be banned for failed logins (Services > SBC > Settings >
   Security; DES-SBC-0001 4.1.1). Every phone behind the same NAT is banned
@@ -429,8 +463,11 @@ anything on the PBX for that. Two things remain the PBX's:
   for 60 seconds before the same ports can be used again. The same can
   happen when the SBC closes a connection that has been idle for an hour.
   Calls work again after that minute; the PBX's retry, or the caller
-  dialling again, gets through. A fix is tracked in #172 (ADR-SBC-0022,
-  proposed). Ordinary-size calls on UDP trunks are not affected.
+  dialling again, gets through. Fixed by the carrier LAN address
+  (ADR-SBC-0022, #181): the SBC's new connections take a random source
+  port, so an old one in TIME_WAIT no longer blocks them. Update os-sbc
+  and set the carrier LAN address. Ordinary-size calls on UDP trunks were
+  never affected.
 - **Audio stops both ways after hold, resume or a codec change, but the
   call stays up:** on os-sbc builds before the fix for #178, a re-INVITE
   the other side refused (most often 491, when both sides put the call on

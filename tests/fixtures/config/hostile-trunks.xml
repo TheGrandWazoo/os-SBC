@@ -30,6 +30,7 @@
       <pbx>
         <address>192.0.2.20</address>
         <port>5060</port>
+        <carrier_address>127.0.0.4</carrier_address>
       </pbx>
       <trunks>
         <trunk uuid="aaaaaaaa-0000-0000-0000-000000000001">

@@ -18,8 +18,9 @@
 
 The development package has a settings page and starts Kamailio and
 rtpproxy. Trunk calls pass through in both directions with media relayed:
-carrier calls reach the PBX's trunk port, and the PBX dials out through the
-matching (or first) trunk. Only the PBX may send on the LAN side. Remote
+carrier calls reach the PBX from the SBC's carrier LAN address, so the PBX
+identifies its carrier trunk by IP ([ADR-SBC-0022](docs/adr/ADR-SBC-0022-carrier-lan-address.md)),
+and the PBX dials out through the matching (or first) trunk. Only the PBX may send on the LAN side. Remote
 phones register through the SBC and can call and be called; the PBX needs a
 few settings for that, in
 [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md). While the SBC is enabled it adds
@@ -184,17 +185,22 @@ install `os-sbc`.
 - **Most calls work, but some fail with 408 Request Timeout after about
   20 seconds, or a phone with several Contacts can't register.** The SBC sends a request bigger than 1300 bytes
   to the PBX over TCP, so it is not sent as fragmented UDP (#152). The PBX
-  needs a TCP listener on its SIP port and on the trunk port; the SBC's log
+  needs a TCP listener on its SIP port; the SBC's log
   shows `connect ... failed` when it has none. See RB-SBC-0004 step 1.
 - **Carrier calls reach the PBX as if from a phone and get challenged.**
   Calls only count as trunk calls when the source matches an enabled
   trunk's inbound networks (or its IP address when no networks are given).
   Carriers often send from addresses other than the one you dial; add their
-  published signalling ranges as inbound networks. Set the PBX's **trunk
-  port** too: the SBC then sends carrier calls from that port, and the PBX
-  should identify its carrier trunk by `<SBC LAN address>:<trunk port>`
-  (in FreePBX, a PJSIP trunk with a matching identify and a transport bound
-  to that port).
+  published signalling ranges as inbound networks. The SBC sends carrier
+  calls from its **carrier LAN address**, and the PBX must identify its
+  carrier trunk by that IP address alone, never by the SBC's LAN address
+  (in FreePBX, a PJSIP trunk with Match (Permit) set to it). See
+  RB-SBC-0004 step 1.
+- **Carrier calls fail with 503 and the log says "no carrier LAN address
+  is set".** Trunks need a carrier LAN address, and an install upgraded
+  from the trunk port has none: add an IP alias (or, on an HA pair, a CARP
+  VIP) on the internal interface and choose it under Services > SBC >
+  Settings, PBX. Phones keep working meanwhile (ADR-SBC-0022).
 - **A remote phone registers but never rings, or calls to it go to the
   SBC itself.** The PBX must store the phone's Contact exactly as the SBC
   wrote it (`...;alias=...;sbco=...`): turn off "rewrite contact" for that

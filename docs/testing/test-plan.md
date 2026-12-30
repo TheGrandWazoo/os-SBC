@@ -55,7 +55,7 @@ traffic never leaves the node. The lab is built with Terraform and Ansible
 job's service test (`.github/scripts/check-service.sh`) starts the rendered
 Kamailio on the FreeBSD VM with small responders (`tests/sip_responder.py`)
 standing in for the PBX and a carrier. It covers the routing half of I-TRK-1
-(to the PBX trunk port, from the trunk socket), I-TRK-3 (PBX to the default
+(to the PBX, from the carrier LAN address, ADR-SBC-0022), I-TRK-3 (PBX to the default
 trunk), I-NEG-2 (REGISTER from the PBX gets 403), I-SEC-4 (non-PBX LAN
 sender dropped), the Contact rewrite of I-REG-1 (several Contacts,
 `Contact: *`, no user or port, TCP, `sips:` refused, no parameters or
@@ -132,19 +132,22 @@ seconds. The PBX's own fail2ban must exempt the SBC (RB-SBC-0004 step 3,
 `check-service.sh` sends INVITEs and a REGISTER padded past 1300 bytes, from
 a phone address and from the trunk. The stand-in PBX
 (`tests/sip_responder.py`, which listens on UDP and TCP) must get each one
-over TCP, from `127.0.0.3:5070` for the phone and from `127.0.0.3:5080`, the
-trunk port, for the carrier. The same requests unpadded still arrive over
-UDP. An answered carrier call padded the same way must have its ACK and
-BYE reach the PBX over TCP, and the BYE get its 200. In the lab:
+over TCP, from the LAN address `127.0.0.3` for the phone and from the
+carrier LAN address `127.0.0.4` for the carrier, each from any port
+(ADR-SBC-0022; before it, from the trunk port 5080 with `tcp_reuse_port`).
+The same requests unpadded still arrive over UDP. An answered carrier call
+padded the same way must have its ACK and BYE reach the PBX over TCP, and
+the BYE get its 200. Right after a restart, a padded carrier call must
+still connect (#172). In the lab:
 
-1. Give FreePBX TCP listeners on 5060 and on the trunk port (RB-SBC-0004
-   step 1, `deploy/lab/freepbx/pjsip_custom.conf`).
+1. Give FreePBX a TCP listener on 5060 (RB-SBC-0004 step 1,
+   `deploy/lab/freepbx/pjsip_custom.conf`).
 2. Call a DID from the carrier simulator with an INVITE over 1300 bytes
    (`carrier_sim.py carrier-call --pad 1400`): FreePBX answers it as a
    carrier call, not with a challenge, and the call has two-way audio.
 3. Register MicroSIP or a test phone with enough Contacts or headers to go
    over 1300 bytes: the registration works.
-4. A capture on the firewall's LAN shows TCP from `SBC_LAN:5062` for the
+4. A capture on the firewall's LAN shows TCP from `SBC_CARRIER` for the
    carrier call and UDP for ordinary calls.
 
 **I-PBX-1 in the lab** (2026-12-28, os-sbc 1.0.0_226, FreePBX 17; results
@@ -166,7 +169,36 @@ on #152). FreePBX got `transport-trunk-tcp` and `transport-lan-tcp`
 - the same calls unpadded stayed on UDP.
 
 Step 1 used `pjsip_custom.conf`, not the FreePBX GUI setting, which is
-still untried.
+still untried. That run used the trunk port; with the carrier LAN address
+(#181) it is repeated with the carrier trunk made in the FreePBX GUI.
+
+**The carrier LAN address** (ADR-SBC-0022, #181; I-PBX-1, I-PBX-2,
+I-PBX-3, I-TRK-7, T-CFG-4): in CI, `check-templates.sh` renders the
+listeners on the carrier LAN address, `tcp_reuse_port=no`, and the
+no-carrier fixture (trunks enabled, no address: carrier calls refused,
+the trunk's networks still known). `check-service.sh` sends carrier calls
+in and out through `127.0.0.4`, refuses a phone call the PBX sends there
+(403), calls a TCP trunk and the PBX over TCP right after a restart with
+TIME_WAIT on the old connections, refuses to start when the address is
+not on the internal interface, and with no address serves phones while
+refusing carrier calls with 503. Locally (Kamailio 6.0 on Linux, before
+CI) the same calls, the refusal and the restart case passed. In the lab,
+not run from WSL:
+
+1. Add an IP alias for the carrier LAN address on the LAN, choose it in
+   os-sbc, and make the carrier trunk in the FreePBX GUI as RB-SBC-0004
+   step 1 says (Match (Permit) the address, no registration or
+   authentication). Check `pjsip show identifies` matches the address.
+2. Carrier calls in and out, unpadded (UDP) and padded to 1400 bytes
+   (TCP), are answered as carrier calls; ACK, BYE and a re-INVITE (hold)
+   reach the right side.
+3. `sbc restart`, then at once a padded carrier call and a TCP trunk call:
+   no 477.
+4. Upgrade from a build with the trunk port: phones keep working, carrier
+   calls get 503 with one log line at start; after setting the address
+   they work.
+5. On an HA pair, if one is free: a CARP VIP for the address on both
+   nodes; after a failover new carrier calls work (I-HA-2).
 
 **Settings page** (T-UI-1, I-UI-1, #153): `tests/test_settings_forms.py`
 checks the form layout, and `tests/test_live.py` the Trunks menu entry
@@ -430,7 +462,7 @@ tests:
   - {id: T-CFG-1, level: template, proves: [FR-SBC-SVC-0002], title: "every fixture renders and passes kamailio -c"}
   - {id: T-CFG-2, level: template, proves: [FR-SBC-NET-0001], title: "listen lines match the chosen interfaces"}
   - {id: T-CFG-3, level: template, proves: [FR-SBC-NET-0002], title: "advertise present only when an advertised address is set"}
-  - {id: T-CFG-4, level: template, proves: [FR-SBC-PBX-0001], title: "PBX phone port and trunk port rendered"}
+  - {id: T-CFG-4, level: template, proves: [FR-SBC-PBX-0001], title: "PBX port and carrier LAN address rendered: listeners on the carrier LAN address, carrier calls sent from it, tcp_reuse_port off; with trunks and no address, carrier calls refused and no carrier listener (ADR-SBC-0022, #181)"}
   - {id: T-CFG-5, level: template, proves: [FR-SBC-TRK-0001], title: "two trunks, one disabled: only the enabled one is routable"}
   - {id: T-CFG-6, level: template, proves: [NFR-SBC-0007], title: "hostile values in every free-text field cannot break out of the config (threat THR-SBC-0015)"}
   - {id: T-FW-1, level: template, proves: [FR-SBC-MEDIA-0002], title: "automatic pf rule fields for SIP and the relay range"}
@@ -481,7 +513,7 @@ tests:
      pass_when: "phone rings; RTP both ways; BYE from either side works"}
   - {id: I-REG-3, level: integration, proves: [FR-SBC-REG-0002], title: "remote phone calls a PBX extension"}
   - {id: I-TRK-1, level: integration, proves: [FR-SBC-TRK-0002, FR-SBC-PBX-0001], title: "carrier INVITE to a DID",
-     pass_when: "arrives on the PBX trunk port; SDP carries the SBC LAN address; RTP both ways"}
+     pass_when: "arrives at the PBX from the carrier LAN address and is identified as the carrier trunk by that address (ADR-SBC-0022); SDP carries the SBC LAN address; RTP both ways"}
   - {id: I-TRK-2, level: integration, proves: [FR-SBC-TRK-0001], title: "outbound call routed to the trunk named in the R-URI host"}
   - {id: I-TRK-3, level: integration, proves: [FR-SBC-TRK-0002], title: "PBX dials out through the default trunk",
      pass_when: "reaches the default trunk; SDP to the carrier carries the SBC WAN address"}
@@ -492,9 +524,13 @@ tests:
   - {id: I-TRK-6, level: integration, proves: [FR-SBC-SEC-0009], title: "inbound call whose carrier media moves: INVITE SDP names one server, RTP arrives from another, then a carrier re-INVITE moves it to a third",
      pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. without media networks the relay drops RTP from another host (RES-SBC-0004 F-4) and only the re-INVITE half passes; with the trunk's media networks set (ADR-SBC-0020) the whole case passes (lab passed 2026-12-28 on os-sbc 1.0.0_248, media networks 198.51.100.12/30, RES-SBC-0004 F-13, #107)"}
   - {id: I-TRK-7, level: integration, proves: [FR-SBC-TRK-0002], title: "a call to a TCP or TLS trunk right after the SBC restarts (#172)",
-     pass_when: "the SBC closed its connection to the carrier when it stopped, so the TIME_WAIT is on its side; the PBX's next call to that trunk is placed at once, without waiting the 60 s TIME_WAIT. Until the source-port fix, Kamailio answers 477 for those 60 s; the 477 must not leave its relay session (relay_sessions back to 0). CI part in check-service.sh (TCP trunk, msl_local raised to 30 s), currently expecting 477"}
-  - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the SIP port, a carrier's from the trunk port (#152)",
-     pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from SBC_LAN and the right port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200 (CI and lab passed 2026-12-28, #152)"}
+     pass_when: "the SBC closed its connection to the carrier when it stopped, so the TIME_WAIT is on its side; the PBX's next call to that trunk is placed at once, without waiting the 60 s TIME_WAIT: with tcp_reuse_port off the new connection takes a random port (ADR-SBC-0022, #181). Before that fix Kamailio answered 477 for those 60 s. Relay sessions back to 0 afterwards. CI part in check-service.sh (TCP trunk, msl_local raised to 30 s), expecting the call to connect"}
+  - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the LAN address, a carrier's from the carrier LAN address (#152, ADR-SBC-0022)",
+     pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from the right address, any port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200; right after a restart a padded carrier call connects, no 477 (#172). CI and lab passed 2026-12-28 with the trunk port (#152); the carrier LAN address version in CI with #181, lab pending"}
+  - {id: I-PBX-2, level: integration, proves: [FR-SBC-PBX-0001], title: "a call from the PBX to a remote phone that arrives on the carrier LAN address is refused (ADR-SBC-0022 point 5, #181)",
+     pass_when: "403 Not a carrier destination, one log line, the phone never gets it; the same call on the LAN address rings the phone (CI)"}
+  - {id: I-PBX-3, level: integration, proves: [FR-SBC-PBX-0001], title: "trunks enabled without a carrier LAN address, or with one that is not on the internal interface (ADR-SBC-0022 points 1 and 7, #181)",
+     pass_when: "without an address: setup.sh logs one line, phones work, carrier calls in and out get 503 and never reach the PBX or a carrier; with an address missing from the interface: setup.sh refuses to start and says why (CI)"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}

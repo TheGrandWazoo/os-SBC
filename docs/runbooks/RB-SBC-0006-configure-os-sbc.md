@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-28
 owners: [Kevin Adams]
-related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011, ADR-SBC-0021]
+related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011, ADR-SBC-0021, ADR-SBC-0022]
 ---
 
 # RB-SBC-0006: Configure os-sbc: every setting, where it is and what it does
@@ -71,7 +71,7 @@ every restart clear all bans.
 |---|---|
 | **Enable TLS** | Adds a TLS listener on the external interface, next to plain SIP. Remote phones can then register and call over TLS, and trunks can use TLS. The PBX side stays plain SIP. Off by default. |
 | **Certificate** | The SBC's certificate, from **System > Trust > Certificates**, with its private key. Phones and carriers check it, so use one for a name they reach the SBC by (for example from the ACME client), or one from a CA your phones trust. Required while TLS is on. See *Certificates for TLS* below. |
-| **TLS port** *(advanced)* | The TLS port on the external interface, 5061 by default. It must differ from the SIP port and the PBX trunk port, and lie outside both media ranges. |
+| **TLS port** *(advanced)* | The TLS port on the external interface, 5061 by default. It must differ from the SIP port, and lie outside both media ranges. |
 
 **PBX**
 
@@ -79,7 +79,7 @@ every restart clear all bans.
 |---|---|
 | **PBX address** | The PBX's IPv4 address on the internal network. Required when the SBC is enabled. Registrations and calls from the internet go here, and only this address may use the SBC from the internal network. The PBX stays the registrar and checks every password. |
 | **PBX phone port** *(advanced)* | The PBX's SIP port for phones (5060). Remote phones' registrations and calls arrive there. |
-| **PBX trunk port** *(advanced)* | Optional, but recommended: a separate SIP port on the PBX for your carriers' calls. The SBC sends carrier calls to it **from** the same port on its internal address, so the PBX can tell carrier calls from phone calls even though both now come from the SBC. On the PBX, match the carrier by the SBC's internal address and this port, and send outbound carrier calls to the SBC on this port (RB-SBC-0004 step 1). Empty means carrier calls use the phone port. |
+| **Carrier LAN address** | Required when a trunk is enabled. A second IPv4 address on the internal interface, chosen from the virtual IPs: add it first under **Interfaces > Virtual IPs** as an IP alias, or on an HA pair as a CARP VIP on both nodes with the same VHID group and failover as the LAN VIP (RB-SBC-0002). Carrier calls reach the PBX from it, so the PBX tells them from phone calls by address. On the PBX, identify the carrier trunk by this address alone and send outbound carrier calls to it; never identify a phone by it (RB-SBC-0004 step 1). The page won't save an enabled trunk without it, and the SBC won't start if the address is not on the internal interface. An install upgraded from the old *PBX trunk port* keeps serving phones but refuses carrier calls until it is set (ADR-SBC-0022). |
 
 **Media relay** *(advanced)*
 

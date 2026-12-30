@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.11.0</version>
+    <version>1.12.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -183,7 +183,13 @@
                 <Default>5060</Default>
                 <Required>Y</Required>
             </port>
-            <trunk_port type="PortField"/>
+            <!-- Carrier calls reach the PBX from this address, and the PBX
+                 identifies the carrier trunk by it (ADR-SBC-0022). The key is
+                 the virtual IP's address; SBC.php checks it is an IPv4
+                 address on the internal interface. -->
+            <carrier_address type="VirtualIPField">
+                <type>ipalias,carp</type>
+            </carrier_address>
         </pbx>
         <trunks>
             <trunk type="ArrayField">
