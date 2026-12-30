@@ -25,6 +25,10 @@ Ringing, and 486 only RING_SECONDS later, so the call holds a place in the
 SBC's concurrent limit for a while; one to user "redirect" gets 302 with a
 Contact.
 
+Glare (#178): a re-INVITE (an INVITE with a To tag) to a user starting
+"glare" gets 491 Request Pending, as a far end does when both sides
+re-INVITE at once. The first INVITE to that user is answered as any other.
+
 Topology hiding (I-SEC-2, DES-SBC-0001 4.7), with options before the
 listeners:
   --answer  INVITE gets 200 OK with a Contact at the listener's own address
@@ -114,6 +118,11 @@ def to_user(request: str) -> str:
     return ""
 
 
+def has_to_tag(request: str) -> bool:
+    """True for a request inside a dialog: its To header has a tag."""
+    return any(";tag=" in line for line in headers(request, ("to", "t")))
+
+
 def answer(request: str, src: str) -> tuple[str, tuple[str, ...]]:
     """Status line and extra headers for a request (see the module docstring)."""
     method = request.split(" ", 1)[0]
@@ -130,6 +139,8 @@ def answer(request: str, src: str) -> tuple[str, tuple[str, ...]]:
         return f"180 Ringing {src}", ()
     if method == "INVITE" and to_user(request) == "redirect":
         return f"302 Moved {src}", (REDIRECT,)
+    if method == "INVITE" and to_user(request).startswith("glare") and has_to_tag(request):
+        return f"491 Request Pending {src}", ()
     return (f"486 Busy {src}" if method == "INVITE" else f"200 OK {src}"), ()
 
 
