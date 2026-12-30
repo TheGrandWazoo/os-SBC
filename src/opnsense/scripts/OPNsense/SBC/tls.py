@@ -70,6 +70,7 @@ TLS_DIR = "/usr/local/etc/kamailio/tls"
 TLS_MODULE = "/usr/local/lib/kamailio/modules/tls.so"
 RUN_DIR = "/var/run/sbc"
 WARNED = os.path.join(RUN_DIR, "tls-expiry-warned")
+SETUP_STATE = os.path.join(RUN_DIR, "tls-setup-state")
 WAIT_PID = os.path.join(RUN_DIR, "restart-wait.pid")
 RESTART_HELPER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "restart.py")
 # Written by OPNsense's system_trust_configure(); base FreeBSD's as a fallback.
@@ -457,6 +458,27 @@ def warn_expiry(descr: str, expires: int, now: float | None = None, path: str | 
     return True
 
 
+def setup_result(path: str | None = None) -> str:
+    """The last recorded setup outcome; "" when none is recorded (#174)."""
+    path = SETUP_STATE if path is None else path
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def record_setup_result(result: str, path: str | None = None) -> None:
+    """Remember the last setup outcome so a repeated refusal logs once."""
+    path = SETUP_STATE if path is None else path
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(result + "\n")
+    except OSError:
+        pass
+
+
 def listener_on(path: str | None = None) -> bool:
     """Did the running Kamailio start with the TLS listener?"""
     path = SBC_LOCAL if path is None else path
@@ -490,6 +512,7 @@ def setup(conf: dict[str, str], root: ET.Element | None, tls_dir: str | None = N
     tls_dir = TLS_DIR if tls_dir is None else tls_dir
     if not tls_wanted(conf):
         remove_cfg(tls_dir)
+        record_setup_result("")
         return []
     name_check = name_check_supported(module)
     try:
@@ -498,7 +521,10 @@ def setup(conf: dict[str, str], root: ET.Element | None, tls_dir: str | None = N
         files, expires, descr, bundle = wanted_files(root, conf, name_check, tls_dir)
     except TlsError as exc:
         remove_cfg(tls_dir)
-        log(f"os-sbc: TLS {exc}; TLS listener off, plain SIP still up", syslog.LOG_ERR)
+        refusal = f"os-sbc: TLS {exc}; TLS listener off, plain SIP still up"
+        if setup_result() != refusal:
+            log(refusal, syslog.LOG_ERR)
+        record_setup_result(refusal)
         return []
     install(files, tls_dir, bundle=bundle)
     warn_expiry(descr, expires)
@@ -506,6 +532,7 @@ def setup(conf: dict[str, str], root: ET.Element | None, tls_dir: str | None = N
         log("os-sbc: this Kamailio cannot check carrier certificate names; TLS trunks"
             " with the certificate check on are refused until os-sbc's Kamailio is updated",
             syslog.LOG_ERR)
+    record_setup_result("")
     return [DEFINE_TLS] + ([DEFINE_NAMECHECK] if name_check else [])
 
 

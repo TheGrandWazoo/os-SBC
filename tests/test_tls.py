@@ -84,6 +84,7 @@ def env(tmp_path, monkeypatch, pki) -> dict[str, Path]:
     module.write_bytes(b"\x7fELF ... verify_server_name ...")
     monkeypatch.setattr(tls, "CA_BUNDLES", (str(bundle),))
     monkeypatch.setattr(tls, "WARNED", str(tmp_path / "warned"))
+    monkeypatch.setattr(tls, "SETUP_STATE", str(tmp_path / "setup-state"))
     monkeypatch.setattr(tls, "TLS_DIR", str(tmp_path / "tls"))
     lines: list[str] = []
     monkeypatch.setattr(tls, "log", lambda line, priority=0: lines.append(line))
@@ -248,6 +249,21 @@ def test_setup_without_a_ca_bundle(pki, env, monkeypatch) -> None:
     monkeypatch.setattr(tls, "CA_BUNDLES", ("/nonexistent/cert.pem",))
     assert tls.setup(CONF, config(pki), module=str(env["module"])) == []
     assert "no CA bundle" in env["log"][0]
+
+
+def test_setup_logs_a_refusal_once_until_it_changes(pki, env) -> None:
+    bad = config(pki, key=pki["other.key"])
+    assert tls.setup(CONF, bad, module=str(env["module"])) == []
+    assert len(env["log"]) == 1
+    # setup.sh runs tls.py setup twice per sbc reload; the same refusal must
+    # not be logged again (#174).
+    assert tls.setup(CONF, bad, module=str(env["module"])) == []
+    assert len(env["log"]) == 1
+    # A good certificate clears the recorded refusal, so a later one logs again.
+    assert tls.setup(CONF, config(pki), module=str(env["module"]))
+    env["log"].clear()
+    assert tls.setup(CONF, bad, module=str(env["module"])) == []
+    assert len(env["log"]) == 1
 
 
 # --- T-TLS-5: reload -----------------------------------------------------------
