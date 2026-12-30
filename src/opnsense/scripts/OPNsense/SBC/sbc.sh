@@ -39,6 +39,11 @@ sbc_start()
         echo "os-sbc: setup failed; see above" >&2
         return 1
     fi
+    # The rc scripts started below run setup.sh again through their
+    # ${name}_setup hooks. It has just run for this start, so they skip it:
+    # one export, one certificate check and one log line per apply (#174).
+    SBC_SETUP_DONE=1
+    export SBC_SETUP_DONE
 
     # shellcheck source=/dev/null
     . /etc/rc.conf.d/kamailio

@@ -90,6 +90,19 @@ if sockstat -l -P udp | grep kamailio | grep -qE '\*:5070|0\.0\.0\.0:5070'; then
 fi
 sockstat -l -P udp | grep rtpproxy | grep -q '127.0.0.1:7722' || fail "rtpproxy control socket not on 127.0.0.1:7722"
 
+echo ">>> setup.sh runs once per start, not again from the rc hooks (#174)"
+# Its last line names the interfaces; each run prints it once. Before the
+# fix, the rtpproxy and kamailio rc hooks ran it again, and a TLS refusal
+# was logged once per run.
+RESTART_OUT="$("${SBC}" restart 2>&1)" || fail "sbc.sh restart: ${RESTART_OUT}"
+echo "${RESTART_OUT}"
+[ "$(echo "${RESTART_OUT}" | grep -c '^os-sbc: external ')" -eq 1 ] ||
+    fail "setup.sh ran more than once for one restart"
+sleep 2
+[ "$("${SBC}" status)" = "sbc is running" ] || fail "not running after the restart"
+grep -qx 'kamailio_setup="/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh"' /etc/rc.conf.d/kamailio ||
+    fail "the boot-time setup hook is gone"
+
 echo ">>> SIP: OPTIONS to the SBC answered"
 probe --host 127.0.0.1 --port 5070 --method OPTIONS --expect 200 || fail "OPTIONS"
 probe --host 127.0.0.1 --uri-host 203.0.113.10 --port 5070 --method OPTIONS --expect 200 ||
