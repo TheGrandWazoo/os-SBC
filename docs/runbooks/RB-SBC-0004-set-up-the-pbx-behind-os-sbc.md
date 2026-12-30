@@ -428,6 +428,11 @@ anything on the PBX for that. Two things remain the PBX's:
   used again. Calls work again after that minute; the PBX's retry, or the
   caller dialling again, gets through. A fix is tracked in #172. UDP
   trunks are not affected.
+- **Audio stops both ways after hold, resume or a codec change, but the
+  call stays up:** on os-sbc builds before the fix for #178, a re-INVITE
+  the other side refused (most often 491, when both sides put the call on
+  hold at once) deleted the call's media session. Update os-sbc. Until
+  then, hanging up and calling again is the only way back.
 - **A call gets 488 "SRTP not supported":** the phone, carrier or PBX
   offered encrypted media (SRTP) only, which the SBC doesn't relay yet.
   Set media encryption to *optional* or *off* on that device (on FreePBX,

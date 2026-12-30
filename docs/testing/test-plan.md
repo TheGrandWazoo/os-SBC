@@ -502,6 +502,8 @@ tests:
   - {id: I-MED-4, level: integration, proves: [NFR-SBC-0001, FR-SBC-MEDIA-0002], title: "idle port scan of the relay range from the WAN",
      pass_when: "nmap UDP scan shows nothing open"}
   - {id: I-MED-5, level: integration, proves: [FR-SBC-MEDIA-0003], title: "calls work with the remote rtpengine engine selected"}
+  - {id: I-MED-6, level: integration, proves: [FR-SBC-MEDIA-0001], title: "a refused re-INVITE leaves the call's media up (#178)",
+     pass_when: "an answered call whose re-INVITE gets 491 (glare) keeps its relay session while the call is up (relay_sessions 1) and keeps two-way audio; the call's BYE then gets 200 and deletes the session (relay_sessions 0). CI part in check-service.sh: the carrier's re-INVITE to the stand-in PBX's user glare gets 491, checked with live.py stats during the call and after the BYE. Lab part (hold and resume against FreePBX with a refused re-INVITE) not run yet"}
   - {id: I-NEG-1, level: integration, proves: [], title: "WAN to WAN attempt (threat THR-SBC-0001)",
      pass_when: "an INVITE from a non-trunk WAN source aimed at a trunk goes to the PBX, never to the trunk"}
   - {id: I-NEG-2, level: integration, proves: [], title: "REGISTER received on the LAN gets 403"}

@@ -597,6 +597,23 @@ for M in INVITE ACK BYE; do
     grep -q "^pbx-trunk got ${M} " /tmp/th_pbx.log || th_fail "inbound: the PBX got no ${M}"
 done
 
+# Glare (#178): the carrier's re-INVITE gets 491 from the PBX. The call
+# stays up, so its relay session must too; the BYE then deletes it. Before
+# the fix the failure route deleted the session of the call that was up.
+"${PY}" "${SRC}/tests/sip_probe.py" --host 127.0.0.1 --port 5070 --bind 198.51.100.5 --method INVITE \
+    --to 'sip:glare@203.0.113.10' --sdp carrier --expect 200 --dialog --reinvite 491 --linger 3 \
+    > /tmp/th_glare.txt 2>&1 &
+GLARE=$!
+sleep 1.5
+GLARE_STATS="$(live stats)" || th_fail "live.py stats during the glare call"
+wait "${GLARE}" || th_fail "glare call: $(cat /tmp/th_glare.txt)"
+cat /tmp/th_glare.txt
+grep -q 're-INVITE -> SIP/2.0 491 ' /tmp/th_glare.txt || th_fail "glare call: the carrier did not get the PBX's 491"
+echo "${GLARE_STATS}" | grep -q '"relay_sessions": 1' ||
+    th_fail "a refused re-INVITE deleted the relay session of a call that is up: ${GLARE_STATS}"
+GLARE_STATS="$(live stats)" || th_fail "live.py stats after the glare call"
+echo "${GLARE_STATS}" | grep -q '"relay_sessions": 0' || th_fail "the glare call's BYE left its relay session: ${GLARE_STATS}"
+
 # The PBX's qualify of a registered phone, From its management address.
 U='sip:1001@127.0.0.3:5070;alias=127.0.0.1~40001~1;sbco=10.0.0.5~5070;line=x'
 OUT="$(probe --host 127.0.0.3 --port 5070 --bind 192.0.2.20 --method OPTIONS --uri "${U}" \

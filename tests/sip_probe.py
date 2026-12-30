@@ -18,7 +18,11 @@ Topology hiding (I-SEC-2): --from-host sets the From host, --sdp NAME adds
 an SDP offer with session name NAME at the probe's address, --dump prints
 every message received in full (each line after "  | "), and --dialog
 (UDP INVITE) answers a 2xx with an ACK and then a BYE along the route set
-the reply gave, and fails unless the BYE gets 200.
+the reply gave, and fails unless the BYE gets 200. With --dialog,
+--reinvite CODE sends a re-INVITE with the same offer after the ACK and
+fails unless its final reply is CODE (ACKed as RFC 3261 says), and
+--linger SECONDS waits before the BYE, so a test can look at the call
+while it is up (#178).
 
 SIP over TLS (#105, ADR-SBC-0021): --tls sends over TLS (TCP), with
 --tls-ca FILE to check the SBC's certificate against it (no check
@@ -33,6 +37,7 @@ import ipaddress
 import socket
 import ssl
 import sys
+import time
 import uuid
 
 
@@ -85,6 +90,10 @@ def main() -> int:
     ap.add_argument("--dump", action="store_true", help="print every message received in full")
     ap.add_argument("--dialog", action="store_true",
                     help="ACK a 2xx to an INVITE, then BYE along its route set (UDP only)")
+    ap.add_argument("--reinvite", metavar="CODE",
+                    help="with --dialog: re-INVITE before the BYE and expect this final status")
+    ap.add_argument("--linger", type=float, default=0, metavar="SECONDS",
+                    help="with --dialog: wait this long before the BYE")
     args = ap.parse_args()
 
     bind = args.bind or (source_address(args.host, args.port), 0)
@@ -190,7 +199,9 @@ def ack_and_bye(sock, args, from_line, call_id, reply) -> int:
     The R-URI is the reply's Contact and the Route set is its Record-Route
     in reverse. Both go to --host:--port whatever their hosts say: the SBC
     is the only next hop, and with topology hiding its advertised address
-    need not be reachable from here.
+    need not be reachable from here. With --reinvite, a re-INVITE with the
+    same offer goes between the ACK and the BYE, and its final reply must
+    have that status (#178); --linger waits before the BYE.
     """
     to = next((line for line in reply.split("\r\n") if line.lower().startswith(("to:", "t:"))), "")
     contact = reply_headers(reply, ("contact", "m"))
@@ -200,32 +211,72 @@ def ack_and_bye(sock, args, from_line, call_id, reply) -> int:
     target = contact[0].split("<", 1)[-1].split(">", 1)[0]
     routes = list(reversed(reply_headers(reply, ("record-route",))))
     laddr, lport = sock.getsockname()
-    for method, cseq in (("ACK", 1), ("BYE", 2)):
-        msg = (
+
+    def request(method: str, cseq: int, branch: str, body: str = "", to_line: str = to) -> str:
+        return (
             f"{method} {target} SIP/2.0\r\n"
-            f"Via: SIP/2.0/UDP {laddr}:{lport};branch=z9hG4bK{uuid.uuid4().hex[:10]};rport\r\n"
+            f"Via: SIP/2.0/UDP {laddr}:{lport};branch={branch};rport\r\n"
             "Max-Forwards: 70\r\n"
             + "".join(f"Route: {r}\r\n" for r in routes)
             + from_line
-            + f"{to}\r\n"
+            + f"{to_line}\r\n"
             f"Call-ID: {call_id}\r\n"
             f"CSeq: {cseq} {method}\r\n"
-            "Content-Length: 0\r\n\r\n"
+            + (f"Contact: <sip:probe@{laddr}:{lport}>\r\n" if method == "INVITE" else "")
+            + ("Content-Type: application/sdp\r\n" if body else "")
+            + f"Content-Length: {len(body)}\r\n\r\n" + body
         )
+
+    def send(msg: str) -> None:
         sock.sendto(msg.encode(), (args.host, args.port))
-    while True:
-        try:
-            answer = sock.recv(65535).decode(errors="replace")
-        except TimeoutError:
-            print("BYE -> no reply")
+
+    def final_reply(cseq: str) -> str | None:
+        """The final reply to the request with this CSeq; None on timeout."""
+        while True:
+            try:
+                answer = sock.recv(65535).decode(errors="replace")
+            except TimeoutError:
+                return None
+            head = answer.split("\r\n\r\n", 1)[0] + "\r\n"
+            if f"CSeq: {cseq}\r\n" not in head or answer.startswith("SIP/2.0 1"):
+                continue  # a retransmitted 2xx to an earlier INVITE, or a 1xx
+            if args.dump:
+                print(dump(answer), flush=True)
+            return answer
+
+    send(request("ACK", 1, new_branch()))
+    cseq = 2
+    if args.reinvite:
+        branch = new_branch()
+        body = sdp(laddr, args.sdp or "probe", args.sdp_proto)
+        send(request("INVITE", cseq, branch, body))
+        answer = final_reply(f"{cseq} INVITE")
+        if answer is None:
+            print("re-INVITE -> no reply")
             return 1
-        if " BYE\r\n" not in answer.split("\r\n\r\n", 1)[0] + "\r\n":
-            continue  # a retransmitted 2xx to the INVITE
         status = answer.split("\r\n", 1)[0]
-        if args.dump:
-            print(dump(answer), flush=True)
-        print(f"BYE -> {status}")
-        return 0 if status.split(" ")[1:2] == ["200"] else 1
+        print(f"re-INVITE -> {status}")
+        if status.split(" ")[1:2] != [args.reinvite]:
+            return 1
+        # A 2xx is ACKed end to end, a negative reply hop by hop on the
+        # re-INVITE's own branch (RFC 3261 17.1.1.3).
+        ok = status.split(" ")[1].startswith("2")
+        send(request("ACK", cseq, new_branch() if ok else branch))
+        cseq += 1
+    if args.linger:
+        time.sleep(args.linger)
+    send(request("BYE", cseq, new_branch()))
+    answer = final_reply(f"{cseq} BYE")
+    if answer is None:
+        print("BYE -> no reply")
+        return 1
+    status = answer.split("\r\n", 1)[0]
+    print(f"BYE -> {status}")
+    return 0 if status.split(" ")[1:2] == ["200"] else 1
+
+
+def new_branch() -> str:
+    return f"z9hG4bK{uuid.uuid4().hex[:10]}"
 
 
 def send_ack(sock, args, uri, via, tag, call_id, reply) -> int:

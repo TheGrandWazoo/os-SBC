@@ -116,6 +116,21 @@ def test_invite_to_redirect_user_gets_302_with_contact(responder: int) -> None:
     assert "Contact: <sip:+18765550100@203.0.113.9>\r\n" in reply
 
 
+
+def test_reinvite_to_glare_user_gets_491(responder: int) -> None:
+    reply, lport, _ = ask(responder, "INVITE", to="sip:glare@example.com>;tag=far")
+    assert reply.split("\r\n", 1)[0] == f"SIP/2.0 491 Request Pending pbx from 127.0.0.1:{lport}"
+
+
+def test_first_invite_to_glare_user_is_answered_as_any_other() -> None:
+    proc, port = start("--answer")
+    try:
+        reply, _, _ = ask(port, "INVITE", to="sip:glare@example.com")
+    finally:
+        proc.kill()
+        proc.wait(5)
+    assert reply.startswith("SIP/2.0 200 OK ")
+
 # --- Topology hiding (I-SEC-2): --answer, --pbx, --dump ----------------------
 
 

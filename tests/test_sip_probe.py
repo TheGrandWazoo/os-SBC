@@ -283,3 +283,34 @@ def test_dialog_fails_without_a_contact() -> None:
     finally:
         r.close()
     assert done.returncode == 1 and "BYE -> not sent" in done.stdout
+
+
+@pytest.mark.parametrize(("expect", "rc"), [("491", 0), ("200", 1)])
+def test_reinvite_between_ack_and_bye(expect: str, rc: int) -> None:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    far = subprocess.Popen([sys.executable, str(RESPONDER), "--answer", "--dump", f"far=127.0.0.1:{port}"],
+                           stdout=subprocess.PIPE, text=True)
+    assert far.stdout is not None and "listening" in far.stdout.readline()
+    try:
+        done = probe("--host", "127.0.0.1", "--port", str(port), "--method", "INVITE", "--expect", "200",
+                     "--to", "sip:glare@127.0.0.1", "--sdp", "carrier", "--dialog",
+                     "--reinvite", expect, "--linger", "0.2")
+    finally:
+        far.kill()
+        far_out, _ = far.communicate(timeout=5)
+    assert done.returncode == rc, done.stdout + done.stderr
+    assert "re-INVITE -> SIP/2.0 491 Request Pending far from" in done.stdout
+    if rc:
+        assert "BYE ->" not in done.stdout
+        return
+    assert "BYE -> SIP/2.0 200 OK far from" in done.stdout
+    # The re-INVITE carries the offer and is ACKed hop by hop on its branch.
+    assert "  | CSeq: 2 INVITE" in far_out and "  | CSeq: 2 ACK" in far_out and "  | CSeq: 3 BYE" in far_out
+    messages = far_out.split("far got ")
+    reinvite = next(m for m in messages if "  | CSeq: 2 INVITE" in m)
+    ack = next(m for m in messages if "  | CSeq: 2 ACK" in m)
+    branch = reinvite.split("branch=", 1)[1].split(";", 1)[0]
+    assert f"branch={branch};" in ack
+    assert "  | m=audio 20000 RTP/AVP 0" in reinvite
