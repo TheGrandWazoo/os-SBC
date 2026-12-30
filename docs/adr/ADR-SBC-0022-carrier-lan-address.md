@@ -2,7 +2,7 @@
 id: ADR-SBC-0022
 title: "Tell carrier calls from phone calls by a second LAN address, not a source port"
 kind: adr
-status: proposed
+status: accepted
 date: 2026-12-29
 deciders: [Kevin Adams]
 supersedes: []
@@ -15,15 +15,16 @@ related: [ADR-SBC-0008, ADR-SBC-0021, FR-SBC-PBX-0001, FR-SBC-PBX-0002, RES-SBC-
 > SBC's source **port** (the trunk port). Over TCP that needs Kamailio's
 > global `tcp_reuse_port`, and that is why, for 60 seconds after the SBC
 > closes a connection, large requests to the PBX and calls to TCP or TLS
-> carriers fail with 477 (#172). This ADR proposes sending carrier traffic
-> from a second LAN **address**, the carrier LAN address, and turning
-> `tcp_reuse_port` off. That would fix both cases without patching Kamailio,
+> carriers fail with 477 (#172). This ADR decides to send carrier traffic
+> from a second LAN **address**, the carrier LAN address, and to turn
+> `tcp_reuse_port` off. That fixes both cases without patching Kamailio,
 > and works with any PBX that can identify a trunk by IP address. A lab
 > spike by hand (RES-SBC-0013) passed: no 477 after a restart on either
 > leg, and FreePBX told the calls apart by IP alone. Kevin settled the open
 > questions on 2026-12-30: the carrier LAN address is required whenever
 > trunks are enabled (no trunk-port fallback), media stays on the LAN
-> address, and on an HA pair it is a CARP VIP.
+> address, and on an HA pair it is a CARP VIP. Accepted 2026-12-30;
+> built in #181.
 
 ## Context
 
@@ -71,7 +72,7 @@ PBX that supports IP trunks can do.
 
 ## Decision
 
-**Proposed** (open questions settled 2026-12-30, awaiting acceptance): carrier traffic reaches the PBX from a
+**Accepted 2026-12-30** (Kevin; open questions settled the same day, implementation #181): carrier traffic reaches the PBX from a
 second address on the SBC's internal interface, the **carrier LAN
 address**, and the SBC turns `tcp_reuse_port` off.
 
@@ -178,7 +179,8 @@ The results go in a research note, and this ADR then moves to Proposed.
 **Result (2026-12-29, RES-SBC-0013):** the first three passed, in and out,
 over UDP and TCP, right after a restart; ACK and BYE reached the right
 side. Not tested: re-INVITEs, the refusal in point 5 (it needs code), and
-HA. With the open questions settled on 2026-12-30, the ADR is Proposed.
+HA. With the open questions settled on 2026-12-30, the ADR is Proposed,
+and Kevin accepted it the same day.
 Re-INVITEs, the refusal and a CARP failover are tested when it is built.
 
 ## Alternatives considered
