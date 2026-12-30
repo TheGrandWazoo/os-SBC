@@ -35,6 +35,8 @@
 | [Ending calls before a stop](research/RES-SBC-0009-ending-calls-before-a-stop.md) | How the SBC ends answered and ringing calls before it stops, phones behind NAT included | RES-SBC-0009 | Concluded |
 | [Topology hiding lab spike](research/RES-SBC-0010-topology-hiding-lab-spike.md) | topos on both sides, uac host rewrites and product headers in the lab: what reaches the WAN, and the expiry rules of topos_htable | RES-SBC-0010 | Concluded |
 | [Design review 2026-12-27](research/RES-SBC-0011-design-review-2026-12-27.md) | RFC conformance, SBC and Kamailio best practice, and opinions on past ADRs: findings, candidate UI settings and decisions to make | RES-SBC-0011 | In progress |
+| [Carrier connections from any port](research/RES-SBC-0012-carrier-connections-from-any-port.md) | Why TCP and TLS carrier calls fail with 477 for 60 s after the SBC closes the connection, and a Kamailio change drafted and put on hold (#172) | RES-SBC-0012 | In progress |
+| [Carrier LAN address lab spike](research/RES-SBC-0013-carrier-lan-address-lab-spike.md) | A second LAN address for carrier traffic, with `tcp_reuse_port` off, ends the 477s after a restart on both legs (ADR-SBC-0022, #172) | RES-SBC-0013 | Concluded |
 | [Roadmap](../ROADMAP.md) | Milestones, ideas parking lot, resolved items | — | Living |
 | [Contributing](../CONTRIBUTING.md) | How to work in the repo | — | Living |
 

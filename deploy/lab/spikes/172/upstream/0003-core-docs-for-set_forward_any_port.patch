@@ -1,0 +1,57 @@
+From 3196ee924942707fb1892b7fcfeb70a9e668d71d Mon Sep 17 00:00:00 2001
+From: Kevin Adams <kevin.adams@ksatechnologies.com>
+Date: Tue, 29 Dec 2026 11:17:30 -0500
+Subject: [PATCH] core: docs for set_forward_any_port()
+
+---
+ docs/cookbooks/devel/core.md | 27 +++++++++++++++++++++++++++
+ 1 file changed, 27 insertions(+)
+
+diff --git a/docs/cookbooks/devel/core.md b/docs/cookbooks/devel/core.md
+index 4041620..38aee17 100644
+--- a/docs/cookbooks/devel/core.md
++++ b/docs/cookbooks/devel/core.md
+@@ -4360,6 +4360,8 @@ new TCP connections when acting as an UAC. Kamailio must have been
+ compiled in a system implementing SO_REUSEPORT (Linux \> 3.9.0, FreeBSD,
+ OpenBSD, NetBSD, MacOSX). This parameter takes effect only if also the
+ system on which Kamailio is running on supports SO_REUSEPORT.
++The function `set_forward_any_port()` turns it off for the new
++connection opened to forward the current message.
+ 
+ ``` c
+ tcp_reuse_port = yes (default no)
+@@ -5504,6 +5506,31 @@ Example of usage:
+         ...
+       }
+ 
++### set_forward_any_port
++
++When a new TCP, TLS or WS connection has to be opened to forward the
++current message from a forced send socket (`force_send_socket()`), bind
++it to the socket's address with any free local port, even when
++`tcp_reuse_port` is enabled. Existing connections from that address are
++still reused, whatever their local port. Without `tcp_reuse_port`, new
++connections use any local port anyway, and the function changes nothing.
++For UDP it is ignored. It can be used in the same route blocks as
++`set_forward_no_connect()`.
++
++Use it when the listener's port has to be the source port towards some
++peers but not towards others. A connection with a fixed local port that
++Kamailio closed stays in TIME_WAIT on Kamailio's side, and a new
++connection with the same addresses and ports fails with "Address already
++in use" until TIME_WAIT expires.
++
++Example of usage:
++
++      route[TO_CARRIER] {
++        force_send_socket(tcp:203.0.113.10:5060);
++        set_forward_any_port();
++        t_relay();
++      }
++
+ ### set_forward_close
+ 
+ Try to close the connection (the one on which the message is sent out)
+-- 
+2.47.3
+

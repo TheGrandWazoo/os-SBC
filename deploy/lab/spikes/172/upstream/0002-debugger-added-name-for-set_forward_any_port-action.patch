@@ -1,0 +1,26 @@
+From a2ab44adb11589c5bc5e0818cac4cb3520257ce4 Mon Sep 17 00:00:00 2001
+From: Kevin Adams <kevin.adams@ksatechnologies.com>
+Date: Tue, 29 Dec 2026 11:17:02 -0500
+Subject: [PATCH 2/2] debugger: added name for set_forward_any_port() action
+
+---
+ src/modules/debugger/debugger_act.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/src/modules/debugger/debugger_act.c b/src/modules/debugger/debugger_act.c
+index 414f12b..7ae43d4 100644
+--- a/src/modules/debugger/debugger_act.c
++++ b/src/modules/debugger/debugger_act.c
+@@ -82,7 +82,8 @@ static dbg_action_t _dbg_action_list[] = {{FORWARD_T, str_init("forward")},
+ 		{SET_FWD_NO_CONNECT_T, str_init("set_fwd_no_connect")},
+ 		{SET_RPL_NO_CONNECT_T, str_init("set_rpl_no_connect")},
+ 		{SET_FWD_CLOSE_T, str_init("set_fwd_close")},
+-		{SET_RPL_CLOSE_T, str_init("set_rpl_close")}, {0, {0, 0}}};
++		{SET_RPL_CLOSE_T, str_init("set_rpl_close")},
++		{SET_FWD_ANY_PORT_T, str_init("set_fwd_any_port")}, {0, {0, 0}}};
+ 
+ str *dbg_get_action_name(struct action *a)
+ {
+-- 
+2.47.3
+
