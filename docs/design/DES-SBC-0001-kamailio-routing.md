@@ -44,6 +44,14 @@ Addresses are resolved at start rather than templated, because WAN addresses
 can come from DHCP or PPPoE. `setup.sh` takes the first IPv4 address of the
 chosen interface, or the chosen CARP VIP (beta.1).
 
+**Once per start (#174).** `sbc.sh` runs `setup.sh`, then starts rtpproxy and
+Kamailio through their rc scripts, whose `_setup` hooks would run it again:
+three runs per apply, each exporting and checking the TLS certificate and
+logging a refusal. `sbc.sh` therefore exports `SBC_SETUP_DONE=1` once its
+own run succeeds, and `setup.sh` exits at once when it sees it. At boot, and
+for a service started on its own with `service`, the variable is unset and
+the hooks run `setup.sh` as before, once per hook.
+
 **Values from the model are checked again when they are written out**
 (NFR-SBC-0007, THR-SBC-0015, #57). The model's field types and masks are the
 first defence, but `config.xml` can also be changed by a restore, an import

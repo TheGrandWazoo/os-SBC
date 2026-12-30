@@ -38,6 +38,13 @@
 
 set -eu
 
+# sbc.sh has already run this for the start in progress, and the rc script
+# calling it now is one sbc.sh started (#174). At boot, and for a service
+# started on its own, the variable is unset and setup runs as usual.
+if [ "${SBC_SETUP_DONE:-}" = "1" ]; then
+    exit 0
+fi
+
 SELF=/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh
 CONF=/usr/local/etc/sbc/sbc.conf
 LOCAL=/usr/local/etc/kamailio/sbc-local.cfg
