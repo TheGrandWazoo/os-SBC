@@ -93,7 +93,9 @@ points below are decided.
   several contacts, should be made before this ADR is accepted.
 - Trunk traffic must reach the PBX from a separate SBC **source** socket;
   Asterisk identifies by source address and port, so a different destination
-  port alone does not tell trunk and phone traffic apart.
+  port alone does not tell trunk and phone traffic apart. *Since #181:* a
+  separate source **address**, the carrier LAN address, matched by IP alone
+  (ADR-SBC-0022); the trunk port and its socket are gone.
 
 ### Options for reaching the phone (2026-12-21, #44)
 

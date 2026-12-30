@@ -2,7 +2,7 @@
 id: RES-SBC-0012
 title: "New TCP and TLS carrier connections from any local port (#172)"
 kind: research
-status: in-progress
+status: concluded
 date: 2026-12-29
 owners: [Kevin Adams]
 issue: 172
@@ -24,7 +24,9 @@ related: [ADR-SBC-0021, DES-SBC-0001, RB-SBC-0004, RES-SBC-0011]
 > connected call with it. But a review found two bugs in that draft (F-9),
 > and the lab showed the SBC-to-PBX leg fails the same way (F-8), which no
 > per-send function can fix while #152 needs a fixed source port. The patch
-> is on hold, and the fix is now a design decision.
+> is on hold, and the fix is now a design decision. **Concluded
+> 2026-12-30:** ADR-SBC-0022 (accepted) fixes both legs with a carrier LAN
+> address and `tcp_reuse_port` off, built in #181; the patch is dropped.
 
 ## Question
 
@@ -164,6 +166,11 @@ padded call worked again once TIME_WAIT had expired. Details on #172.
   call to connect, and RB-SBC-0004's 477 entry goes. This note is then
   concluded, and those documents cite it.
 - Until then, the RB-SBC-0004 entry describes the 60-second window.
+- **Concluded (2026-12-30):** Kevin accepted ADR-SBC-0022, so the patch
+  is dropped and nothing goes upstream. #181 builds the carrier LAN
+  address with `tcp_reuse_port` off; I-TRK-7 and I-PBX-1 now expect the
+  call to connect right after a restart, and RB-SBC-0004's 477 entry says
+  how to get the fix.
 
 ## Machine-readable
 

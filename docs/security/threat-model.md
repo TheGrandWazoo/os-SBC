@@ -6,7 +6,7 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 method: STRIDE per trust boundary
-related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, DES-SBC-0001, DES-SBC-0003, DES-SBC-0004, RES-SBC-0006, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
+related: [PRD-SBC-0001, ADR-SBC-0003, ADR-SBC-0006, ADR-SBC-0008, ADR-SBC-0022, DES-SBC-0001, DES-SBC-0003, DES-SBC-0004, RES-SBC-0006, TST-SBC-0001, RB-SBC-0002, RES-SBC-0004]
 ---
 
 # TM-SBC-0001: os-sbc threat model
@@ -101,7 +101,7 @@ threats:
     boundary: B1
     stride: [S]
     title: "Spoofed trunk source: forged UDP from the carrier's address"
-    mitigation: "Trunk traffic only reaches the PBX trunk port; the PBX trunk context routes to DIDs only. TCP/TLS trunks cannot be spoofed blind."
+    mitigation: "Trunk traffic reaches the PBX only from the carrier LAN address (ADR-SBC-0022); the PBX trunk context routes to DIDs only. TCP/TLS trunks cannot be spoofed blind."
     requirements: [FR-SBC-PBX-0001]
     tests: [I-TRK-1]
     residual: medium
@@ -201,7 +201,7 @@ threats:
     boundary: B3
     stride: [E]
     title: "PBX trusts the SBC's address and skips authentication"
-    mitigation: "Docs: the PBX authenticates phone traffic from the SBC and allows only DID routing on the trunk port (ADR-SBC-0008)."
+    mitigation: "Docs: the PBX authenticates phone traffic from the SBC's LAN address and allows only DID routing on the carrier trunk, which it identifies by the carrier LAN address alone (ADR-SBC-0008, ADR-SBC-0022, RB-SBC-0004 step 1)."
     requirements: [FR-SBC-REG-0001]
     tests: [I-REG-1]
     residual: medium
@@ -214,6 +214,15 @@ threats:
     requirements: [FR-SBC-SEC-0007]
     tests: [I-NEG-2, I-SEC-4]
     residual: low
+  - id: THR-SBC-0033
+    boundary: B3
+    stride: [E]
+    title: "The PBX identifies a phone endpoint by the carrier LAN address, or the carrier trunk by the LAN address, so phone traffic is treated as the trusted, unauthenticated carrier"
+    mitigation: "The SBC sends only calls from trunks from the carrier LAN address, and phone traffic only from the LAN address; it refuses a call to a remote phone that the PBX sends to the carrier LAN address, with a log line (ADR-SBC-0022 point 5). RB-SBC-0004 step 1 says to match the carrier address alone and never the LAN address. With trunks enabled and no carrier LAN address, carrier calls are refused rather than sent from the LAN address (point 7)."
+    requirements: [FR-SBC-PBX-0001]
+    tests: [I-PBX-2, I-PBX-3, T-CFG-4]
+    residual: medium
+    note: "Added with #181. Before ADR-SBC-0022 the same mistake was possible with the trunk port. The PBX's own configuration is outside the SBC's control: we document and check what we can."
 
   - id: THR-SBC-0026
     boundary: B3
