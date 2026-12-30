@@ -2,7 +2,7 @@
 id: ADR-SBC-0022
 title: "Tell carrier calls from phone calls by a second LAN address, not a source port"
 kind: adr
-status: draft
+status: proposed
 date: 2026-12-29
 deciders: [Kevin Adams]
 supersedes: []
@@ -15,12 +15,15 @@ related: [ADR-SBC-0008, ADR-SBC-0021, FR-SBC-PBX-0001, FR-SBC-PBX-0002, RES-SBC-
 > SBC's source **port** (the trunk port). Over TCP that needs Kamailio's
 > global `tcp_reuse_port`, and that is why, for 60 seconds after the SBC
 > closes a connection, large requests to the PBX and calls to TCP or TLS
-> carriers fail with 477 (#172). This draft proposes sending carrier traffic
+> carriers fail with 477 (#172). This ADR proposes sending carrier traffic
 > from a second LAN **address**, the carrier LAN address, and turning
 > `tcp_reuse_port` off. That would fix both cases without patching Kamailio,
 > and works with any PBX that can identify a trunk by IP address. A lab
 > spike by hand (RES-SBC-0013) passed: no 477 after a restart on either
-> leg, and FreePBX told the calls apart by IP alone.
+> leg, and FreePBX told the calls apart by IP alone. Kevin settled the open
+> questions on 2026-12-30: the carrier LAN address is required whenever
+> trunks are enabled (no trunk-port fallback), media stays on the LAN
+> address, and on an HA pair it is a CARP VIP.
 
 ## Context
 
@@ -68,7 +71,7 @@ PBX that supports IP trunks can do.
 
 ## Decision
 
-**Proposed, not yet decided:** carrier traffic reaches the PBX from a
+**Proposed** (open questions settled 2026-12-30, awaiting acceptance): carrier traffic reaches the PBX from a
 second address on the SBC's internal interface, the **carrier LAN
 address**, and the SBC turns `tcp_reuse_port` off.
 
@@ -85,10 +88,12 @@ flowchart LR
 
 1. **A new setting, Carrier LAN address** (Services > SBC > Settings,
    General, the PBX block). An IPv4 address that is configured on the
-   internal interface: an IP alias, or a CARP VIP on an HA pair (Interfaces
-   > Virtual IPs). The page offers the interface's virtual IPs to choose
-   from. `setup.sh` refuses to start, with one log line, if the address
-   isn't on the interface.
+   internal interface: an IP alias on a single firewall, or on an HA pair a
+   CARP VIP on both nodes with the same VHID group and failover as the LAN
+   VIP (Interfaces > Virtual IPs, RB-SBC-0002; open question 5). The page
+   offers the interface's virtual IPs to choose from. It is required
+   whenever a trunk is enabled (open question 1). `setup.sh` refuses to
+   start, with one log line, if the address isn't on the interface.
 2. **Listeners.** Kamailio listens on UDP and TCP at the carrier LAN
    address on the SIP port, like the LAN address. The trunk-port sockets
    go.
@@ -100,8 +105,9 @@ flowchart LR
 4. **The PBX** identifies the carrier trunk by IP address only (for
    Asterisk, `match=SBC_CARRIER`) and sends outbound calls to
    `SBC_CARRIER:5060`. Phone endpoints must not be identified by the LAN
-   address. RB-SBC-0004 step 1 changes to match, through the FreePBX GUI
-   where it allows.
+   address. RB-SBC-0004 step 1 changes to match. In FreePBX the whole
+   carrier trunk becomes a GUI trunk (open question 4); only TCP on the
+   PBX's SIP port stays outside the trunk page.
 5. **From the PBX.** Requests that arrive on the carrier LAN address are
    carrier-bound. The SBC refuses a request from the PBX to a remote phone
    that arrives there (a misconfigured PBX), with one log line.
@@ -109,18 +115,25 @@ flowchart LR
    socket (#104), and with `tcp_reuse_port` off new TCP and TLS connections
    to carriers also take a random port. That fixes the carrier side of #172
    without a Kamailio patch, and the draft patch (RES-SBC-0012) is dropped.
-7. **Migration.** An install that has a trunk port but no carrier LAN
-   address keeps the trunk-port behaviour for UDP. Its large requests over
-   TCP then come from a random port, the PBX can't match them, and it
-   challenges the carrier's call, which fails safe (no call goes through
-   unauthenticated). The settings page and the log say to set a carrier
-   LAN address. Whether to remove the trunk port completely in 1.0 is open
-   question 1.
+7. **Migration.** The trunk port setting and its sockets are removed; there
+   is no trunk-port fallback (open question 1). The project is still before
+   1.0, and a fallback would keep the #172 477s for every install that
+   uses it. The settings page won't save an enabled trunk without a
+   carrier LAN address. An install upgraded with trunks enabled and no
+   carrier LAN address keeps serving phones, sets up no trunk, and logs
+   one line saying to set the address. Carrier calls fail until it is set,
+   and none goes through unauthenticated.
+8. **Media.** Carrier calls' LAN-side relay ports stay on the LAN address
+   (open question 3). rtpproxy binds one address per side, the PBX doesn't
+   check where RTP comes from, and the carrier is identified by signalling
+   only, so a second media address would add an rtpproxy instance for no
+   gain.
 
-### Open questions (to settle before this ADR is proposed)
+### Open questions (settled 2026-12-30)
 
-1. Keep the trunk port as a fallback for 1.0, or require a carrier LAN
-   address whenever trunks are enabled?
+1. ~~Keep the trunk port as a fallback for 1.0, or require a carrier LAN
+   address whenever trunks are enabled?~~ **Decided (Kevin):** require it.
+   No fallback (point 7).
 2. ~~The PBX's in-dialog requests to a carrier call: does topos give the PBX
    a Record-Route with the carrier LAN address, so they arrive there? If
    not, does that matter for the PBX or for point 5?~~ **Answered
@@ -129,15 +142,21 @@ flowchart LR
    requests go there. The carrier's in-dialog requests reach the PBX from
    the main LAN address, and the PBX accepts them by dialog. Point 5 must
    therefore check only initial requests, not in-dialog ones.
-3. Media: should carrier calls' LAN-side relay ports also use the carrier
+3. ~~Media: should carrier calls' LAN-side relay ports also use the carrier
    LAN address, or stay on the LAN address (rtpproxy binds one address per
-   side)? The PBX doesn't care where RTP comes from, so staying is the
-   default.
-4. Does the FreePBX GUI accept an IP-only identify for a PJSIP trunk with
-   no registration? That decides how much of RB-SBC-0004 can move from
-   `pjsip_custom.conf` to the GUI.
-5. HA: does an IP alias need to be a CARP VIP on both nodes, with the same
-   failover as the LAN address (RB-SBC-0002)?
+   side)?~~ **Decided (Kevin):** stay on the LAN address (point 8).
+4. ~~Does the FreePBX GUI accept an IP-only identify for a PJSIP trunk with
+   no registration?~~ **Answered from the code** (lab FreePBX 17, core
+   17.0.19, `functions.inc/drivers/PJSip.class.php`): yes. With
+   registration and authentication both "None", the trunk gets an
+   `identify` whose `match` is the GUI's Match (Permit) field, a bare IP
+   allowed, and an AOR contact of SIP server and port. Transport, context,
+   direct media and RTP symmetric are GUI fields, and GUI trunks get
+   `send_pai=yes`. Not yet saved through the GUI; the implementation's lab
+   run does that.
+5. ~~HA: does an IP alias need to be a CARP VIP on both nodes, with the same
+   failover as the LAN address (RB-SBC-0002)?~~ **Decided (Kevin):** yes, a
+   CARP VIP on both nodes, failing over with the LAN VIP (point 1).
 
 ### Lab spike (before the decision)
 
@@ -159,8 +178,8 @@ The results go in a research note, and this ADR then moves to Proposed.
 **Result (2026-12-29, RES-SBC-0013):** the first three passed, in and out,
 over UDP and TCP, right after a restart; ACK and BYE reached the right
 side. Not tested: re-INVITEs, the refusal in point 5 (it needs code), and
-HA. The ADR moves to Proposed once open
-questions 1, 3, 4 and 5 are decided.
+HA. With the open questions settled on 2026-12-30, the ADR is Proposed.
+Re-INVITEs, the refusal and a CARP failover are tested when it is built.
 
 ## Alternatives considered
 
@@ -205,6 +224,8 @@ questions 1, 3, 4 and 5 are decided.
   an HA pair a CARP VIP for it. Another setting, more to explain in
   RB-SBC-0004 and RB-SBC-0006.
 - A migration for installs that use the trunk port, and a model version.
+  An upgraded install with trunks and no carrier LAN address loses carrier
+  calls until the admin sets one (point 7).
 - `setup.sh`, the template, the firewall-rule tests and CI change: CI's
   stand-in PBX must match by address, and CI needs a third loopback address.
 - A misconfigured PBX (a phone endpoint identified by the carrier address)
