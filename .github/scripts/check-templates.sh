@@ -173,7 +173,7 @@ grep -qF 'modparam("htable", "htable", "authfail=>size=8;autoexpire=300;updateex
     fail "kamailio.cfg authfail table"
 grep -qF 'modparam("htable", "htable", "ipban=>size=8;autoexpire=1800;")' "${K}" || fail "kamailio.cfg ipban table"
 grep -qF 'if ($var(fails) >= 3) {' "${K}" || fail "kamailio.cfg ban threshold"
-grep -qF 'if ($Ri != "SBC_INT_IP" && $sht(ipban=>$si) != $null) {' "${K}" || fail "kamailio.cfg ban check"
+grep -qF 'if (($Ri != "SBC_INT_IP" && $Ri != "127.0.0.4") && $sht(ipban=>$si) != $null) {' "${K}" || fail "kamailio.cfg ban check (both LAN-side addresses exempt)"
 # Live view (DES-SBC-0003): JSON-RPC on a FIFO only, dialogs labelled with the
 # trunk's model UUID, challenged INVITEs counted, bans holding their start.
 grep -qF 'modparam("jsonrpcs", "transport", 2)' "${K}" || fail "kamailio.cfg jsonrpcs is not FIFO only"
