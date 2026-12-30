@@ -80,7 +80,7 @@ goes through the SBC.
 | WAN address (or VIP) | 10000–20000 | UDP | Media relay range. Only ports allocated to a live call answer. |
 | WAN address (or VIP) | 21000–21999 | UDP | Carrier media range, only when a trunk lists media networks; pf allows those networks only (ADR-SBC-0020) |
 | LAN address | 5060 | UDP, TCP | SIP to and from the PBX. Requests to the PBX over 1300 bytes go over TCP (#152). |
-| LAN address | PBX trunk port (optional) | UDP, TCP | Carrier calls to the PBX, from this port so the PBX can tell them from phones |
+| Carrier LAN address (IP alias or CARP VIP) | 5060 | UDP, TCP | Carrier calls to and from the PBX: the PBX identifies the carrier trunk by this address (ADR-SBC-0022). Required when a trunk is enabled. |
 | LAN address | 10000–20000 | UDP | Media relay range, PBX side |
 | 127.0.0.1 | 7722 | UDP | rtpproxy control (Kamailio only) |
 | 127.0.0.1 | 7723 | UDP | carrier media relay control (Kamailio only; ADR-SBC-0020) |

@@ -51,4 +51,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0019](ADR-SBC-0019-deliberate-rfc-deviations-and-identity-headers.md) | Record the SBC's deliberate RFC deviations and its identity-header policy | Accepted |
 | [ADR-SBC-0020](ADR-SBC-0020-second-relay-range-for-carrier-media-networks.md) | Give trunks with media networks a second, pf-restricted relay range with symmetric latching | Accepted |
 | [ADR-SBC-0021](ADR-SBC-0021-sip-over-tls-on-the-wan.md) | Offer SIP over TLS on the WAN, with checked carrier certificates and SRTP-only offers refused | Accepted |
-| [ADR-SBC-0022](ADR-SBC-0022-carrier-lan-address.md) | Tell carrier calls from phone calls by a second LAN address, not a source port | Proposed |
+| [ADR-SBC-0022](ADR-SBC-0022-carrier-lan-address.md) | Tell carrier calls from phone calls by a second LAN address, not a source port | Accepted |

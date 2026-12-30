@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<!-- The enabled fixture without a carrier LAN address: an install upgraded from
+     the trunk port with trunks enabled (ADR-SBC-0022 point 7). Phones work;
+     every carrier call is refused. Documentation addresses only. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.4.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+        <sip_port>5070</sip_port>
+        <rtp_port_min>30000</rtp_port_min>
+        <rtp_port_max>31000</rtp_port_max>
+        <advertised_address>203.0.113.10</advertised_address>
+        <numbering_plan>nanp</numbering_plan>
+        <emergency_numbers>911,933</emergency_numbers>
+      </general>
+      <security>
+        <auth_fail_limit>3</auth_fail_limit>
+        <auth_fail_window>5</auth_fail_window>
+        <ban_time>30</ban_time>
+        <ban_burst>2</ban_burst>
+        <auth_burst>6</auth_burst>
+        <!-- #103: the allow-list holds every WAN source the other CI checks
+             use (127.0.0.1, 198.51.100.66 to .81); the trunk, 198.51.100.5,
+             is outside it on purpose. -->
+        <flood_limit>20</flood_limit>
+        <scanner_drop>1</scanner_drop>
+        <scanner_agents>friendly-scanner,sipvicious,sipcli,sip-scan,iWar,sundayddr,VaxSIPUserAgent,SIVuS,pplsip</scanner_agents>
+        <phone_networks>127.0.0.0/8,198.51.100.64/27</phone_networks>
+        <!-- #106: two calls at once per source, so S-4 needs only three INVITEs. -->
+        <source_concurrent>2</source_concurrent>
+      </security>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+      </pbx>
+      <trunks>
+        <trunk uuid="11111111-2222-3333-4444-555555555555">
+          <enabled>1</enabled>
+          <description>Carrier A</description>
+          <address>198.51.100.5</address>
+          <port>5060</port>
+          <inbound_networks/>
+          <limit_concurrent>2</limit_concurrent>
+          <limit_hourly>8</limit_hourly>
+          <warn_percent>50</warn_percent>
+          <allow_international>0</allow_international>
+          <allow_premium>0</allow_premium>
+          <allowed_prefixes>+44,+1268555</allowed_prefixes>
+          <denied_prefixes>+4420,+12125550199</denied_prefixes>
+          <!-- Business hours (#102): off, so the toll-fraud checks run at any
+               time; check-service.sh switches them on in the rendered config. -->
+          <hours_action>off</hours_action>
+          <hours_days>MO,WE</hours_days>
+          <hours_start>08:30</hours_start>
+          <hours_end>17:15</hours_end>
+        </trunk>
+        <trunk uuid="66666666-7777-8888-9999-000000000000">
+          <enabled>0</enabled>
+          <description>Carrier B</description>
+          <address>sip.example.net</address>
+          <port>5060</port>
+          <inbound_networks>198.51.100.0/24,203.0.113.64/26</inbound_networks>
+        </trunk>
+      </trunks>
+    </SBC>
+  </OPNsense>
+</opnsense>

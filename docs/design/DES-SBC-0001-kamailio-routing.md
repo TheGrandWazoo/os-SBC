@@ -6,12 +6,12 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0005, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120).
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120). Carrier calls reach the PBX from a second internal address, the carrier LAN address, so the PBX identifies the carrier by IP and no connection needs a fixed source port (sections 3, 4.4, ADR-SBC-0022, #181).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -240,10 +240,10 @@ listen=udp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
 listen=tcp:SBC_EXT_IP:5060 advertise SBC_EXT_ADV:5060
 listen=udp:SBC_INT_IP:5060
 listen=tcp:SBC_INT_IP:5060
-listen=udp:SBC_INT_IP:<trunk port>   # if a PBX trunk port is set (section 4.4)
-listen=tcp:SBC_INT_IP:<trunk port>   # the same, for the TCP fallback (4.6.1)
+listen=udp:SBC_CARRIER:5060   # the carrier LAN address, when set (section 4.4)
+listen=tcp:SBC_CARRIER:5060   # the same, for the TCP fallback (4.6.1)
 udp_mtu=1300      # bigger requests to the PBX go over TCP (4.6.1)
-tcp_reuse_port=yes # TCP to the PBX leaves from the listener's port (4.6.1)
+tcp_reuse_port=no # new TCP connections take a random port (#172, ADR-SBC-0022)
 mhomed=1          # pick the outgoing socket by route (but see 4.5: trunks)
 auto_aliases=no
 alias=SBC_EXT_ADV # so uri==myself matches the advertised address
@@ -261,7 +261,24 @@ port is set; the model refuses a trunk port equal to the SIP port, since
 both would bind the same socket. Only UDP is relayed to the PBX for now.
 
 **As built (#152):** requests to the PBX bigger than 1300 bytes go over
-TCP (section 4.6.1). The trunk-port socket has a TCP listener for that.
+TCP (section 4.6.1).
+
+**As built (#181, ADR-SBC-0022):** the trunk-port socket is gone.
+`SBC_CARRIER` is the carrier LAN address (Services > SBC > Settings, PBX),
+a virtual IP on the internal interface: an IP alias, or on an HA pair a
+CARP VIP that fails over with the LAN VIP. The template writes it as a
+literal; `setup.sh` checks it is on the internal interface and refuses to
+start when it isn't, and takes the internal interface's first address
+other than it as `SBC_INT_IP`. Every "arrived on the LAN side" test is
+`$Ri == SBC_INT_IP || $Ri == SBC_CARRIER` (the Jinja variables `on_lan`
+and `off_lan`). With trunks enabled and no carrier LAN address (an install
+upgraded from the trunk port), there is no carrier listener, trunks are
+still recognised by their networks so they are never screened as phones,
+and every carrier call gets 503 (section 4.4); `setup.sh` logs one line.
+`tcp_reuse_port` is off: the PBX tells carrier calls from phone calls by
+address, so a connection the SBC opens takes a random port, and the
+TIME_WAIT of one it closed (60 s on OPNsense) never blocks the next one.
+That is what made calls fail with 477 after a restart (#172, RES-SBC-0012).
 
 ### 3.1 TLS on the WAN (FR-SBC-SEC-0005, #105, ADR-SBC-0021)
 
@@ -347,8 +364,8 @@ flowchart TD
     G -->|yes: to a registered<br/>remote phone| G1[TO_PHONE:<br/>handle_ruri_alias,<br/>restore phone's Contact]
     G -->|no| G2[TO_TRUNK]
     F -->|no, from WAN| H{source is a trunk?}
-    H -->|yes| H1[$du = PBX trunk port]
-    H -->|no: remote phone| H2[$du = PBX port]
+    H -->|yes| H1[$du = PBX port,<br/>from the carrier LAN address]
+    H -->|no: remote phone| H2[$du = PBX port,<br/>from the LAN address]
     G1 --> M[MEDIA, dlg_manage, RELAY]
     G2 --> M
     H1 --> M
@@ -608,11 +625,16 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    networks, or its address when that address is an IP (`ipops`
    `is_in_subnet`). Trunks given as hostnames must list their inbound
    networks; see "Trunk hostnames" below.
-2. **From a trunk:** `$du` = PBX at the trunk port (ADR-SBC-0008), sent from a
-   second LAN socket (`force_send_socket(udp:SBC_INT_IP:<trunk port>)`), so
-   the PBX can tell carrier calls from phone calls. Asterisk identifies by
-   **source** address and port (`match=SBC_INT_IP:<trunk port>`), so the
-   socket matters, not the destination port (confirmed 2026-12-21).
+2. **From a trunk:** `$du` = PBX at its SIP port, sent from the carrier LAN
+   address (`route[PBX_SOCKET]` forces `udp:SBC_CARRIER:SIP_PORT`, or TCP
+   on the same address), so the PBX can tell carrier calls from phone
+   calls. Asterisk identifies by **source**, so the socket matters, not the
+   destination port (confirmed 2026-12-21); since ADR-SBC-0022 it matches
+   the address alone (`match=SBC_CARRIER`), any port (RES-SBC-0013). With
+   trunks enabled and no carrier LAN address, the call gets 503 and a log
+   line before it becomes a dialog (ADR-SBC-0022 point 7). *Before #181:*
+   a second socket on the trunk port, `SBC_INT_IP:<trunk port>`, which
+   needed `tcp_reuse_port` (#172).
 3. **Not a trunk** (a remote phone): allow-list check, `$du` = PBX at the
    phone port. The PBX challenges the INVITE. (#55 sends these to the PBX;
    the allow-list check, #103, runs earlier, in REQINIT: section 4.1.4.)
@@ -637,14 +659,19 @@ The SBC counts the PBX's authentication failures per WAN source instead.
   - the addresses go stale silently when the carrier changes DNS, and calls
     fail with nothing in the logs that points at DNS;
   - it lets whoever controls the DNS answer decide which sources reach the
-    PBX's trunk port (THR-SBC-0002).
+    PBX as the carrier (THR-SBC-0002).
 
   Carriers publish their signalling ranges for exactly this purpose.
 
 ### 4.5 Initial requests from the LAN (the PBX)
 
 1. **R-URI carries our `alias`** (anything addressed to a Contact the PBX
-   stored: INVITE, qualify OPTIONS, NOTIFY): TO_PHONE.
+   stored: INVITE, qualify OPTIONS, NOTIFY): TO_PHONE. **As built (#181,
+   ADR-SBC-0022 point 5):** one that arrived on the carrier LAN address is
+   refused with `403 Not a carrier destination` and a log line: the PBX
+   is misconfigured (THR-SBC-0033). Initial requests only; in-dialog
+   requests are not checked, since the carrier's own in-dialog requests
+   reach the PBX from the LAN address (RES-SBC-0013 F-5).
    - `handle_ruri_alias()` sets `$du` to the phone's real address and removes
      the alias.
    - The `sbco` value puts the phone's own host and port back in the R-URI,
@@ -652,8 +679,14 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    - The request leaves from the WAN socket.
 2. **No alias:** TO_TRUNK.
    - If the R-URI host is a configured trunk address, send it there.
-   - If the R-URI host is the SBC's LAN address, use the first enabled trunk
-     (the default trunk) and rewrite the host to it.
+   - If the R-URI host is the SBC's LAN address or carrier LAN address, use
+     the first enabled trunk (the default trunk) and rewrite the host to it.
+     The PBX should send carrier calls to the carrier LAN address
+     (RB-SBC-0004 step 1); its Contact from topos is then on that address,
+     so the PBX's in-dialog requests go there too (RES-SBC-0013 F-4). Calls
+     to the LAN address are still accepted.
+   - Trunks enabled and no carrier LAN address: `503 No carrier LAN address
+     set`, with a log line (ADR-SBC-0022 point 7).
    - No trunk: 404.
    - **The request leaves from the WAN socket** (`route[WAN_SOCKET]`,
      `force_send_socket(udp:SBC_EXT_IP:SIP_PORT)`), not by route. So do the
@@ -702,10 +735,10 @@ for phone calls and carrier calls. Carriers and phones stay on UDP.
 
 ```mermaid
 flowchart LR
-    W["request from the WAN<br/>(carrier or phone), UDP"] --> S["route[PBX_SOCKET]<br/>force the LAN socket<br/>udp_mtu_try_proto(TCP)"]
+    W["request from the WAN<br/>(carrier or phone), UDP"] --> S["route[PBX_SOCKET]<br/>force SBC_CARRIER (carrier)<br/>or SBC_LAN (phone)<br/>udp_mtu_try_proto(TCP)"]
     S --> Q{"bigger than<br/>udp_mtu = 1300?"}
-    Q -- no --> U["UDP from SBC_LAN:port"]
-    Q -- yes --> T["TCP from SBC_LAN:port<br/>(same address and port,<br/>tcp_reuse_port)"]
+    Q -- no --> U["UDP from that<br/>address, SIP port"]
+    Q -- yes --> T["TCP from the same<br/>address, any port<br/>(tcp_reuse_port off)"]
     U --> P["PBX"]
     T --> P
     P -. "replies on the same<br/>connection or socket" .-> S
@@ -717,16 +750,21 @@ flowchart LR
   to the PBX can switch. The size is checked after all of the SBC's
   changes, when Kamailio builds the message to send.
 - **The LAN socket is forced.** `route[PBX_SOCKET]` forces
-  `udp:SBC_INT_IP:<port>`. On a switch, Kamailio looks for the TCP listener
+  `udp:SBC_CARRIER:<SIP port>` for a carrier call and
+  `udp:SBC_INT_IP:<SIP port>` otherwise. On a switch, Kamailio looks for the TCP listener
   with the same address and port. Without a forced socket it would send the
   TCP from its first TCP listener, the WAN one (`get_send_socket2()` in
   Kamailio 6.0).
-- **Carrier calls keep the trunk port.** The PBX tells a carrier call from a
-  phone call by source `SBC_LAN:TRUNK_PORT` (section 4.4, RB-SBC-0004). A
-  TCP connection normally leaves from a random port, so `tcp_reuse_port=yes`
-  makes the SBC's connections leave from their listener's port. CI checks
-  this on FreeBSD (I-PBX-1). If it ever fails, the PBX challenges the
-  carrier's call and the call fails, which is safe.
+- **Carrier calls keep their address, not a port.** The PBX tells a
+  carrier call from a phone call by source address, `SBC_CARRIER` (section
+  4.4, RB-SBC-0004). With `tcp_reuse_port` off, a TCP connection keeps the
+  forced socket's address and takes a random port (`msg_send_buffer()` in
+  Kamailio's `forward.h`), so a closed connection's TIME_WAIT never blocks
+  the next one after a restart (#172). CI checks both on FreeBSD (I-PBX-1,
+  I-TRK-7). *Before #181:* the trunk port with `tcp_reuse_port=yes`, which
+  gave 477 for 60 s after a restart. If the address were ever lost, the
+  PBX would challenge the carrier's call and the call would fail, which is
+  safe.
 - **Inside a dialog.** In-dialog requests from the WAN go through
   `route[PBX_SOCKET]` too, after the check that they go to the PBX
   (section 4.2), from the SIP port as before. When the PBX answered over
@@ -738,8 +776,8 @@ flowchart LR
   `transport=`. The PBX's own requests to the SBC stay UDP, the PBX's
   choice, as before. Replies follow their request (RFC 3261 18.2.2), so a
   large reply from a carrier still reaches the PBX over UDP.
-- **What the PBX needs.** A TCP listener on the phone port and on the
-  trunk port, both on the PBX address (RB-SBC-0004 step 1). Without it, a
+- **What the PBX needs.** A TCP listener on its SIP port, on the PBX
+  address (RB-SBC-0004 step 1). Without it, a
   large request fails and small ones are not affected. On FreeBSD the
   connection is made asynchronously, so tm sees no send error: the caller
   gets 408 after about 20 seconds, and the log has `connect ... failed`.
@@ -811,7 +849,9 @@ with them no internal address reached the WAN in any test.
   - CANCEL from the PBX;
   - re-INVITE, UPDATE and hold;
   - the ACK for the PBX's 401 (#122);
-  - calls to registered phones and the trunk socket (section 4.4);
+  - calls to registered phones and the trunk socket (section 4.4; since
+    #181 the carrier LAN address, whose Contact topos then gives the PBX,
+    RES-SBC-0013 F-4);
   - the live view's dialog variables (DES-SBC-0003).
 - REGISTER is skipped by topos. Its Contact handling stays as in section
   4.3.
@@ -1194,7 +1234,7 @@ sequenceDiagram
     T->>S: INVITE (SDP: carrier media)
     S->>R: offer, flags ei
     R-->>S: LAN relay port
-    S->>X: INVITE to trunk port (SDP: SBC LAN address)
+    S->>X: INVITE from the carrier LAN address (SDP: SBC LAN address)
     X-->>S: 200 OK (SDP: PBX media)
     S->>R: answer, flags ie
     R-->>S: WAN relay port
@@ -1234,7 +1274,8 @@ versions and findings are in RES-SBC-0001 (spike #9).
    **decided** 2026-12-21: hostnames are allowed for sending, and inbound trust
    comes only from the inbound networks list (section 4.4).
 6. ~~Separate PBX port for trunk traffic~~ **confirmed** 2026-12-21, as a
-   separate **source** socket (section 4.4).
+   separate **source** socket (section 4.4). **Superseded** by a separate
+   source address, the carrier LAN address (ADR-SBC-0022, #181).
 7. ~~Asterisk PJSIP settings for Path~~ **confirmed** 2026-12-21:
    `support_path=yes` exists on the AoR only, and phone endpoints need
    `rewrite_contact=no` (section 6). Path is no longer used (item 8).

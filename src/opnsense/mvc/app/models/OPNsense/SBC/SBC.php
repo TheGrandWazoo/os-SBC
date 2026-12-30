@@ -101,15 +101,6 @@ class SBC extends BaseModel
         }
 
         $pbx = $this->pbx;
-        if (
-            ($validateFullModel || $pbx->port->isFieldChanged() || $pbx->trunk_port->isFieldChanged()) &&
-            (string)$pbx->trunk_port !== '' && (string)$pbx->trunk_port === (string)$pbx->port
-        ) {
-            $messages->appendMessage(new Message(
-                gettext('The trunk port must differ from the phone port, or be left empty.'),
-                $pbx->trunk_port->__reference
-            ));
-        }
 
         if (
             ($validateFullModel || $general->enabled->isFieldChanged() || $pbx->address->isFieldChanged()) &&
@@ -121,17 +112,26 @@ class SBC extends BaseModel
             ));
         }
 
-        // The SBC also sends carrier calls to the PBX from its own internal
-        // address on the trunk port (DES-SBC-0001 4.4), so that port cannot
-        // be the SBC's SIP port.
+        // Carrier calls reach the PBX from the carrier LAN address, a
+        // virtual IP on the internal interface (ADR-SBC-0022 point 1).
+        $carrier = (string)$pbx->carrier_address;
+        $carrierAddressChanged = $pbx->carrier_address->isFieldChanged();
         if (
-            ($validateFullModel || $pbx->trunk_port->isFieldChanged() || $general->sip_port->isFieldChanged()) &&
-            (string)$pbx->trunk_port !== '' && (string)$pbx->trunk_port === (string)$general->sip_port
+            $carrier !== '' &&
+            ($validateFullModel || $carrierAddressChanged || $general->internal_interface->isFieldChanged())
         ) {
-            $messages->appendMessage(new Message(
-                gettext('The trunk port must differ from the SBC\'s SIP port.'),
-                $pbx->trunk_port->__reference
-            ));
+            $vip = $this->virtualIp($carrier);
+            if (filter_var($carrier, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+                $messages->appendMessage(new Message(
+                    gettext('The carrier LAN address must be an IPv4 address.'),
+                    $pbx->carrier_address->__reference
+                ));
+            } elseif ($vip === null || (string)$vip->interface !== (string)$general->internal_interface) {
+                $messages->appendMessage(new Message(
+                    gettext('Choose a virtual IP on the internal interface as the carrier LAN address.'),
+                    $pbx->carrier_address->__reference
+                ));
+            }
         }
 
         // SIP over TLS (ADR-SBC-0021 D-1): its own port, and a certificate
@@ -142,12 +142,12 @@ class SBC extends BaseModel
             $general->tls_certificate->isFieldChanged();
         if (
             $tlsOn && ($validateFullModel || $tlsChanged || $general->sip_port->isFieldChanged() ||
-            $pbx->trunk_port->isFieldChanged() || $rangeChanged || $carrierChanged)
+            $rangeChanged || $carrierChanged)
         ) {
             $port = (int)$tlsPort;
-            if ($tlsPort === (string)$general->sip_port || $tlsPort === (string)$pbx->trunk_port) {
+            if ($tlsPort === (string)$general->sip_port) {
                 $messages->appendMessage(new Message(
-                    gettext('The TLS port must differ from the SIP port and the PBX trunk port.'),
+                    gettext('The TLS port must differ from the SIP port.'),
                     $general->tls_port->__reference
                 ));
             } elseif (
@@ -177,7 +177,20 @@ class SBC extends BaseModel
 
         $lan = $this->internalNetwork();
         $tlsTrunks = [];
+        $enabledTrunk = false;
         foreach ($this->trunks->trunk->iterateItems() as $trunk) {
+            // No trunk without the carrier LAN address (ADR-SBC-0022 point
+            // 7). On the trunk itself when the trunk is what changed, so the
+            // trunk dialog shows it.
+            if ((string)$trunk->enabled === '1') {
+                $enabledTrunk = true;
+                if ($carrier === '' && !$validateFullModel && $this->anyFieldChanged($trunk)) {
+                    $messages->appendMessage(new Message(
+                        gettext('Set the carrier LAN address under General, PBX, before enabling a trunk.'),
+                        $trunk->enabled->__reference
+                    ));
+                }
+            }
             // A TLS trunk needs the TLS listener, and two TLS trunks on the
             // same address and port would share one connection and one
             // certificate check in Kamailio (ADR-SBC-0021 D-7).
@@ -284,7 +297,46 @@ class SBC extends BaseModel
             }
         }
 
+        if (
+            $enabledTrunk && $carrier === '' &&
+            ($validateFullModel || $carrierAddressChanged || $general->enabled->isFieldChanged())
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('Enabled trunks need a carrier LAN address: carrier calls reach the PBX from it.'),
+                $pbx->carrier_address->__reference
+            ));
+        }
+
         return $messages;
+    }
+
+    /**
+     * Whether any field of this node (a trunk) was changed in this request.
+     */
+    private function anyFieldChanged($node)
+    {
+        foreach ($node->iterateItems() as $field) {
+            if ($field->isFieldChanged()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The virtual IP (Interfaces > Virtual IPs) with this address, or null.
+     */
+    private function virtualIp($address)
+    {
+        $config = Config::getInstance()->object();
+        if (!empty($config->virtualip) && !empty($config->virtualip->vip)) {
+            foreach ($config->virtualip->vip as $vip) {
+                if ((string)$vip->subnet === $address) {
+                    return $vip;
+                }
+            }
+        }
+        return null;
     }
 
     /**

@@ -27,7 +27,7 @@ ADVANCED = {
     "sbc.general.rtp_port_min", "sbc.general.rtp_port_max",
     # The carrier media relay (#107) is for unusual carriers only.
     "sbc.general.carrier_rtp_port_min", "sbc.general.carrier_rtp_port_max",
-    "sbc.pbx.port", "sbc.pbx.trunk_port",
+    "sbc.pbx.port",
     "sbc.security.auth_fail_window", "sbc.security.flood_limit", "sbc.security.scanner_agents",
     "sbc.security.ban_burst", "sbc.security.auth_burst",
     "trunk.warn_percent", "trunk.allow_premium", "trunk.media_networks",

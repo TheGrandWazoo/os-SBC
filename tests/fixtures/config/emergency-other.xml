@@ -21,6 +21,7 @@
       <pbx>
         <address>192.0.2.20</address>
         <port>5060</port>
+        <carrier_address>127.0.0.4</carrier_address>
       </pbx>
       <trunks>
         <trunk uuid="11111111-2222-3333-4444-666666666666">

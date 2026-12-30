@@ -59,6 +59,8 @@ fi
 SBC_ENABLED=0
 SBC_EXT_ADV=""
 SBC_CARRIER_RELAY=0
+SBC_CARRIER_IP=""
+SBC_TRUNKS=0
 SBC_TLS=0
 # shellcheck source=/dev/null
 . "${CONF}"
@@ -102,20 +104,46 @@ if [ -n "${SBC_EXT_ADV}" ] && ! is_ipv4 "${SBC_EXT_ADV}"; then
     disable
     exit 1
 fi
+if [ -n "${SBC_CARRIER_IP}" ] && ! is_ipv4 "${SBC_CARRIER_IP}"; then
+    echo "os-sbc: invalid carrier LAN address in ${CONF}; not starting" >&2
+    disable
+    exit 1
+fi
 
-# First IPv4 address of an interface (IPv6 is on the roadmap).
+# First IPv4 address of an interface (IPv6 is on the roadmap), other than
+# the address given as the second argument: the carrier LAN address is a
+# virtual IP on the internal interface, never its main address.
 ipv4()
 {
-    ifconfig "${1}" inet 2>/dev/null | awk '$1 == "inet" { print $2; exit }'
+    ifconfig "${1}" inet 2>/dev/null |
+        awk -v skip="${2:-}" '$1 == "inet" && $2 != skip { print $2; exit }'
+}
+
+# Whether an IPv4 address is configured on an interface.
+has_ipv4()
+{
+    ifconfig "${1}" inet 2>/dev/null | awk -v want="${2}" '$1 == "inet" && $2 == want { found = 1 } END { exit !found }'
 }
 
 EXT_IP="$(ipv4 "${SBC_EXT_IF}")"
-INT_IP="$(ipv4 "${SBC_INT_IF}")"
+INT_IP="$(ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}")"
 
 if [ -z "${EXT_IP}" ] || [ -z "${INT_IP}" ]; then
     echo "os-sbc: no IPv4 address on ${SBC_EXT_IF} (external) or ${SBC_INT_IF} (internal); not starting" >&2
     disable
     exit 1
+fi
+
+# The carrier LAN address (ADR-SBC-0022): Kamailio listens on it, so it must
+# be on the internal interface, or Kamailio would not start. Without it,
+# kamailio.cfg sets up no trunk and refuses carrier calls; phones still work.
+if [ -n "${SBC_CARRIER_IP}" ] && ! has_ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}"; then
+    echo "os-sbc: carrier LAN address ${SBC_CARRIER_IP} is not on ${SBC_INT_IF} (internal); add it under Interfaces > Virtual IPs; not starting" >&2
+    disable
+    exit 1
+fi
+if [ "${SBC_TRUNKS}" = "1" ] && [ -z "${SBC_CARRIER_IP}" ]; then
+    echo "os-sbc: trunks are enabled but no carrier LAN address is set; carrier calls are refused until it is set under Services > SBC > Settings" >&2
 fi
 
 # Kamailio runs as kamailio:kamailio and keeps its pid file and control
@@ -207,4 +235,4 @@ fi
 "$(dirname "${SELF}")/restart.py" record ||
     echo "os-sbc: could not record the running configuration; the pages may ask for a restart" >&2
 
-echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}"
+echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}${SBC_CARRIER_IP:+, carrier ${SBC_CARRIER_IP}}"

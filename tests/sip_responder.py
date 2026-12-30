@@ -7,8 +7,12 @@ request came from, so a probe on the other side of the SBC can check the
 route taken. A request that came over TCP says so, and is answered on its
 connection (#152):
 
-    SIP/2.0 486 Busy pbx-trunk from 127.0.0.3:5080
-    SIP/2.0 486 Busy pbx-trunk over TCP from 127.0.0.3:5080
+    SIP/2.0 486 Busy pbx from 127.0.0.4:5070
+    SIP/2.0 486 Busy pbx over TCP from 127.0.0.4:41532
+
+A PBX tells carrier calls from phone calls by the source address, the
+SBC's carrier LAN address or its LAN address (ADR-SBC-0022), and so do the
+CI checks.
 
 OPTIONS get 200, INVITE gets 486, ACK is ignored, anything else gets 200.
 A REGISTER's 200 lists the Contacts it carried, as a registrar's would, and
@@ -47,8 +51,8 @@ only, with --cert=FILE and --key=FILE as its certificate; its replies say
 
 Standard library only. Runs until killed.
 
-    sip_responder.py pbx=192.0.2.20:5060 pbx-trunk=192.0.2.20:5080 carrier=198.51.100.5:5060
-    sip_responder.py --answer --pbx --dump pbx-trunk=192.0.2.20:5080
+    sip_responder.py pbx=192.0.2.20:5060 carrier=198.51.100.5:5060
+    sip_responder.py --answer --pbx --dump pbx=192.0.2.20:5060
     sip_responder.py --cert=c.pem --key=k.pem tls:carrier-tls=198.51.100.8:5062
 """
 
