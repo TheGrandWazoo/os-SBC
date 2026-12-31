@@ -464,6 +464,8 @@ tests:
   - {id: T-CFG-2, level: template, proves: [FR-SBC-NET-0001], title: "listen lines match the chosen interfaces"}
   - {id: T-CFG-3, level: template, proves: [FR-SBC-NET-0002], title: "advertise present only when an advertised address is set"}
   - {id: T-CFG-4, level: template, proves: [FR-SBC-PBX-0001], title: "PBX port and carrier LAN address rendered: listeners on the carrier LAN address, carrier calls sent from it, tcp_reuse_port off; with trunks and no address, carrier calls refused and no carrier listener (ADR-SBC-0022, #181)"}
+  - {id: T-CFG-8, level: template, proves: [FR-SBC-PBX-0001], title: "the enabled-trunk-needs-a-carrier-LAN-address rule is in SettingsController::validate() for the settings form and the trunk dialog, not in the model, so the 1.12.0 migration can save (#186, tests/test_carrier_address_rule.py)",
+     pass_when: "unit test (source); lab: an install with trunks and no address upgrades to model 1.12.0 with no 'can't be saved' line, and the settings page still refuses to save it"}
   - {id: T-CFG-5, level: template, proves: [FR-SBC-TRK-0001], title: "two trunks, one disabled: only the enabled one is routable"}
   - {id: T-CFG-6, level: template, proves: [NFR-SBC-0007], title: "hostile values in every free-text field cannot break out of the config (threat THR-SBC-0015)"}
   - {id: T-FW-1, level: template, proves: [FR-SBC-MEDIA-0002], title: "automatic pf rule fields for SIP and the relay range"}

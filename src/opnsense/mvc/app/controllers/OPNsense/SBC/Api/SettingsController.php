@@ -40,6 +40,53 @@ class SettingsController extends ApiMutableModelControllerBase
     protected static $internalModelName = 'sbc';
     protected static $internalModelClass = 'OPNsense\SBC\SBC';
 
+    /**
+     * The model's checks, plus one that only an admin's save makes: an
+     * enabled trunk needs the carrier LAN address (ADR-SBC-0022 point 7).
+     * It is not in the model because OPNsense's migrations save the model
+     * as well, and an install upgraded from the trunk port has enabled
+     * trunks and no address yet: the save was refused and the settings
+     * stayed on the old version (#186). setAction (the settings form) and
+     * the trunk dialog's add and set all come through here.
+     */
+    protected function validate($node = null, $prefix = null, $validateFullModel = false)
+    {
+        $result = parent::validate($node, $prefix, $validateFullModel);
+        $mdl = $this->getModel();
+        if ((string)$mdl->pbx->carrier_address !== '') {
+            return $result;
+        }
+        if ($node === null) {
+            foreach ($mdl->trunks->trunk->iterateItems() as $trunk) {
+                if ((string)$trunk->enabled === '1') {
+                    $field = static::$internalModelName . '.pbx.carrier_address';
+                    return $this->addValidation($result, $field, gettext(
+                        'Enabled trunks need a carrier LAN address: carrier calls reach the PBX from it.'
+                    ));
+                }
+            }
+        } elseif ($prefix === 'trunk' && (string)$node->enabled === '1') {
+            $message = gettext('Set the carrier LAN address under General, PBX, before enabling a trunk.');
+            return $this->addValidation($result, 'trunk.enabled', $message);
+        }
+        return $result;
+    }
+
+    /**
+     * One more message in validate()'s result, in the shape the forms read.
+     */
+    private function addValidation(array $result, $field, $message)
+    {
+        $result['result'] = 'failed';
+        $result['validations'] = $result['validations'] ?? [];
+        if (empty($result['validations'][$field])) {
+            $result['validations'][$field] = $message;
+        } else {
+            $result['validations'][$field] = array_merge((array)$result['validations'][$field], [$message]);
+        }
+        return $result;
+    }
+
     /* Trunks (FR-SBC-TRK-0001): /api/sbc/settings/{search,get,add,set,del,toggle}_trunk */
 
     public function searchTrunkAction()

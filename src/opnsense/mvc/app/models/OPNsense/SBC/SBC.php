@@ -177,20 +177,11 @@ class SBC extends BaseModel
 
         $lan = $this->internalNetwork();
         $tlsTrunks = [];
-        $enabledTrunk = false;
+        // "An enabled trunk needs a carrier LAN address" (ADR-SBC-0022
+        // point 7) is not checked here but in the settings controller, on
+        // the admin's saves only: OPNsense's migrations save the model too,
+        // and an upgraded install has trunks and no address yet (#186).
         foreach ($this->trunks->trunk->iterateItems() as $trunk) {
-            // No trunk without the carrier LAN address (ADR-SBC-0022 point
-            // 7). On the trunk itself when the trunk is what changed, so the
-            // trunk dialog shows it.
-            if ((string)$trunk->enabled === '1') {
-                $enabledTrunk = true;
-                if ($carrier === '' && !$validateFullModel && $this->anyFieldChanged($trunk)) {
-                    $messages->appendMessage(new Message(
-                        gettext('Set the carrier LAN address under General, PBX, before enabling a trunk.'),
-                        $trunk->enabled->__reference
-                    ));
-                }
-            }
             // A TLS trunk needs the TLS listener, and two TLS trunks on the
             // same address and port would share one connection and one
             // certificate check in Kamailio (ADR-SBC-0021 D-7).
@@ -297,30 +288,7 @@ class SBC extends BaseModel
             }
         }
 
-        if (
-            $enabledTrunk && $carrier === '' &&
-            ($validateFullModel || $carrierAddressChanged || $general->enabled->isFieldChanged())
-        ) {
-            $messages->appendMessage(new Message(
-                gettext('Enabled trunks need a carrier LAN address: carrier calls reach the PBX from it.'),
-                $pbx->carrier_address->__reference
-            ));
-        }
-
         return $messages;
-    }
-
-    /**
-     * Whether any field of this node (a trunk) was changed in this request.
-     */
-    private function anyFieldChanged($node)
-    {
-        foreach ($node->iterateItems() as $field) {
-            if ($field->isFieldChanged()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
