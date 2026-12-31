@@ -62,6 +62,7 @@ several milestones gets an `epic` issue.
 
 ## Parking lot (ideas, not yet scheduled)
 
+- Document, or soften: right after an SBC restart, the PBX's OPTIONS and NOTIFY to a phone registered over TLS get 477 until the phone reconnects (the restart closes its TLS connection, and the SBC can't open one to a phone behind NAT). Recovered within a minute in the lab (#181 run, 2026-12-31). A troubleshooting line in RB-SBC-0006, or a shorter phone re-register interval in the TLS runbook
 - An optional carrier LAN address per trunk, so a PBX can tell carriers apart by IP (RES-SBC-0014 F-6). Today every carrier shares one address; PBXs route inbound carrier calls by the number dialled. Only if someone needs it
 - Drop the carried Kamailio `verify_server_name` patch (kamailio/kamailio@f9ef0dd) once OPNsense's `net/kamailio` port moves to a release that has it (ADR-SBC-0021 D-8)
 - ~~#172: TCP and TLS trunk calls, and requests to the PBX over 1300 bytes, can fail with 477 for 60 s after the SBC closes the connection~~ Fixed by the carrier LAN address, ADR-SBC-0022, #181 (see Resolved)

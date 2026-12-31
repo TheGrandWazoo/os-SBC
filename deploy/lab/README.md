@@ -45,15 +45,24 @@ Then:
 
 ## FreePBX test configuration
 
-`freepbx/` holds the lab FreePBX's standing test setup: the carrier trunk
-through the SBC (identified by the carrier LAN address 192.168.202.2,
-ADR-SBC-0022), extension 1001 as a remote phone (RB-SBC-0004), echo
+`freepbx/` holds the lab FreePBX's standing test setup: the TCP transport
+for large requests, extension 1001 as a remote phone (RB-SBC-0004), echo
 extension 7000 for carrier calls, and 9 + number to call out. Copy the files
-to `/etc/asterisk/` (owner `asterisk`) and run `fwconsole reload`. A changed
+to `/etc/asterisk/` (owner `asterisk`) and run `fwconsole reload`; a new
+transport needs `fwconsole restart`.
+
+The carrier trunk is made in the FreePBX GUI, the way an admin would make it
+(RB-SBC-0004 step 1; lab run on #181): Connectivity > Trunks > Add SIP
+(chan_pjsip) Trunk, Trunk Name **carrier** (the dialplan dials
+`@carrier`), Authentication and Registration **None**, SIP Server
+**192.168.202.2**, port **5060**, Context **from-sbc-carrier**, Transport
+**0.0.0.0-udp**; Advanced: Match (Permit) **192.168.202.2**, Direct Media
+**No**, Send RPID/PAI **Send P-Asserted-Identity header**. Qualify stays on
+(60 s); the SBC answers it (#187). A changed
 `identify` needs `asterisk -rx 'module reload res_pjsip.so'` and
 `asterisk -rx 'module reload res_pjsip_endpoint_identifier_ip.so'` as well
 (RES-SBC-0013). The lab firewall needs 192.168.202.2 as an IP alias on its
-LAN (Interfaces > Virtual IPs) and chosen as the SBC's carrier LAN address. Extension 1001 and its secret are created separately;
+**LABLAN** interface (opt1, 192.168.202.1; not LAN, which is management) under Interfaces > Virtual IPs and chosen as the SBC's carrier LAN address. Extension 1001 and its secret are created separately;
 the secret never goes in the repo. The `spikes/` folders keep each spike's
 own files as they were.
 
