@@ -533,6 +533,8 @@ tests:
      pass_when: "403 Not a carrier destination, one log line, the phone never gets it; the same call on the LAN address rings the phone (CI)"}
   - {id: I-PBX-3, level: integration, proves: [FR-SBC-PBX-0001], title: "trunks enabled without a carrier LAN address, or with one that is not on the internal interface (ADR-SBC-0022 points 1 and 7, #181)",
      pass_when: "without an address: setup.sh logs one line, phones work, carrier calls in and out get 503 and never reach the PBX or a carrier; with an address missing from the interface: setup.sh refuses to start and says why (CI)"}
+  - {id: I-PBX-4, level: integration, proves: [FR-SBC-PBX-0001], title: "the PBX's qualify OPTIONS to the SBC are answered by the SBC (#187, RES-SBC-0014)",
+     pass_when: "OPTIONS from the PBX to the LAN address and to the carrier LAN address get 200 from the SBC and never reach a carrier; OPTIONS to a trunk's own address still reach that trunk; the PBX's qualify of a phone still reaches the phone (CI). Lab: a FreePBX GUI trunk with qualify on stays Avail while the carrier ignores OPTIONS, and outbound calls connect"}
   - {id: I-MED-1, level: integration, proves: [FR-SBC-MEDIA-0001], title: "two-way audio through the relay"}
   - {id: I-MED-2, level: integration, proves: [FR-SBC-MEDIA-0001], title: "teardown on BYE, CANCEL, 486 and a dropped call",
      pass_when: "rtpproxy active sessions return to 0 every time, the dropped call after the media timeout"}
