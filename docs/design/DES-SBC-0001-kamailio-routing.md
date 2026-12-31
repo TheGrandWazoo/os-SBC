@@ -73,6 +73,17 @@ or a bug, and both generated files are trusted: Kamailio runs
 Template test T-CFG-6 renders fixtures with hostile values in every field
 and checks that none of them reach a generated file.
 
+**Where `setup.sh` and `sbc.sh` messages go (#185).** configd runs start,
+restart and reload as script actions, and a script action's output goes
+nowhere. So each message is written twice by `say()`: to stderr, for
+whoever ran the script by hand, and to syslog as `os-sbc` on local0, the
+facility the SBC log (Services > SBC > Log) collects, as the Python helpers
+already do. A refusal to start is logged at `err`, a notice such as the
+missing carrier LAN address at `warning`, and the start line naming the
+interfaces at `notice`, once per start. When `kamailio -c` fails, its first
+five error lines are logged too. `logger` failing, as at boot before syslog
+is up, never stops a start.
+
 ### 2.1 Upgrades and a stale running configuration (FR-SBC-SVC-0003)
 
 An upgrade renders the templates again but restarts nothing (#111). After
@@ -282,7 +293,8 @@ other than it as `SBC_INT_IP`. Every "arrived on the LAN side" test is
 and `off_lan`). With trunks enabled and no carrier LAN address (an install
 upgraded from the trunk port), there is no carrier listener, trunks are
 still recognised by their networks so they are never screened as phones,
-and every carrier call gets 503 (section 4.4); `setup.sh` logs one line.
+and every carrier call gets 503 (section 4.4); `setup.sh` logs one line
+(in the SBC log since #185, section 2).
 `tcp_reuse_port` is off: the PBX tells carrier calls from phone calls by
 address, so a connection the SBC opens takes a random port, and the
 TIME_WAIT of one it closed (60 s on OPNsense) never blocks the next one.

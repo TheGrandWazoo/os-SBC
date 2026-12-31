@@ -262,6 +262,14 @@ install `os-sbc`.
   password first. The full list of causes is in
   [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md),
   *If something goes wrong*.
+- **The SBC doesn't start after Apply, and nothing says why.** Look in
+  **Services > SBC > Log** for an `os-sbc:` line ending `not starting`: it
+  names the cause (a missing or invalid address, a carrier LAN address that
+  isn't on the internal interface, a failed `kamailio -c` with its error
+  lines). Builds before #185 printed these lines where configd dropped them,
+  so the log showed nothing; on those, run
+  `/usr/local/opnsense/scripts/OPNsense/SBC/sbc.sh restart` from a shell
+  to see them.
 - **Kamailio doesn't start after Apply, and the log mentions `mtree` or
   `db_text`.** A destination-policy file in
   `/usr/local/etc/kamailio/sbc-policy/` is missing or unreadable: Kamailio

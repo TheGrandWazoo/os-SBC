@@ -94,10 +94,19 @@ echo ">>> setup.sh runs once per start, not again from the rc hooks (#174)"
 # Its last line names the interfaces; each run prints it once. Before the
 # fix, the rtpproxy and kamailio rc hooks ran it again, and a TLS refusal
 # was logged once per run.
+STARTS_BEFORE="$(grep -c 'os-sbc: external ' "${ALERT_LOG}" 2>/dev/null || true)"
 RESTART_OUT="$("${SBC}" restart 2>&1)" || fail "sbc.sh restart: ${RESTART_OUT}"
 echo "${RESTART_OUT}"
 [ "$(echo "${RESTART_OUT}" | grep -c '^os-sbc: external ')" -eq 1 ] ||
     fail "setup.sh ran more than once for one restart"
+# The same line reaches the SBC log once per start: configd drops a
+# script's output, so the log is where an admin sees it (#185, I-SVC-8).
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    STARTS_AFTER="$(grep -c 'os-sbc: external ' "${ALERT_LOG}" || true)"
+    [ "$((STARTS_AFTER - ${STARTS_BEFORE:-0}))" -eq 1 ] ||
+        fail "setup.sh's start line reached the SBC log $((STARTS_AFTER - ${STARTS_BEFORE:-0})) times for one restart"
+fi
 sleep 2
 [ "$("${SBC}" status)" = "sbc is running" ] || fail "not running after the restart"
 grep -qx 'kamailio_setup="/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh"' /etc/rc.conf.d/kamailio ||
@@ -930,6 +939,11 @@ if "${SCRIPTS}/setup.sh" 2> /tmp/setup-carrier.err; then
 fi
 cat /tmp/setup-carrier.err
 grep -q 'carrier LAN address 127.0.0.9 is not on lo1' /tmp/setup-carrier.err || fail "setup.sh did not say why it refused"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc: carrier LAN address 127.0.0.9 is not on lo1' "${ALERT_LOG}" ||
+        fail "setup.sh's refusal did not reach the SBC log (#185, I-SVC-8)"
+fi
 grep -qx 'kamailio_enable="NO"' /etc/rc.conf.d/kamailio || fail "kamailio left enabled without its carrier LAN address"
 
 echo ">>> Trunks without a carrier LAN address: phones work, carrier calls refused (ADR-SBC-0022 point 7)"
@@ -941,6 +955,11 @@ cp -R "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/sbc-policy" /usr/loc
 "${SCRIPTS}/setup.sh" > /dev/null 2> /tmp/setup-nocarrier.err || fail "setup.sh without a carrier LAN address: $(cat /tmp/setup-nocarrier.err)"
 grep -q 'trunks are enabled but no carrier LAN address is set' /tmp/setup-nocarrier.err ||
     fail "setup.sh did not log the missing carrier LAN address"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    grep -q 'os-sbc: trunks are enabled but no carrier LAN address is set' "${ALERT_LOG}" ||
+        fail "setup.sh's missing-address notice did not reach the SBC log (#185, I-SVC-8)"
+fi
 "${SBC}" start || fail "sbc.sh start without a carrier LAN address"
 sleep 2
 "${PY}" "${SRC}/tests/sip_responder.py" pbx=192.0.2.20:5060 carrier=198.51.100.5:5060 > /tmp/sip_responder.log 2>&1 &
