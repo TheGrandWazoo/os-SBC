@@ -6,12 +6,12 @@ status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
 delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0005, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RES-SBC-0014]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120). Carrier calls reach the PBX from a second internal address, the carrier LAN address, so the PBX identifies the carrier by IP and no connection needs a fixed source port (sections 3, 4.4, ADR-SBC-0022, #181).
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120). Carrier calls reach the PBX from a second internal address, the carrier LAN address, so the PBX identifies the carrier by IP and no connection needs a fixed source port (sections 3, 4.4, ADR-SBC-0022, #181). The SBC answers the PBX's qualify OPTIONS itself, so a carrier that ignores OPTIONS can't block outbound calls (section 4.5, RES-SBC-0014, #187).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -400,8 +400,9 @@ so a source outside the list that floods is banned (and shows in the ban
 list) instead of being dropped request by request.
 
 For all traffic: `maxfwd` check (483), `sanity_check`, and answer
-`OPTIONS` addressed to the SBC itself with 200 (trunk keepalives), but only
-when they arrive on the WAN side (open item 10).
+`OPTIONS` addressed to the SBC itself with 200 (trunk and phone
+keepalives). The PBX's own OPTIONS to the SBC are answered in section 4.5,
+item 0 (open item 10, RES-SBC-0014).
 
 #### 4.1.1 Authentication-failure bans (FR-SBC-SEC-0006)
 
@@ -673,6 +674,14 @@ The SBC counts the PBX's authentication failures per WAN source instead.
 
 ### 4.5 Initial requests from the LAN (the PBX)
 
+0. **OPTIONS to the SBC itself** (the PBX's qualify of its trunk, which
+   points at the carrier LAN address or the LAN address), with no `alias`
+   in the R-URI: answered with 200 at the SBC, before Record-Route (#187,
+   RES-SBC-0014). The PBX's qualify then reflects the SBC, not a carrier:
+   a carrier that ignores OPTIONS can no longer make the PBX refuse every
+   outbound call. Carrier health is the SBC's job (#188). OPTIONS to a
+   phone's Contact (item 1) and to a trunk's own address (item 2) are
+   still forwarded.
 1. **R-URI carries our `alias`** (anything addressed to a Contact the PBX
    stored: INVITE, qualify OPTIONS, NOTIFY): TO_PHONE. **As built (#181,
    ADR-SBC-0022 point 5):** one that arrived on the carrier LAN address is
@@ -1302,7 +1311,11 @@ New items from spike #9:
    Record-Route set keeps the SBC in the path.
 10. ~~Only answer OPTIONS for `myself` when they arrive on the WAN side~~
     **done** in #55: the PBX's OPTIONS to the SBC go on to the default trunk,
-    so the PBX's qualify reflects the carrier.
+    so the PBX's qualify reflects the carrier. **Reversed in #187
+    (RES-SBC-0014):** a carrier that ignores OPTIONS then blocked every
+    outbound call, and only the first trunk was ever checked. The SBC now
+    answers the PBX's OPTIONS itself (section 4.5, item 0); carrier
+    monitoring with alerts is #188.
 11. ~~Set `modparam("tm", "reparse_on_dns_failover", 0)`~~ **done** in #55.
     Kamailio warns about it with `mhomed=1`. It is a `tm` parameter, not a
     core one (RES-SBC-0002).

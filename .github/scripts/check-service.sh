@@ -151,13 +151,21 @@ OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --uri 'sip:*43@voip.ex
     --expect 486 --ack-route '<sip:127.0.0.1:5070;lr>' --ack-wait 3)" ||
     fail "ACK with a preloaded Route: ${OUT}"
 echo "${OUT}"
-OUT="$(probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
-    fail "PBX OPTIONS to the trunk: ${OUT}"
+echo ">>> The PBX's qualify OPTIONS to the SBC are answered by the SBC (#187, I-PBX-4)"
+# Forwarding them let a carrier that ignores OPTIONS block every outbound
+# call (RES-SBC-0014). OPTIONS to a trunk's own address still go on.
+for H in 127.0.0.3 127.0.0.4; do
+    OUT="$(probe --host "${H}" --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
+        fail "PBX OPTIONS to the SBC at ${H}: ${OUT}"
+    echo "${OUT}"
+    if echo "${OUT}" | grep -q 'carrier from'; then
+        fail "PBX OPTIONS to the SBC at ${H} went on to the trunk"
+    fi
+done
+OUT="$(probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 \
+    --uri 'sip:198.51.100.5:5060' --expect 200)" || fail "PBX OPTIONS to the trunk's address: ${OUT}"
 echo "${OUT}"
-echo "${OUT}" | grep -q 'carrier from' || fail "PBX request not sent to the trunk"
-OUT="$(probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200)" ||
-    fail "PBX OPTIONS to the trunk through the carrier LAN address: ${OUT}"
-echo "${OUT}" | grep -q 'carrier from' || fail "PBX request to the carrier LAN address not sent to the trunk"
+echo "${OUT}" | grep -q 'carrier from' || fail "PBX OPTIONS to the trunk's own address not sent to the trunk"
 probe --host 127.0.0.4 --port 5070 --method OPTIONS --expect none --timeout 2 ||
     fail "a request to the carrier LAN address not from the PBX was answered"
 probe --host 127.0.0.3 --port 5070 --method OPTIONS --expect none --timeout 2 ||

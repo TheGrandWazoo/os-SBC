@@ -173,6 +173,11 @@ install `os-sbc`.
 
   That runs the package's install scripts. If the reinstall changed what
   the SBC runs, it restarts itself once no calls are up, as after an upgrade.
+- **The PBX shows its carrier trunk as down and every outbound call fails**
+  (Asterisk: `Could not create dialog to invalid URI`, the trunk's contact
+  `Unavail`). Builds before #187 pass the PBX's qualify OPTIONS on to the
+  carrier, and some carriers never answer them. Update os-sbc, or set the
+  trunk's Qualify Frequency to 0 (RB-SBC-0004, *If something goes wrong*).
 - **No audio, or SIP from the internet never reaches the SBC.** Check that
   **Firewall > Rules** on the external interface shows the automatic rules
   "os-sbc: SIP" and "os-sbc: media relay", and "os-sbc: carrier media

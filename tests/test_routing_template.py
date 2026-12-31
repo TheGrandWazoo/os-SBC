@@ -296,6 +296,21 @@ def test_phone_calls_from_the_pbx_on_the_carrier_lan_address_are_refused():
     assert "carrier_ip" not in withindlg()
 
 
+def test_pbx_options_to_the_sbc_are_answered_before_any_forwarding():
+    # #187, RES-SBC-0014: the PBX's qualify of its trunk is answered at the
+    # SBC. A phone's Contact (alias) is myself too and must go on to the
+    # phone, so the check excludes it; it comes before Record-Route and
+    # before any route to a phone or a trunk.
+    body = route("route[FROM_PBX]")
+    check = 'if (is_method("OPTIONS") && $(ru{uri.param,alias}) == "" && uri == myself) {'
+    assert body.count(check) == 1
+    start = body.index(check)
+    answer = body[start:body.index("\n    }", start)]
+    assert 'sl_send_reply("200", "OK");' in answer and "exit;" in answer
+    assert start < body.index("record_route();")
+    assert start < body.index("route(TO_PHONE);") < body.index("route(TO_TRUNK);")
+
+
 def test_trunks_without_a_carrier_lan_address_refuse_every_carrier_call():
     wan = route("route[FROM_WAN]")
     refuse = wan[wan.index("{% if trunks_off %}"):wan.index("route(DLG_START);")]

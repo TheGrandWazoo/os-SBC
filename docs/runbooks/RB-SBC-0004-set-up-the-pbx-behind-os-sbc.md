@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-21
 owners: [Kevin Adams]
-related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RB-SBC-0006]
+related: [DES-SBC-0001, ADR-SBC-0008, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, ADR-SBC-0018, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RB-SBC-0006, RES-SBC-0014]
 ---
 
 # RB-SBC-0004: Set up the PBX behind os-sbc
@@ -78,10 +78,16 @@ source port. The PBX tells them apart by source **address** alone
 FreePBX: Connectivity > Trunks > Add SIP (chan_pjsip) Trunk, with
 Registration and Authentication both **None**, SIP Server `SBC_CARRIER`,
 SIP Server Port `SIP_PORT`, and on the Advanced tab **Match (Permit)**
-`SBC_CARRIER` (a bare IP), Direct Media **No** and the inbound context you
-use. FreePBX gives such a trunk an `identify` that matches that address,
-and `send_pai=yes` (read from FreePBX 17's code, RES-SBC-0013; saving it
-through the GUI is checked in the #181 lab run).
+`SBC_CARRIER` (a bare IP), Direct Media **No**, **Send RPID/PAI** set to
+**Send P-Asserted-Identity header**, and the inbound context you use.
+FreePBX gives such a trunk an `identify` that matches that address. It
+writes `send_pai=yes` only with Send RPID/PAI set to PAI or both; the
+default sends none (lab, #181, RES-SBC-0014 F-7).
+
+The trunk's qualify (Qualify Frequency, 60 seconds by default) can stay
+on. The SBC answers the PBX's OPTIONS itself, so the trunk shows as
+reachable while the SBC is up, whether or not the carrier answers OPTIONS
+(#187, RES-SBC-0014). It does not show whether the carrier is up.
 
 Asterisk (PJSIP) by hand, as in the lab's `pjsip_custom.conf`:
 
@@ -468,6 +474,13 @@ anything on the PBX for that. Two things remain the PBX's:
   port, so an old one in TIME_WAIT no longer blocks them. Update os-sbc
   and set the carrier LAN address. Ordinary-size calls on UDP trunks were
   never affected.
+- **Every outbound call fails before it leaves the PBX:** Asterisk logs
+  `Endpoint 'carrier': Could not create dialog to invalid URI`, and
+  `pjsip show aor <trunk>` shows the contact `Unavail`. Before #187, the
+  SBC passed the PBX's qualify OPTIONS on to the carrier, so a carrier
+  that ignores OPTIONS made the PBX mark the trunk down (RES-SBC-0014).
+  Update os-sbc. On an older build, set the trunk's Qualify Frequency to
+  0.
 - **Audio stops both ways after hold, resume or a codec change, but the
   call stays up:** on os-sbc builds before the fix for #178, a re-INVITE
   the other side refused (most often 491, when both sides put the call on
