@@ -33,10 +33,22 @@ HANGUP=/usr/local/opnsense/scripts/OPNsense/SBC/hangup.py
 KAMAILIO_CFG=/usr/local/etc/kamailio/kamailio.cfg
 RCD=/usr/local/etc/rc.d
 
+# One line for whoever ran this script, on stderr, and the same line in the
+# SBC log (syslog "os-sbc" on local0, as the Python helpers log). configd
+# drops a script action's output, so a line on stderr alone reaches no one
+# (#185). LEVEL is a syslog level: err for a refusal, warning for a notice.
+say()
+{
+    say_level="$1"
+    shift
+    echo "os-sbc: $*" >&2
+    logger -t os-sbc -p "local0.${say_level}" "os-sbc: $*" 2>/dev/null || true
+}
+
 sbc_start()
 {
     if ! "${SETUP}"; then
-        echo "os-sbc: setup failed; see above" >&2
+        say err "setup failed; not starting (the reason is the line before)"
         return 1
     fi
     # The rc scripts started below run setup.sh again through their
@@ -53,8 +65,13 @@ sbc_start()
     fi
 
     if ! CHECK="$(/usr/local/sbin/kamailio -c -f "${KAMAILIO_CFG}" 2>&1)"; then
-        echo "os-sbc: Kamailio configuration check failed, not starting:" >&2
+        say err "Kamailio configuration check failed, not starting:"
         echo "${CHECK}" >&2
+        # The check's own error lines, at most five, so the log says why.
+        printf '%s\n' "${CHECK}" | grep -i 'error' | head -n 5 |
+            while IFS= read -r line; do
+                logger -t os-sbc -p local0.err "os-sbc: ${line}" 2>/dev/null || true
+            done
         return 1
     fi
 

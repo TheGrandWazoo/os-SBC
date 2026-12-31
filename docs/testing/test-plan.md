@@ -458,6 +458,7 @@ tests:
   - {id: L-ALL, level: static, proves: [], title: "php -l, phpcs, xmllint, shellcheck, ruff, actionlint, gitleaks, tools/check_docs.py"}
   - {id: T-SVC-1, level: template, proves: [FR-SBC-SVC-0001], title: "configd actions and rc.conf.d render for enabled and disabled"}
   - {id: T-SVC-2, level: template, proves: [FR-SBC-SVC-0003], title: "restart.py: stale when the hash differs or is missing, not when the SBC is stopped; busy on any call, ringing call, relay session or unreadable value; a call with its relay session counts once (#119); restarts only after two idle reads; restart-pending alert at 24 h and every 24 h"}
+  - {id: T-SVC-4, level: template, proves: [FR-SBC-SVC-0001], title: "every setup.sh and sbc.sh message goes through say(), which writes stderr and syslog os-sbc local0 and never fails the script (#185, tests/test_setup_logging.py)"}
   - {id: T-SVC-3, level: template, proves: [FR-SBC-SVC-0003], title: "hangup.py: dlg.end_dlg for answered calls, tm.cancel with the CSeq number as a string for ringing calls, nothing for state 5; stops waiting when no call is left or after 2 s; does nothing when Kamailio doesn't answer; refuses a Call-ID or number that fails validation"}
   - {id: T-CFG-1, level: template, proves: [FR-SBC-SVC-0002], title: "every fixture renders and passes kamailio -c"}
   - {id: T-CFG-2, level: template, proves: [FR-SBC-NET-0001], title: "listen lines match the chosen interfaces"}
@@ -504,6 +505,8 @@ tests:
      pass_when: "the call keeps two-way audio; both pages show restart pending; the SBC restarts within 2 minutes of hangup; Restart now restarts at once (passed in the lab 2026-12-23 on os-sbc 1.0.0_162: restart 45 s after hangup; pages and read-only user checked by Kevin. Findings: #119 the notice counts one call as 2, #120 Restart now leaves the call up and silent instead of ending it)"}
   - {id: I-SVC-6, level: integration, proves: [FR-SBC-SVC-0003], title: "restart with answered and ringing calls up (#120)",
      pass_when: "phone-in, phone-out, carrier-to-phone and a ringing phone: every side gets BYE or CANCEL and hangs up by itself within 2 s; the PBX gets 487 for the ringing call; the log says how many calls were ended; 0 relay sessions (passed in the lab 2026-12-23 on os-sbc 1.0.0_172 with configctl sbc restart: all four cases, restart about 1 s, nothing left on the SBC or the PBX; spike runs in RES-SBC-0009)"}
+  - {id: I-SVC-8, level: integration, proves: [FR-SBC-SVC-0001], title: "setup.sh's refusals and notices, and its start line, reach the SBC log, not only stderr (#185)",
+     pass_when: "a carrier LAN address that is not on the internal interface logs its refusal; trunks without a carrier LAN address log the notice; one restart logs the start line once (CI, when syslog collects local0)"}
   - {id: I-SVC-7, level: integration, proves: [FR-SBC-SVC-0001], title: "setup.sh runs once per sbc.sh start or restart, not again from the rc hooks, so a TLS refusal is logged once per apply (#174)",
      pass_when: "sbc.sh restart prints setup's interface line once (it printed it three times before the fix); the SBC is running afterwards; kamailio_setup is still in /etc/rc.conf.d/kamailio for boot (CI)"}
   - {id: I-NET-1, level: integration, proves: [FR-SBC-NET-0001], title: "SIP answered on WAN and LAN addresses only"}

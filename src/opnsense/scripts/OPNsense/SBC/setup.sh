@@ -50,6 +50,18 @@ CONF=/usr/local/etc/sbc/sbc.conf
 LOCAL=/usr/local/etc/kamailio/sbc-local.cfg
 RCCONF=/etc/rc.conf.d
 
+# One line for whoever ran this script, on stderr, and the same line in the
+# SBC log (syslog "os-sbc" on local0, as the Python helpers log). configd
+# drops a script action's output, so a line on stderr alone reaches no one
+# (#185). LEVEL is a syslog level: err for a refusal, warning for a notice.
+say()
+{
+    say_level="$1"
+    shift
+    echo "os-sbc: $*" >&2
+    logger -t os-sbc -p "local0.${say_level}" "os-sbc: $*" 2>/dev/null || true
+}
+
 disable()
 {
     echo 'kamailio_enable="NO"' > "${RCCONF}/kamailio"
@@ -58,7 +70,7 @@ disable()
 }
 
 if [ ! -r "${CONF}" ]; then
-    echo "os-sbc: ${CONF} missing; apply the settings under Services > SBC" >&2
+    say err "${CONF} missing; apply the settings under Services > SBC"
     disable
     exit 1
 fi
@@ -96,23 +108,23 @@ is_ipv4()
 }
 
 if ! is_port "${SBC_RTP_MIN:-}" || ! is_port "${SBC_RTP_MAX:-}"; then
-    echo "os-sbc: invalid media port range in ${CONF}; not starting" >&2
+    say err "invalid media port range in ${CONF}; not starting"
     disable
     exit 1
 fi
 if [ "${SBC_CARRIER_RELAY}" = "1" ] &&
     { ! is_port "${SBC_CARRIER_RTP_MIN:-}" || ! is_port "${SBC_CARRIER_RTP_MAX:-}"; }; then
-    echo "os-sbc: invalid carrier media port range in ${CONF}; not starting" >&2
+    say err "invalid carrier media port range in ${CONF}; not starting"
     disable
     exit 1
 fi
 if [ -n "${SBC_EXT_ADV}" ] && ! is_ipv4 "${SBC_EXT_ADV}"; then
-    echo "os-sbc: invalid advertised address in ${CONF}; not starting" >&2
+    say err "invalid advertised address in ${CONF}; not starting"
     disable
     exit 1
 fi
 if [ -n "${SBC_CARRIER_IP}" ] && ! is_ipv4 "${SBC_CARRIER_IP}"; then
-    echo "os-sbc: invalid carrier LAN address in ${CONF}; not starting" >&2
+    say err "invalid carrier LAN address in ${CONF}; not starting"
     disable
     exit 1
 fi
@@ -136,7 +148,7 @@ EXT_IP="$(ipv4 "${SBC_EXT_IF}")"
 INT_IP="$(ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}")"
 
 if [ -z "${EXT_IP}" ] || [ -z "${INT_IP}" ]; then
-    echo "os-sbc: no IPv4 address on ${SBC_EXT_IF} (external) or ${SBC_INT_IF} (internal); not starting" >&2
+    say err "no IPv4 address on ${SBC_EXT_IF} (external) or ${SBC_INT_IF} (internal); not starting"
     disable
     exit 1
 fi
@@ -145,12 +157,12 @@ fi
 # be on the internal interface, or Kamailio would not start. Without it,
 # kamailio.cfg sets up no trunk and refuses carrier calls; phones still work.
 if [ -n "${SBC_CARRIER_IP}" ] && ! has_ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}"; then
-    echo "os-sbc: carrier LAN address ${SBC_CARRIER_IP} is not on ${SBC_INT_IF} (internal); add it under Interfaces > Virtual IPs; not starting" >&2
+    say err "carrier LAN address ${SBC_CARRIER_IP} is not on ${SBC_INT_IF} (internal); add it under Interfaces > Virtual IPs; not starting"
     disable
     exit 1
 fi
 if [ "${SBC_TRUNKS}" = "1" ] && [ -z "${SBC_CARRIER_IP}" ]; then
-    echo "os-sbc: trunks are enabled but no carrier LAN address is set; carrier calls are refused until it is set under Services > SBC > Settings" >&2
+    say warning "trunks are enabled but no carrier LAN address is set; carrier calls are refused until it is set under Services > SBC > Settings"
 fi
 
 # Kamailio runs as kamailio:kamailio and keeps its pid file and control
@@ -180,7 +192,7 @@ EXT_ADV="${SBC_EXT_ADV:-${EXT_IP}}"
 # check prints nothing and logs why, so the SBC starts on plain SIP alone.
 # With TLS off it removes tls.cfg. Only the two known lines are accepted.
 TLS_OUT="$("$(dirname "${SELF}")/tls.py" setup)" ||
-    echo "os-sbc: TLS setup failed; TLS listener off, plain SIP still up" >&2
+    say warning "TLS setup failed; TLS listener off, plain SIP still up"
 TLS_DEFINES=""
 if [ "${SBC_TLS}" = "1" ] && printf '%s\n' "${TLS_OUT}" | grep -qx '#!define SBC_TLS'; then
     TLS_DEFINES="#!define SBC_TLS"
@@ -240,6 +252,9 @@ fi
 # (ADR-SBC-0016, DES-SBC-0001 section 2.1). A failure here must not stop
 # the SBC from starting: the pages then show it as stale.
 "$(dirname "${SELF}")/restart.py" record ||
-    echo "os-sbc: could not record the running configuration; the pages may ask for a restart" >&2
+    say warning "could not record the running configuration; the pages may ask for a restart"
 
-echo "os-sbc: external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}${SBC_CARRIER_IP:+, carrier ${SBC_CARRIER_IP}}"
+# Printed once per start (#174, I-SVC-7), and logged as the start's marker.
+SUMMARY="external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}${SBC_CARRIER_IP:+, carrier ${SBC_CARRIER_IP}}"
+echo "os-sbc: ${SUMMARY}"
+logger -t os-sbc -p local0.notice "os-sbc: ${SUMMARY}" 2>/dev/null || true
