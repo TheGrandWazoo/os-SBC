@@ -294,7 +294,12 @@ and `off_lan`). With trunks enabled and no carrier LAN address (an install
 upgraded from the trunk port), there is no carrier listener, trunks are
 still recognised by their networks so they are never screened as phones,
 and every carrier call gets 503 (section 4.4); `setup.sh` logs one line
-(in the SBC log since #185, section 2).
+(in the SBC log since #185, section 2). The settings page and the trunk
+dialog refuse to save an enabled trunk without the address. That check is
+in `SettingsController::validate()`, not in the model: OPNsense saves the
+model after its migrations with the model's own checks, and an upgraded
+install has trunks and no address yet, so a model rule left the settings
+on the old version (#186).
 `tcp_reuse_port` is off: the PBX tells carrier calls from phone calls by
 address, so a connection the SBC opens takes a random port, and the
 TIME_WAIT of one it closed (60 s on OPNsense) never blocks the next one.
