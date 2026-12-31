@@ -262,6 +262,13 @@ install `os-sbc`.
   password first. The full list of causes is in
   [RB-SBC-0004](docs/runbooks/RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md),
   *If something goes wrong*.
+- **After an upgrade, the system log shows `Model OPNsense\SBC\SBC can't be
+  saved, skip` with "Enabled trunks need a carrier LAN address".** Builds
+  before #186 refused the settings migration on an install with trunks and
+  no carrier LAN address, so the settings stayed on the old version.
+  Nothing else breaks: phones work and carrier calls get 503. Update
+  os-sbc, or set the carrier LAN address in Services > SBC and save
+  (RB-SBC-0004 step 1).
 - **The SBC doesn't start after Apply, and nothing says why.** Look in
   **Services > SBC > Log** for an `os-sbc:` line ending `not starting`: it
   names the cause (a missing or invalid address, a carrier LAN address that
