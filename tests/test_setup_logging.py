@@ -43,8 +43,9 @@ def test_setup_refusals_are_errors_and_notices_are_warnings():
     for level, message in calls:
         if "not starting" in message or "missing" in message:
             assert level == "err", message
-    assert ("warning", "trunks are enabled but no carrier LAN address is set; carrier calls are refused "
-            "until it is set under Services > SBC > Settings") in calls
+    notice = ("trunks are enabled but no carrier LAN address is set; carrier calls are refused "
+              "until it is set under Services > SBC > Settings")
+    assert ("warning", notice) in calls
 
 
 def test_the_start_line_is_printed_and_logged_once():
