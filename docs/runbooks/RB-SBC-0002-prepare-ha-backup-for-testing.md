@@ -80,6 +80,8 @@ test, disable os-sbc on the backup, and deal with the primary first.
 
 - Does the ISP give the backup its own public WAN address? Without one, carrier
   tests need a different setup (PRD-SBC-0001 open question 4).
-- Once os-sbc settings themselves sync over HA (FR-SBC-HA-0001), re-enabling sync
-  copies the primary's os-sbc settings to the backup. Decide then whether
-  that is wanted.
+- os-sbc settings now sync over HA (FR-SBC-HA-0001, #108) when **SBC
+  (os-sbc)** is ticked under System > High Availability > Settings. With
+  chosen CARP VIPs, the backup's SBC stays stopped until it becomes master
+  (ADR-SBC-0023); without them it still starts on both, as before, so leave
+  SBC (os-sbc) unticked on a backup that should only be a spare.

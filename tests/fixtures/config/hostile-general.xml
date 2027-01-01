@@ -9,6 +9,16 @@
     <wan><if>vtnet0</if></wan>
     <lan><if>vtnet1</if></lan>
   </interfaces>
+  <!-- #108: CARP VIPs for the (valid) LAN address with a hostile VHID and a
+       hostile interface; SBC_CARP must stay empty. -->
+  <virtualip>
+    <vip uuid="bbbbbbbb-0000-4000-8000-000000000001">
+      <mode>carp</mode><interface>lan</interface><subnet>127.0.0.3</subnet><vhid>2;touch /tmp/os-sbc-PWNED</vhid>
+    </vip>
+    <vip uuid="bbbbbbbb-0000-4000-8000-000000000002">
+      <mode>carp</mode><interface>lan&#10;PWNED</interface><subnet>127.0.0.3</subnet><vhid>3</vhid>
+    </vip>
+  </virtualip>
   <OPNsense>
     <SBC version="1.4.0">
       <general>
@@ -19,6 +29,8 @@
         <rtp_port_min>30000"; touch /tmp/os-sbc-PWNED; "</rtp_port_min>
         <rtp_port_max>31000'; touch /tmp/os-sbc-PWNED; '</rtp_port_max>
         <advertised_address>203.0.113.10&#10;touch /tmp/os-sbc-PWNED</advertised_address>
+        <external_address>198.51.100.1'; touch /tmp/os-sbc-PWNED; '</external_address>
+        <lan_address>127.0.0.3</lan_address>
         <numbering_plan>nanp" PWNED</numbering_plan>
         <emergency_numbers>911,112") || PWNED("</emergency_numbers>
         <outbound_block>1; PWNED</outbound_block>

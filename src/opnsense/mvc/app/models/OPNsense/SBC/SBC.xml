@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.12.0</version>
+    <version>1.13.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -21,6 +21,16 @@
                 <AddressFamily>ipv4</AddressFamily>
                 <ValidationMessage>Enter a single IPv4 address.</ValidationMessage>
             </advertised_address>
+            <!-- On an HA pair, the CARP VIPs the SBC uses (ADR-SBC-0023); empty
+                 means the interface's own first address, as on a single
+                 firewall. The key is the virtual IP's address; SBC.php checks
+                 each is an IPv4 address on its interface. -->
+            <external_address type="VirtualIPField">
+                <type>ipalias,carp</type>
+            </external_address>
+            <lan_address type="VirtualIPField">
+                <type>ipalias,carp</type>
+            </lan_address>
             <sip_port type="PortField">
                 <Default>5060</Default>
                 <Required>Y</Required>

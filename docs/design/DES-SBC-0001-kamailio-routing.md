@@ -39,6 +39,7 @@ Related reading: [architecture overview](../architecture.md), [threat model](../
 | `/usr/local/etc/sbc/sbc.conf` | configd template | Shell variables for `setup.sh`: physical interface names, RTP range, media engine. |
 | `/etc/rc.conf.d/kamailio` | configd template | `kamailio_enable`, `kamailio_setup` (runs `setup.sh` at boot). |
 | `/etc/rc.conf.d/rtpproxy` | `setup.sh` | `rtpproxy_enable`, addresses, control socket, `rtpproxy_flags` (port range, logging). |
+| | | Each file `setup.sh` sets up also has `<name>_sbc="YES"`, and `sbc.sh` starts the daemons with `onestart`. On an HA pair `<name>_enable` stays `NO`, so rc leaves the SBC off at boot and the CARP hooks start it (DES-SBC-0005 section 2). |
 
 Addresses are resolved at start rather than templated, because WAN addresses
 can come from DHCP or PPPoE. `setup.sh` takes the first IPv4 address of the

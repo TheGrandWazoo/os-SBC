@@ -308,6 +308,14 @@ install `os-sbc`.
   give them to the user's group under **System > Access > Groups**, then
   sign in again. The dashboard privilege alone isn't enough (seen in the lab,
   2026-12-22).
+- **On an HA pair, the SBC is stopped on the backup, and Services shows
+  Kamailio and rtpproxy as stopped there.** That is by design from
+  1.0.0-beta.1: the SBC runs only on the firewall that is CARP master for
+  all its VIPs, and the log says `os-sbc: CARP backup here (...)`. If it
+  runs on neither firewall, one VIP is master on the other node (a CARP
+  split). Setup and checks:
+  [RB-SBC-0006](docs/runbooks/RB-SBC-0006-configure-os-sbc.md) section 6
+  ([ADR-SBC-0023](docs/adr/ADR-SBC-0023-ha-run-on-the-carp-master-only.md)).
 
 ## Documentation
 

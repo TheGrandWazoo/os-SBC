@@ -95,6 +95,15 @@ fi
 # Carrier media relay (#107, ADR-SBC-0020): off without media networks, so
 # the enabled fixture renders as before.
 grep -qxF 'SBC_CARRIER_RELAY=0' "${E}" || fail "enabled sbc.conf turns on the carrier media relay"
+# HA (#108, ADR-SBC-0023): no chosen addresses and no CARP check on a single
+# firewall; on the pair, the chosen VIPs and only the SBC's CARP VIPs.
+for EXPECT in "SBC_EXT_VIP=''" "SBC_INT_VIP=''" "SBC_CARP=''"; do
+    grep -qxF "${EXPECT}" "${E}" || fail "enabled sbc.conf lacks ${EXPECT}"
+done
+HA="${OUT}/ha/usr/local/etc/sbc/sbc.conf"
+for EXPECT in 'SBC_EXT_VIP=198.51.100.1' 'SBC_INT_VIP=127.0.0.3' "SBC_CARP='1@vtnet0 2@vtnet1 3@vtnet1'"; do
+    grep -qxF "${EXPECT}" "${HA}" || fail "ha sbc.conf lacks ${EXPECT}"
+done
 if grep -qF '7723' "${K}" || grep -qF 'set_rtp_proxy_set(' "${K}"; then
     fail "kamailio.cfg uses the carrier media relay without media networks"
 fi
@@ -278,6 +287,7 @@ done
 [ ! -e /tmp/os-sbc-PWNED ] || fail "sourcing a hostile sbc.conf ran a command"
 G="${OUT}/hostile-general/usr/local/etc/sbc/sbc.conf"
 for EXPECT in "SBC_EXT_IF=''" "SBC_INT_IF=''" "SBC_EXT_ADV=''" "SBC_CARRIER_IP=''" 'SBC_SIP_PORT=5060' \
+    "SBC_EXT_VIP=''" 'SBC_INT_VIP=127.0.0.3' "SBC_CARP=''" \
     'SBC_RTP_MIN=10000' 'SBC_RTP_MAX=20000'; do
     grep -qxF "${EXPECT}" "${G}" || fail "hostile-general sbc.conf lacks ${EXPECT}"
 done

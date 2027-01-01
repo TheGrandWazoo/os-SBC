@@ -35,6 +35,10 @@
 # Writes /usr/local/etc/kamailio/sbc-local.cfg, the TLS files through tls.py
 # (ADR-SBC-0021), and
 # /etc/rc.conf.d/{kamailio,rtpproxy,rtpproxy_carrier}.
+#
+# On an HA pair (SBC_CARP set, ADR-SBC-0023) it refuses to set up on a node
+# that is not CARP master for all of the SBC's VIPs, and the rc.conf.d files
+# leave the services off at boot: the CARP hooks start them on the master.
 
 set -eu
 
@@ -81,6 +85,9 @@ SBC_CARRIER_RELAY=0
 SBC_CARRIER_IP=""
 SBC_TRUNKS=0
 SBC_TLS=0
+SBC_EXT_VIP=""
+SBC_INT_VIP=""
+SBC_CARP=""
 # shellcheck source=/dev/null
 . "${CONF}"
 
@@ -128,6 +135,31 @@ if [ -n "${SBC_CARRIER_IP}" ] && ! is_ipv4 "${SBC_CARRIER_IP}"; then
     disable
     exit 1
 fi
+if { [ -n "${SBC_EXT_VIP}" ] && ! is_ipv4 "${SBC_EXT_VIP}"; } ||
+    { [ -n "${SBC_INT_VIP}" ] && ! is_ipv4 "${SBC_INT_VIP}"; }; then
+    say err "invalid external or LAN address in ${CONF}; not starting"
+    disable
+    exit 1
+fi
+# Each entry is "<vhid>@<device>"; grep -v finds one that is not.
+# shellcheck disable=SC2086
+if [ -n "${SBC_CARP}" ] &&
+    printf '%s\n' ${SBC_CARP} | grep -Evqx '[0-9]{1,3}@[A-Za-z0-9_.]{1,32}'; then
+    say err "invalid CARP VIP list in ${CONF}; not starting"
+    disable
+    exit 1
+fi
+
+# HA (ADR-SBC-0023 point 4): only the node that is CARP master for every one
+# of the SBC's VIPs runs it. A backup stays stopped, which is not an error:
+# boot, Apply and a sync from the master all end here on a backup.
+# shellcheck source=carp.sh
+. "$(dirname "${SELF}")/carp.sh"
+if ! carp_master; then
+    say warning "CARP backup here (${CARP_NOT_MASTER}); the SBC runs on the CARP master only and stays stopped on this firewall"
+    disable
+    exit 0
+fi
 
 # First IPv4 address of an interface (IPv6 is on the roadmap), other than
 # the address given as the second argument: the carrier LAN address is a
@@ -144,8 +176,20 @@ has_ipv4()
     ifconfig "${1}" inet 2>/dev/null | awk -v want="${2}" '$1 == "inet" && $2 == want { found = 1 } END { exit !found }'
 }
 
-EXT_IP="$(ipv4 "${SBC_EXT_IF}")"
-INT_IP="$(ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}")"
+# A chosen external or LAN address (an HA pair's CARP VIPs) is used as it
+# is, once it is on its interface; otherwise the interface's own address.
+require_on()
+{
+    if [ -n "${2}" ] && ! has_ipv4 "${1}" "${2}"; then
+        say err "${3} address ${2} is not on ${1}; add it under Interfaces > Virtual IPs; not starting"
+        disable
+        exit 1
+    fi
+}
+require_on "${SBC_EXT_IF}" "${SBC_EXT_VIP}" external
+require_on "${SBC_INT_IF}" "${SBC_INT_VIP}" LAN
+EXT_IP="${SBC_EXT_VIP:-$(ipv4 "${SBC_EXT_IF}")}"
+INT_IP="${SBC_INT_VIP:-$(ipv4 "${SBC_INT_IF}" "${SBC_CARRIER_IP}")}"
 
 if [ -z "${EXT_IP}" ] || [ -z "${INT_IP}" ]; then
     say err "no IPv4 address on ${SBC_EXT_IF} (external) or ${SBC_INT_IF} (internal); not starting"
@@ -214,8 +258,18 @@ ${TLS_DEFINES}
 EOF
 mv "${LOCAL}.new" "${LOCAL}"
 
+# rc starts the services at boot on a single firewall. On an HA pair it
+# must not: the node may come up as backup, and rc starts a service even
+# when its setup hook refuses. sbc.sh starts them with onestart either way,
+# and reads the *_sbc="YES" lines to know they are set up.
+BOOT=YES
+if [ -n "${SBC_CARP}" ]; then
+    BOOT=NO
+fi
+
 cat > "${RCCONF}/kamailio" <<EOF
-kamailio_enable="YES"
+kamailio_enable="${BOOT}"
+kamailio_sbc="YES"
 kamailio_setup="${SELF}"
 kamailio_flags="-u kamailio -g kamailio"
 EOF
@@ -224,7 +278,8 @@ EOF
 # Kamailio's direction flags i/e map to LAN/WAN (DES-SBC-0001 section 5).
 # The control socket is reachable from this host only.
 cat > "${RCCONF}/rtpproxy" <<EOF
-rtpproxy_enable="YES"
+rtpproxy_enable="${BOOT}"
+rtpproxy_sbc="YES"
 rtpproxy_setup="${SELF}"
 rtpproxy_ctrl_socket="udp:127.0.0.1:7722"
 rtpproxy_laddr="${INT_IP}/${EXT_IP}"
@@ -237,7 +292,8 @@ EOF
 # relay set 1 points at it.
 if [ "${SBC_CARRIER_RELAY}" = "1" ]; then
     cat > "${RCCONF}/rtpproxy_carrier" <<EOF
-rtpproxy_carrier_enable="YES"
+rtpproxy_carrier_enable="${BOOT}"
+rtpproxy_carrier_sbc="YES"
 rtpproxy_carrier_ctrl_socket="udp:127.0.0.1:7723"
 rtpproxy_carrier_laddr="${INT_IP}/${EXT_IP}"
 rtpproxy_carrier_paddr="${INT_IP}/${EXT_ADV}"
@@ -255,6 +311,6 @@ fi
     say warning "could not record the running configuration; the pages may ask for a restart"
 
 # Printed once per start (#174, I-SVC-7), and logged as the start's marker.
-SUMMARY="external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}${SBC_CARRIER_IP:+, carrier ${SBC_CARRIER_IP}}"
+SUMMARY="external ${SBC_EXT_IF} ${EXT_IP} (advertised ${EXT_ADV}), internal ${SBC_INT_IF} ${INT_IP}${SBC_CARRIER_IP:+, carrier ${SBC_CARRIER_IP}}${SBC_CARP:+, CARP master for ${SBC_CARP}}"
 echo "os-sbc: ${SUMMARY}"
 logger -t os-sbc -p local0.notice "os-sbc: ${SUMMARY}" 2>/dev/null || true

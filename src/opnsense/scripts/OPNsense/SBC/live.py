@@ -351,12 +351,18 @@ def bans_count(result: object) -> int:
 
 
 def carrier_relay_enabled(path: str = CARRIER_RC) -> bool:
-    """Whether setup.sh enabled the carrier media relay (ADR-SBC-0020)."""
+    """Whether setup.sh set up the carrier media relay (ADR-SBC-0020).
+
+    setup.sh marks it with rtpproxy_carrier_sbc="YES"; on an HA pair the
+    enable line stays NO (ADR-SBC-0023). A file from before #108 has only
+    the enable line, until the next start rewrites it.
+    """
     try:
         with open(path, encoding="ascii", errors="replace") as handle:
-            return 'rtpproxy_carrier_enable="YES"' in handle.read().splitlines()
+            lines = handle.read().splitlines()
     except OSError:
         return False
+    return 'rtpproxy_carrier_sbc="YES"' in lines or 'rtpproxy_carrier_enable="YES"' in lines
 
 
 def build_stats(statistics: object | None, tables: object | None, relay: str | None,

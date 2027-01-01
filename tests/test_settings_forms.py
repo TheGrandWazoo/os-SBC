@@ -34,6 +34,8 @@ ADVANCED = {
     # SIP over TLS (#105): the standard port, and the certificate check,
     # which only an unusual carrier needs turned off.
     "sbc.general.tls_port", "trunk.tls_verify",
+    # The HA addresses (#108) are for a CARP pair only.
+    "sbc.general.external_address", "sbc.general.lan_address",
 }
 
 

@@ -2,7 +2,7 @@
 id: ADR-SBC-0023
 title: "On an HA pair, run the SBC on the CARP master only, on addresses the admin chooses"
 kind: adr
-status: proposed
+status: accepted
 date: 2027-01-01
 deciders: [Kevin Adams]
 supersedes: []
@@ -54,12 +54,15 @@ calls that are up drop on a failover whatever is chosen here.
 
 **Run Kamailio and rtpproxy only on the node that is CARP master for every
 CARP VIP the SBC uses, on addresses the admin chooses.** Kevin decided
-points 1, 2 and 6 on 2026-12-31 (#108); the rest are proposed with them.
+points 1, 2 and 6 on 2026-12-31 (#108) and accepted the whole ADR on
+2027-01-01.
 
 1. **Master only.** A CARP syshook, `rc.syshook.d/carp/50-sbc`, acts only
    on events for the SBC's own VIPs. When this node becomes master of all
    of them, it starts the SBC; when it becomes backup (or INIT) for any of
-   them, it stops it.
+   them, it stops it. On a pair, rc no longer starts the SBC at boot (rc
+   starts a service even when its setup hook refuses); the hooks do,
+   including one at the end of boot (DES-SBC-0005 section 2).
 2. **Chosen addresses.** Two new optional settings, **External address**
    (External interface) and **LAN address** (Internal interface), offer
    that interface's virtual IPs (IP alias or CARP), like the carrier LAN
@@ -71,8 +74,8 @@ points 1, 2 and 6 on 2026-12-31 (#108); the rest are proposed with them.
    leaves it stopped, with one log line: half an SBC would route calls to a
    side it can't reach.
 4. **`setup.sh` refuses to start on a backup**, with one `warning` line in
-   the SBC log ("CARP backup for ...; the SBC starts when this node becomes
-   master"). It exits without an error and leaves the services disabled, so
+   the SBC log ("CARP backup here (...); the SBC runs on the CARP master
+   only and stays stopped on this firewall"). It exits without an error and leaves the services disabled, so
    a boot, a sync from the master or a click on Start on the backup does
    nothing harmful. A single firewall, or one whose SBC addresses are not
    CARP VIPs, is never "backup".

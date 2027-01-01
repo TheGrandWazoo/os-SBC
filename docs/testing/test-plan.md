@@ -200,6 +200,24 @@ not run from WSL:
 5. On an HA pair, if one is free: a CARP VIP for the address on both
    nodes; after a failover new carrier calls work (I-HA-2).
 
+**HA** (#108, ADR-SBC-0023, DES-SBC-0005): `tests/test_ha.py` (T-HA-1)
+runs `carp.sh`, `setup.sh` and `sbc.sh carp` in a sandbox with a stand-in
+`ifconfig` that prints CARP lines; the templates render the chosen VIPs
+and only the SBC's CARP VIPs (T-CFG-9). CI has no CARP peer, so I-HA-3
+uses a VHID that is not on `lo1`, which reads as a backup. The pair itself
+is the lab: VM 9200 and its clone 9203 (DES-SBC-0005 section 7).
+
+1. Settings sync: change a setting on the master, sync, see it on the
+   backup; the backup's SBC stays stopped with one "CARP backup here" line
+   (I-HA-1).
+2. Failover: put the master in CARP maintenance mode. The backup logs
+   "CARP master for ...", starts, and answers phones, the PBX and carrier
+   calls on the same addresses; the old master logs "no longer CARP
+   master" and stops without sending BYEs. Then the same back (I-HA-2).
+3. Reboot the master: the other node takes over; after it is back and
+   preempts, the SBC runs on it again and not on both.
+4. Time the failover: CARP move to the first answered INVITE.
+
 **Settings page** (T-UI-1, I-UI-1, #153): `tests/test_settings_forms.py`
 checks the form layout, and `tests/test_live.py` the Trunks menu entry
 against both ACLs, using a port of OPNsense core's `ACL::urlMatch()`. The
@@ -466,6 +484,8 @@ tests:
   - {id: T-CFG-4, level: template, proves: [FR-SBC-PBX-0001], title: "PBX port and carrier LAN address rendered: listeners on the carrier LAN address, carrier calls sent from it, tcp_reuse_port off; with trunks and no address, carrier calls refused and no carrier listener (ADR-SBC-0022, #181)"}
   - {id: T-CFG-8, level: template, proves: [FR-SBC-PBX-0001], title: "the enabled-trunk-needs-a-carrier-LAN-address rule is in SettingsController::validate() for the settings form and the trunk dialog, not in the model, so the 1.12.0 migration can save (#186, tests/test_carrier_address_rule.py)",
      pass_when: "unit test (source); lab: an install with trunks and no address upgrades to model 1.12.0 with no 'can't be saved' line, and the settings page still refuses to save it"}
+  - {id: T-CFG-9, level: template, proves: [FR-SBC-HA-0002], title: "HA in the templates (#108): the enabled fixture renders no chosen addresses and an empty SBC_CARP; the ha fixture renders the chosen VIPs and SBC_CARP '1@vtnet0 2@vtnet1 3@vtnet1', leaving out a CARP VIP and an IP alias that are not the SBC's; hostile VHIDs, interfaces and addresses render empty (check-templates.sh)"}
+  - {id: T-HA-1, level: template, proves: [FR-SBC-HA-0002], title: "master only when every SBC VIP is MASTER; setup.sh refuses on a backup with a warning and exit 0, uses the chosen VIPs, leaves rc off at boot on a pair and on at boot on a single firewall, refuses a bad CARP list or an address not on its interface; sbc.sh carp renders and starts on a new master, leaves a running master alone, stops a backup without hangup.py, ignores other VIPs (tests/test_ha.py)"}
   - {id: T-CFG-5, level: template, proves: [FR-SBC-TRK-0001], title: "two trunks, one disabled: only the enabled one is routable"}
   - {id: T-CFG-6, level: template, proves: [NFR-SBC-0007], title: "hostile values in every free-text field cannot break out of the config (threat THR-SBC-0015)"}
   - {id: T-FW-1, level: template, proves: [FR-SBC-MEDIA-0002], title: "automatic pf rule fields for SIP and the relay range"}
@@ -590,8 +610,11 @@ tests:
   - {id: I-MON-4, level: integration, proves: [FR-SBC-SEC-0010], title: "a user with only the read-only ACL sees live calls but cannot open or change settings"}
   - {id: I-UI-1, level: integration, proves: [FR-SBC-SVC-0001, FR-SBC-SEC-0010], title: "settings page in the lab (#153): four tabs load and save, Apply restarts, an error on a hidden tab brings it forward, advanced mode hides the listed fields, Services > SBC > Trunks opens the Trunks tab, and a read-only Live user doesn't see that entry",
      pass_when: "every step as listed, with screenshots in the PR (lab passed 2026-12-28 on os-sbc 1.0.0_230, #153)"}
-  - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync"}
-  - {id: I-HA-2, level: integration, proves: [FR-SBC-HA-0002], title: "new calls work after a CARP failover"}
+  - {id: I-HA-1, level: integration, proves: [FR-SBC-HA-0001], title: "settings appear on the HA peer after sync",
+     pass_when: "lab (VMs 9200 and 9203): a setting changed on the master is on the backup after a sync, under SBC (os-sbc) in System > High Availability; the backup's SBC stays stopped and logs one CARP backup line"}
+  - {id: I-HA-2, level: integration, proves: [FR-SBC-HA-0002], title: "new calls work after a CARP failover",
+     pass_when: "lab: with the master in CARP maintenance mode the other node starts the SBC and answers phones, the PBX and a carrier call on the same addresses; the old master stops without BYEs; the same back; a reboot of the master never leaves the SBC running on both"}
+  - {id: I-HA-3, level: integration, proves: [FR-SBC-HA-0002], title: "a CARP backup stays stopped: sbc.sh start and sbc.sh carp on a node that is not master for the SBC's VIPs start nothing, log why and leave kamailio off (#108, CI with a VHID not on lo1)"}
   - {id: I-PKG-1, level: integration, proves: [FR-SBC-PKG-0001], title: "bootstrap os-ksa-repo, plugin appears, install, upgrade"}
   - {id: I-PKG-2, level: integration, proves: [NFR-SBC-0005], title: "a v2 package in the repo is not offered to a v1 install"}
   - {id: I-PKG-3, level: integration, proves: [NFR-SBC-0005, FR-SBC-PKG-0001], title: "fresh bootstrap leaves KSA-devel off; with the opt-in marker, os-sbc from devel appears in the plugin list and installs from the UI"}
