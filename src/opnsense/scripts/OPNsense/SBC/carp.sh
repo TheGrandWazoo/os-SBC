@@ -1,3 +1,5 @@
+#!/bin/sh
+
 # Copyright (C) 2027 KSA Technologies, LLC
 # All rights reserved.
 #
@@ -23,7 +25,8 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 # CARP state of the SBC's virtual IPs (ADR-SBC-0023, DES-SBC-0005 section 2).
-# Sourced by setup.sh and sbc.sh; not run on its own.
+# Sourced by setup.sh and sbc.sh. OPNsense's lint wants every file here
+# executable with a shebang; run on its own it only defines functions.
 #
 # SBC_CARP, from sbc.conf, lists the CARP VIPs among the SBC's addresses as
 # "<vhid>@<device>", the form devd gives the CARP hook. Empty on a single
@@ -49,6 +52,7 @@ carp_master()
     for carp_vip in ${SBC_CARP:-}; do
         carp_now="$(carp_state "${carp_vip}")"
         if [ "${carp_now}" != "MASTER" ]; then
+            # shellcheck disable=SC2034 # read by setup.sh and sbc.sh
             CARP_NOT_MASTER="${carp_vip} ${carp_now:-missing}"
             return 1
         fi

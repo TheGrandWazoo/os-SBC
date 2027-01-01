@@ -293,7 +293,7 @@ def test_hooks_hand_the_event_to_configd_detached():
     assert "command:/usr/local/opnsense/scripts/OPNsense/SBC/sbc.sh carp\nparameters:%s\n" in block
 
 
-def test_hooks_are_executable_and_carp_sh_is_not():
+def test_hooks_and_carp_sh_are_executable():
     modes = subprocess.run(
         ["git", "ls-files", "-s", "src/etc/rc.syshook.d", "src/opnsense/scripts/OPNsense/SBC/carp.sh"],
         cwd=ROOT, capture_output=True, text=True, check=True,
@@ -301,7 +301,8 @@ def test_hooks_are_executable_and_carp_sh_is_not():
     found = {line.split("\t")[1]: line.split()[0] for line in modes.splitlines()}
     assert found.get("src/etc/rc.syshook.d/carp/50-sbc") == "100755"
     assert found.get("src/etc/rc.syshook.d/start/50-sbc") == "100755"
-    assert found.get("src/opnsense/scripts/OPNsense/SBC/carp.sh") == "100644"
+    # OPNsense's lint-exec: every file in the scripts directory.
+    assert found.get("src/opnsense/scripts/OPNsense/SBC/carp.sh") == "100755"
 
 
 def test_settings_sync_with_the_sbc_services():
