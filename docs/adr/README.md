@@ -52,3 +52,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0020](ADR-SBC-0020-second-relay-range-for-carrier-media-networks.md) | Give trunks with media networks a second, pf-restricted relay range with symmetric latching | Accepted |
 | [ADR-SBC-0021](ADR-SBC-0021-sip-over-tls-on-the-wan.md) | Offer SIP over TLS on the WAN, with checked carrier certificates and SRTP-only offers refused | Accepted |
 | [ADR-SBC-0022](ADR-SBC-0022-carrier-lan-address.md) | Tell carrier calls from phone calls by a second LAN address, not a source port | Accepted |
+| [ADR-SBC-0023](ADR-SBC-0023-ha-run-on-the-carp-master-only.md) | On an HA pair, run the SBC on the CARP master only, on addresses the admin chooses | Proposed |

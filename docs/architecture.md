@@ -188,9 +188,14 @@ remote syslog. Details: [DES-SBC-0004](design/DES-SBC-0004-toll-fraud.md).
 
 ## HA (beta.1)
 
+Details: [DES-SBC-0005](design/DES-SBC-0005-ha.md), ADR-SBC-0023.
+
 - Settings sync to the backup firewall through OPNsense's XMLRPC sync.
-- Kamailio and rtpproxy listen on the CARP VIP, so after failover the backup
-  answers on the same addresses.
+- The SBC's external, LAN and carrier LAN addresses are the pair's CARP
+  VIPs, chosen in its settings. Kamailio and rtpproxy run only on the node
+  that is master for all of them: a CARP hook starts them on master and
+  stops them on backup, so after failover the new master answers on the
+  same addresses.
 - Calls in progress drop on failover in 1.0. Call-state replication (Kamailio
   `dmq`) is in the parking lot.
 

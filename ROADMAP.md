@@ -74,6 +74,7 @@ several milestones gets an `epic` issue.
 - Runbook: connect remote phones on mobile data or CGNAT over a VPN (WireGuard or OpenVPN on OPNsense) (#85)
 - Spike: symmetric latching for phones, restricted by a pf table of registered addresses (#86)
 - Call state replication across HA peers (Kamailio `dmq` + dialog sync)
+- HA: demote CARP when Kamailio dies on the master, so an SBC fault fails over too, not only a firewall fault (ADR-SBC-0023, alternatives)
 - Restrict the relay range to active peers with a pf table (ADR-SBC-0003 follow-up)
 - Media port range per trunk: one rtpproxy per range, chosen with Kamailio's rtpproxy sets (`set_rtpproxy_set()`), firewall rule per range; for carriers that send media only to fixed ports, or to open a range to one carrier's media networks only (question from Kevin, 2026-12-22; candidate for a paid edition, which needs an open-core decision first: the plugin is BSD-2)
 - CDRs (Kamailio `acc`), CSV/syslog export
