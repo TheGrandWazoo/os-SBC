@@ -590,6 +590,9 @@ def test_carrier_relay_enabled_reads_setup_output(tmp_path):
     assert live.carrier_relay_enabled(str(rc)) is False
     rc.write_text('rtpproxy_carrier_enable="YES"\nrtpproxy_carrier_ctrl_socket="udp:127.0.0.1:7723"\n')
     assert live.carrier_relay_enabled(str(rc)) is True
+    # An HA pair (#108): off at boot, set up all the same.
+    rc.write_text('rtpproxy_carrier_enable="NO"\nrtpproxy_carrier_sbc="YES"\n')
+    assert live.carrier_relay_enabled(str(rc)) is True
 
 
 def test_rtpproxy_only_talks_to_the_sbc_relays():

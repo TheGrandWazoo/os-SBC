@@ -5,7 +5,7 @@ kind: runbook
 status: draft
 date: 2026-12-28
 owners: [Kevin Adams]
-related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011, ADR-SBC-0021, ADR-SBC-0022]
+related: [ARC-SBC-0001, DES-SBC-0001, DES-SBC-0004, DES-SBC-0005, RB-SBC-0004, RB-SBC-0005, RES-SBC-0011, ADR-SBC-0021, ADR-SBC-0022, ADR-SBC-0023]
 ---
 
 # RB-SBC-0006: Configure os-sbc: every setting, where it is and what it does
@@ -204,6 +204,34 @@ flowchart LR
   Plain SIP and calls keep working. A certificate that expires within 14
   days logs a warning once a day.
 
+### 6. An HA pair
+
+On two firewalls with CARP, the SBC runs on the CARP master only, on the
+pair's shared addresses, and the backup takes over when the master fails
+(ADR-SBC-0023). Calls that are up when it fails over are lost; new calls
+work on the new master.
+
+1. Under **Interfaces > Virtual IPs**, add a CARP VIP on the WAN and one on
+   the LAN, plus a second LAN CARP VIP for the carrier LAN address if you
+   use trunks. Give all three the same settings on both firewalls; the HA
+   sync copies them.
+2. On the master, in advanced mode under **General**, set **External
+   address** to the WAN CARP VIP and **LAN address** to the LAN one, and
+   **Carrier LAN address** to the second LAN CARP VIP. Leave **Advertised
+   external address** as it was.
+3. Point phones, the PBX and the carrier at the VIPs, never at a
+   firewall's own addresses.
+4. Under **System > High Availability > Settings**, tick **SBC (os-sbc)**
+   and sync. The backup's SBC stays stopped, with one line in its log:
+   `os-sbc: CARP backup here (...); the SBC runs on the CARP master only and
+   stays stopped on this firewall`. That is expected.
+
+To upgrade the pair, update the backup first: its SBC isn't running, so
+nothing restarts. Then update the master, which restarts its SBC once no
+calls are up. To switch at once instead, put the master in CARP
+maintenance mode (**Interfaces > Virtual IPs > Status**) before you update
+it, and leave maintenance mode afterwards.
+
 ## If something goes wrong
 
 - **Apply does nothing and the page jumps to another tab:** a field on
@@ -230,6 +258,15 @@ flowchart LR
   while the SBC's Kamailio can't check certificate names. More in
   [RB-SBC-0004](RB-SBC-0004-set-up-the-pbx-behind-os-sbc.md), *If something
   goes wrong*.
+- **On an HA pair, the SBC runs on neither firewall:** a node runs it only
+  while it is CARP master for *every* VIP the SBC uses. Check **Interfaces >
+  Virtual IPs > Status**: one node master on the WAN and the other on the
+  LAN (a split, often a cabled or switch fault on one side) leaves the SBC
+  stopped on both, by design. The log on each node says which VIP it is not
+  master for. Fix the CARP split and the master starts the SBC itself.
+- **On an HA pair, the SBC runs on the old master after a failover, or on
+  both:** check that both nodes run the same os-sbc version from #108 on.
+  An older backup does not know about CARP and starts the SBC at boot.
 - **A certificate replaced by hand is not picked up within the hour:**
   check that the hourly job is there: `crontab -l | grep reload_tls`
   should show it at minute 17 while TLS is on. If it is missing, press

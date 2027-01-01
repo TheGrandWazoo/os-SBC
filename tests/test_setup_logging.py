@@ -39,7 +39,9 @@ def test_no_message_goes_to_stderr_alone():
 def test_setup_refusals_are_errors_and_notices_are_warnings():
     text = SETUP.read_text()
     calls = re.findall(r'say (\w+) "(.*)"', text)
-    assert len(calls) == 10  # plus the start line, logged on its own
+    # Plus the start line, logged on its own. #108 added the chosen-address,
+    # CARP-list and not-on-interface refusals and the CARP backup warning.
+    assert len(calls) == 14
     for level, message in calls:
         if "not starting" in message or "missing" in message:
             assert level == "err", message

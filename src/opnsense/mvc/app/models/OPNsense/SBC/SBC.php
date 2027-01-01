@@ -134,6 +134,33 @@ class SBC extends BaseModel
             }
         }
 
+        // On an HA pair the SBC uses CARP VIPs the admin picks (ADR-SBC-0023
+        // point 2), each on its own interface, as for the carrier LAN address.
+        $this->checkChosenAddress(
+            $messages,
+            $general->external_address,
+            $general->external_interface,
+            gettext('Choose a virtual IP on the external interface as the external address.'),
+            $validateFullModel
+        );
+        $this->checkChosenAddress(
+            $messages,
+            $general->lan_address,
+            $general->internal_interface,
+            gettext('Choose a virtual IP on the internal interface as the LAN address.'),
+            $validateFullModel
+        );
+        $lan = (string)$general->lan_address;
+        if (
+            $lan !== '' && $lan === $carrier &&
+            ($validateFullModel || $general->lan_address->isFieldChanged() || $carrierAddressChanged)
+        ) {
+            $messages->appendMessage(new Message(
+                gettext('The LAN address and the carrier LAN address must be different.'),
+                $general->lan_address->__reference
+            ));
+        }
+
         // SIP over TLS (ADR-SBC-0021 D-1): its own port, and a certificate
         // with a private key while it is on.
         $tlsOn = (string)$general->tls_enabled === '1';
@@ -289,6 +316,26 @@ class SBC extends BaseModel
         }
 
         return $messages;
+    }
+
+    /**
+     * A chosen address, when set, must be an IPv4 virtual IP on the given
+     * interface. Checked when either changes, or on a full validation.
+     */
+    private function checkChosenAddress($messages, $field, $interface, $wrongInterface, $validateFullModel)
+    {
+        $address = (string)$field;
+        if ($address === '' || !($validateFullModel || $field->isFieldChanged() || $interface->isFieldChanged())) {
+            return;
+        }
+        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) === false) {
+            $messages->appendMessage(new Message(gettext('Choose an IPv4 virtual IP.'), $field->__reference));
+            return;
+        }
+        $vip = $this->virtualIp($address);
+        if ($vip === null || (string)$vip->interface !== (string)$interface) {
+            $messages->appendMessage(new Message($wrongInterface, $field->__reference));
+        }
     }
 
     /**

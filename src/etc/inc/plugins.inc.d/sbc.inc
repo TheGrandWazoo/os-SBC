@@ -211,3 +211,19 @@ function sbc_syslog()
     $logfacilities['sbc'] = ['facility' => ['kamailio', 'rtpproxy', 'os-sbc']];
     return $logfacilities;
 }
+
+/**
+ * HA (ADR-SBC-0023 point 6): the SBC's settings sync to the backup under
+ * System > High Availability, as "SBC (os-sbc)". After a sync the backup
+ * restarts these services, which setup.sh turns into "stay stopped" there.
+ * The virtual IPs the SBC uses sync with OPNsense's own section.
+ */
+function sbc_xmlrpc_sync()
+{
+    return [[
+        'description' => gettext('SBC (os-sbc)'),
+        'section' => 'OPNsense.SBC',
+        'id' => 'sbc',
+        'services' => ['kamailio', 'rtpproxy', 'rtpproxy_carrier'],
+    ]];
+}

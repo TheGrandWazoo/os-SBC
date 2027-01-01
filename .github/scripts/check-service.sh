@@ -979,6 +979,19 @@ RESPONDER_PID=""
 "${SBC}" stop
 cp /tmp/sbc.conf.saved /usr/local/etc/sbc/sbc.conf
 
+# The CI VM has no CARP peer; a VHID that is not on lo1 reads as "not
+# master", which is what a backup sees. The failover itself is a lab check.
+echo ">>> HA: a CARP backup stays stopped (I-HA-3, ADR-SBC-0023)"
+echo "SBC_CARP='99@lo1'" >> /usr/local/etc/sbc/sbc.conf
+"${SBC}" start > /tmp/sbc-ha.out 2>&1 || fail "sbc.sh start on a CARP backup failed: $(cat /tmp/sbc-ha.out)"
+cat /tmp/sbc-ha.out
+grep -q 'CARP backup here (99@lo1 missing)' /tmp/sbc-ha.out || fail "setup.sh did not say it is a CARP backup"
+[ "$("${SBC}" status)" = "sbc is not running" ] || fail "started on a CARP backup"
+grep -qx 'kamailio_enable="NO"' /etc/rc.conf.d/kamailio || fail "kamailio left enabled on a CARP backup"
+"${SBC}" carp 99@lo1 || fail "sbc.sh carp on a CARP backup failed"
+[ "$("${SBC}" status)" = "sbc is not running" ] || fail "the CARP action started the SBC on a backup"
+cp /tmp/sbc.conf.saved /usr/local/etc/sbc/sbc.conf
+
 echo ">>> Disabled: nothing starts"
 sed -i '' 's/^SBC_ENABLED="1"/SBC_ENABLED="0"/' /usr/local/etc/sbc/sbc.conf
 "${SBC}" start

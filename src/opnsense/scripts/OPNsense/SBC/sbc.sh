@@ -24,11 +24,14 @@
 # ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 # POSSIBILITY OF SUCH DAMAGE.
 
-# configd entry point for os-sbc: start | stop | restart | reload | status.
-# Kamailio never starts on a configuration that fails `kamailio -c`
-# (FR-SBC-SVC-0002).
+# configd entry point for os-sbc: start | stop | restart | reload | status |
+# carp [<vhid>@<device>]. Kamailio never starts on a configuration that fails
+# `kamailio -c` (FR-SBC-SVC-0002).
 
 SETUP=/usr/local/opnsense/scripts/OPNsense/SBC/setup.sh
+CARP_SH=/usr/local/opnsense/scripts/OPNsense/SBC/carp.sh
+CONF=/usr/local/etc/sbc/sbc.conf
+CARP_LOCK=/var/run/sbc-carp.lock
 HANGUP=/usr/local/opnsense/scripts/OPNsense/SBC/hangup.py
 KAMAILIO_CFG=/usr/local/etc/kamailio/kamailio.cfg
 RCD=/usr/local/etc/rc.d
@@ -57,10 +60,13 @@ sbc_start()
     SBC_SETUP_DONE=1
     export SBC_SETUP_DONE
 
+    # setup.sh marks the files it set up with *_sbc="YES"; on an HA pair the
+    # *_enable lines stay NO so rc leaves the services off at boot, hence
+    # onestart below (ADR-SBC-0023).
     # shellcheck source=/dev/null
     . /etc/rc.conf.d/kamailio
-    if [ "${kamailio_enable:-NO}" != "YES" ]; then
-        echo "os-sbc: disabled; nothing to start"
+    if [ "${kamailio_sbc:-NO}" != "YES" ]; then
+        echo "os-sbc: disabled, or CARP backup; nothing to start"
         return 0
     fi
 
@@ -75,25 +81,29 @@ sbc_start()
         return 1
     fi
 
-    "${RCD}/rtpproxy" start || return 1
+    "${RCD}/rtpproxy" onestart || return 1
     if carrier_relay; then
-        "${RCD}/rtpproxy_carrier" start || return 1
+        "${RCD}/rtpproxy_carrier" onestart || return 1
     fi
-    "${RCD}/kamailio" start
+    "${RCD}/kamailio" onestart
 }
 
 # Whether setup.sh enabled the carrier media relay (ADR-SBC-0020).
 carrier_relay()
 {
-    grep -qx 'rtpproxy_carrier_enable="YES"' /etc/rc.conf.d/rtpproxy_carrier 2>/dev/null
+    # A file from before #108 has only the enable line (live.py reads both).
+    grep -qxE 'rtpproxy_carrier_(sbc|enable)="YES"' /etc/rc.conf.d/rtpproxy_carrier 2>/dev/null
 }
 
+# Stop everything. "nohangup" skips ending the calls: on a CARP backup the
+# VIPs have moved to the other node, so BYEs from here would go out from
+# addresses this node no longer holds (ADR-SBC-0023 point 5).
 sbc_stop()
 {
     # End every call cleanly first, so a restart doesn't leave the phone, the
     # PBX and the carrier in a silent call (DES-SBC-0001 section 2.2, #120).
     # It waits at most about 2 seconds and never stops the stop.
-    if "${RCD}/kamailio" onestatus > /dev/null 2>&1; then
+    if [ "${1:-}" != "nohangup" ] && "${RCD}/kamailio" onestatus > /dev/null 2>&1; then
         "${HANGUP}" > /dev/null 2>&1 || true
     fi
     "${RCD}/kamailio" onestop 2>/dev/null
@@ -118,7 +128,70 @@ sbc_status()
     fi
 }
 
+# Whether any of the SBC's daemons is running.
+sbc_any_running()
+{
+    for svc in kamailio rtpproxy rtpproxy_carrier; do
+        if "${RCD}/${svc}" onestatus > /dev/null 2>&1; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+load_conf()
+{
+    SBC_ENABLED=0
+    SBC_CARP=""
+    if [ -r "${CONF}" ]; then
+        # shellcheck source=/dev/null
+        . "${CONF}"
+    fi
+}
+
+# A CARP event for VIP $1 (the hook, rc.syshook.d/carp/50-sbc), or none at
+# the end of boot (rc.syshook.d/start/50-sbc). The event's own state is not
+# used: events come one per VIP and can arrive out of order, so this looks
+# at the state of all the SBC's VIPs now, and starts or stops to match
+# (DES-SBC-0005 section 3). Idempotent; the caller holds CARP_LOCK.
+sbc_carp()
+{
+    load_conf
+    if [ -z "${SBC_CARP}" ] || [ "${SBC_ENABLED}" != "1" ]; then
+        return 0
+    fi
+    if [ -n "${1:-}" ] && ! carp_ours "${1}"; then
+        return 0
+    fi
+    if carp_master; then
+        if "${RCD}/kamailio" onestatus > /dev/null 2>&1; then
+            return 0
+        fi
+        # A sync from the master may have changed the settings without
+        # rendering them here; render before starting on them.
+        /usr/local/sbin/configctl template reload OPNsense/SBC > /dev/null 2>&1 ||
+            say warning "could not render the SBC's files; starting on the ones on disk"
+        say notice "CARP master for ${SBC_CARP}; starting the SBC here"
+        sbc_start
+    elif sbc_any_running; then
+        say warning "no longer CARP master (${CARP_NOT_MASTER}); stopping the SBC here, calls up on it are lost"
+        sbc_stop nohangup
+    fi
+}
+
 case "${1:-}" in
+carp)
+    # One CARP change at a time: several VIPs change together on failover.
+    # shellcheck source=carp.sh
+    . "${CARP_SH}"
+    shift
+    if [ "${SBC_CARP_LOCKED:-}" != "1" ]; then
+        SBC_CARP_LOCKED=1
+        export SBC_CARP_LOCKED
+        exec lockf -k -t 120 "${CARP_LOCK}" "$0" carp "$@"
+    fi
+    sbc_carp "${1:-}"
+    ;;
 start)
     sbc_start
     ;;
@@ -133,7 +206,7 @@ status)
     sbc_status
     ;;
 *)
-    echo "usage: $0 start|stop|restart|reload|status" >&2
+    echo "usage: $0 start|stop|restart|reload|status|carp [<vhid>@<device>]" >&2
     exit 1
     ;;
 esac

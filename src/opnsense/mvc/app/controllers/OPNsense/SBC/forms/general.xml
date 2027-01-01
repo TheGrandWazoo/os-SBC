@@ -29,6 +29,20 @@
         <help>Only when this firewall sits behind another router (double NAT): that router's public IPv4 address, which SIP and SDP then carry. Leave empty otherwise.</help>
     </field>
     <field>
+        <id>sbc.general.external_address</id>
+        <label>External address</label>
+        <type>dropdown</type>
+        <advanced>true</advanced>
+        <help>On an HA pair: the WAN CARP VIP that phones and carriers reach the SBC on, which makes the SBC run only on the CARP master. Leave empty on a single firewall to use the external interface's own address.</help>
+    </field>
+    <field>
+        <id>sbc.general.lan_address</id>
+        <label>LAN address</label>
+        <type>dropdown</type>
+        <advanced>true</advanced>
+        <help>On an HA pair: the LAN CARP VIP that the PBX reaches the SBC on. Leave empty on a single firewall to use the internal interface's own address.</help>
+    </field>
+    <field>
         <id>sbc.general.sip_port</id>
         <label>SIP port</label>
         <type>text</type>
