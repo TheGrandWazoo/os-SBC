@@ -144,8 +144,8 @@ PBX already use become CARP VIPs, and each node gets its own:
 pfsync runs over lab-LAN and the XMLRPC sync over management: the
 production gateway on the management VLAN is itself a CARP pair (VHID 3),
 so the lab keeps its CARP and pfsync off that VLAN, with VHIDs of its own.
-Built 2027-01-01 with `deploy/lab/terraform/ha.tf`; how, and the two clone
-gotchas (ARP for the old addresses, a copied hostid), in
+Built 2027-01-01 with `deploy/lab/terraform/ha.tf`; how, and the two surprises
+(ARP for the old addresses, a master stuck at demotion 240), in
 `deploy/lab/README.md`, *HA pair*.
 
 ## Lab results (2027-01-02, os-sbc 1.0.0_294)
@@ -156,8 +156,9 @@ gotchas (ARP for the old addresses, a copied hostid), in
 2. **Boot.** A rebooted master comes up INIT, then BACKUP: rc left the SBC
    off, and the CARP hooks and the end-of-boot hook each found it backup and
    did nothing. Once pfsync's bulk update was done it preempted and the SBC
-   moved back; it never ran on both. (It first stayed demoted at 240 because
-   the clone had the master's hostid; see the lab README.)
+   moved back; it never ran on both. (On the first try it stayed demoted at
+   240 after boot, cause unknown, until the backup was rebooted; the rerun
+   passed. See the lab README.)
 3. **Sync.** "Synchronize and reconfigure all" put the settings and the VIPs
    (skew 100) on the backup, whose `setup.sh` logged "CARP backup here
    (201@vtnet0 BACKUP) ..." and stayed stopped.

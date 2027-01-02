@@ -207,7 +207,7 @@ Shut 9200 down for the clone: a running VM clones only crash-consistent.
   **SBC (os-sbc)** ticked. The VIPs are made on 9200 only; the sync adds 100
   to their skew on 9203.
 
-**A clone copies things that must be unique.** Both bit the first build:
+**Two surprises in the first build:**
 
 1. **ARP for the old addresses.** After the clone's addresses were changed
    on its console with its cards unplugged, the *first* link-up of each card
@@ -219,13 +219,18 @@ Shut 9200 down for the clone: a running VM clones only crash-consistent.
    `02:4b:53:a8:ca:01` and `…:33:64:01`, the CARP MACs `00:00:5e:00:01:c9` to
    `…:cb`). `ip neigh flush dev eth1` clears a wrong entry; on 9200,
    `arp -d 192.168.70.1` and a ping make the gateway learn .40 again.
-2. **The hostid.** Proxmox gives the clone a new SMBIOS UUID, but FreeBSD
-   keeps the copied `/etc/hostid`. With one hostid on both, pfsync's bulk
-   update never finished on a rebooted master: its CARP demotion stayed at
-   240 ("CARP has detected a problem with this unit and has been demoted to
-   BACKUP status") and it never took master back. Run `service hostid reset`
-   on the clone and reboot it **before** it joins CARP. A node already stuck:
-   `sysctl net.inet.carp.demotion=-240`.
+2. **A rebooted master stuck at demotion 240.** The first reboot test left
+   9200's CARP demotion at 240 (`pfsync bulk start`, never `bulk done`:
+   "CARP has detected a problem with this unit and has been demoted to
+   BACKUP status"), so it never took master back. Rebooting the backup
+   (9203) and `sysctl net.inet.carp.demotion=-240` on 9200 cleared it, and
+   the rerun passed. The cause is not known. It is not the clone's copied
+   `/etc/hostid`, which was reset at the same time: pfsync identifies a node
+   by pf's own hostid, random at each boot (`pfctl -si -v | grep Hostid`),
+   and that already differed. A clone should still get its own FreeBSD
+   hostid before it joins: `service hostid reset`, then reboot. If it
+   happens again, check pfsync's counters (`netstat -s -p pfsync`) on both
+   before rebooting anything.
 
 The nano image keeps `/var/log` in memory: a firewall's logs are gone after
 a reboot. After midnight `/var/log/sbc/latest.log` can still point at the
