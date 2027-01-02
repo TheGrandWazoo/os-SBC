@@ -75,6 +75,9 @@ several milestones gets an `epic` issue.
 - Spike: symmetric latching for phones, restricted by a pf table of registered addresses (#86)
 - Call state replication across HA peers (Kamailio `dmq` + dialog sync)
 - HA: demote CARP when Kamailio dies on the master, so an SBC fault fails over too, not only a firewall fault (ADR-SBC-0023, alternatives)
+- HA: shorten the SBC start on a new master, about 2 s after the CARP move in the lab (lock, template render, `kamailio -c`); a call that starts in that gap can go unanswered (DES-SBC-0005 lab results)
+- Lab: automate the HA clone's own FreeBSD hostid in `deploy/lab/terraform/ha.tf` for the next rebuild. Before the clone, remove the source's `/etc/hostid` and shut it down (a `terraform_data` with a local-exec over SSH plus the Proxmox API); each VM then builds its hostid from its own SMBIOS UUID at boot. Today it is a manual `service hostid reset` (lab README, HA pair). Hygiene only: it was not the stuck demotion's cause (#108 lab)
+- Log page after midnight: on the lab, `/var/log/sbc/latest.log` still pointed at the previous day's file while the day's lines went to `sbc_<date>.log`. Check whether Services > SBC > Log shows them, and whether it is OPNsense's behaviour (#108 lab)
 - Restrict the relay range to active peers with a pf table (ADR-SBC-0003 follow-up)
 - Media port range per trunk: one rtpproxy per range, chosen with Kamailio's rtpproxy sets (`set_rtpproxy_set()`), firewall rule per range; for carriers that send media only to fixed ports, or to open a range to one carrier's media networks only (question from Kevin, 2026-12-22; candidate for a paid edition, which needs an open-core decision first: the plugin is BSD-2)
 - CDRs (Kamailio `acc`), CSV/syslog export
