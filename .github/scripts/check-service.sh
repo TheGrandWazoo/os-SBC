@@ -365,8 +365,9 @@ out = json.loads(sys.argv[1])
 assert out["status"] == "ok", out
 (trunk,) = out["trunks"]
 # 8 calls let through and 19 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
+# The stand-in carrier answers the trunk-health pings, so the trunk is up (#188).
 assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, "last_hour": 8,
-                 "hourly_limit": 8, "refused_last_hour": 19}, trunk
+                 "hourly_limit": 8, "refused_last_hour": 19, "health": "up"}, trunk
 assert out["outbound_block"] is False, out
 CHECK
 echo ">>> Per-source call limit (S-4 in CI; #106, DES-SBC-0004 section 11)"
