@@ -80,6 +80,17 @@ Monit can email and remote syslog can forward
 The live calls page shows each trunk's calls against its limits, and the
 busiest remote-phone addresses against theirs.
 
+**Trunk health** (from 1.0.0, #188): the SBC pings each UDP and TCP trunk
+with OPTIONS, every 30 seconds by default, and logs `os-sbc ALERT
+trunk-down` when one stops answering and `trunk-up` when it answers again.
+The live calls page shows each trunk as Up, Down or Not probed. Calls still
+go to a trunk that is down. A carrier that ignores OPTIONS shows Down: turn
+**Probe** off for that trunk. TLS trunks are not pinged. As an option, the
+PBX's qualify of its trunk can follow trunk health, so the PBX sees when
+every carrier is down; that also stops its emergency calls while they are,
+so it is off by default
+([ADR-SBC-0024](docs/adr/ADR-SBC-0024-trunk-health-with-dispatcher-pings.md)).
+
 **Upgrading:** from 1.0.0-beta.1 on, the SBC restarts itself after an
 upgrade as soon as no calls are up, so the new version takes effect
 without dropping a call. Until then, Services > SBC shows "restart

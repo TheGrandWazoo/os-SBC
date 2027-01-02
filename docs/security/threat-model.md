@@ -223,6 +223,15 @@ threats:
     tests: [I-PBX-2, I-PBX-3, T-CFG-4]
     residual: medium
     note: "Added with #181. Before ADR-SBC-0022 the same mistake was possible with the trunk port. The PBX's own configuration is outside the SBC's control: we document and check what we can."
+  - id: THR-SBC-0034
+    boundary: B1
+    stride: [S, D]
+    title: "Trunk health is wrong on purpose or by accident: an attacker blocks or spoofs the replies to the SBC's OPTIONS pings, or a carrier ignores OPTIONS, so a working trunk looks down (alerts, and with qualify gating on the PBX stops every outbound call, emergency calls included) or a dead one looks up"
+    mitigation: "The state never changes call routing: a call goes to its trunk whatever the state (ADR-SBC-0024 point 9). Qualify gating is off by default, its help and RB-SBC-0004 warn that it stops emergency calls, and it has no effect while any trunk isn't probed. A spoofed reply has to match the ping's transaction (branch, Call-ID, From tag), which only the carrier's path sees. Kamailio's own 408 and 477 never count as replies. Probe can be turned off per trunk. The pings carry only the SBC's public identity (ADR-SBC-0018)."
+    requirements: [FR-SBC-TRK-0004]
+    tests: [T-TRK-1, I-TRK-8, I-TRK-9]
+    residual: low
+    note: "Added with #188. Someone who can drop the SBC's traffic to every carrier can stop the calls themselves anyway; gating only lets the PBX find out."
 
   - id: THR-SBC-0026
     boundary: B3

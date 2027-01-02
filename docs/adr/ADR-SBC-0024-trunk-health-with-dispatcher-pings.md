@@ -2,7 +2,7 @@
 id: ADR-SBC-0024
 title: "Ping each carrier trunk with dispatcher, alert on a state change, and gate the PBX's qualify only when asked"
 kind: adr
-status: proposed
+status: accepted
 date: 2027-01-02
 deciders: [Kevin Adams]
 supersedes: []
@@ -55,7 +55,7 @@ Forces on the decision:
 keep its state. Alert when the state changes, show it in the live view, and
 let the PBX's qualify follow it only when the admin turns that on.** Kevin
 chose points 2, 7 and 8 on 2027-01-02. The rest follows #188 as he decided
-it with #187 on 2026-12-31.
+it with #187 on 2026-12-31. He accepted the whole ADR on 2027-01-02.
 
 1. **The list.** The template renders a `dispatcher` list file, with no
    database. Each enabled trunk whose Probe switch is on is one destination
@@ -80,7 +80,12 @@ it with #187 on 2026-12-31.
    `dispatcher`'s documentation doesn't say whether a script can set them
    for a ping. If CI shows that it can't, a TLS trunk isn't probed, shows
    "not probed" and logs one line at start saying why. A ping with a weaker
-   check than the calls is never sent.
+   check than the calls is never sent. **Result (2027-01-02, Kamailio
+   6.0.1, local run):** it can't. `event_route[tm:local-request]` runs for
+   the pings, but `$xavp(tls)` set there changed nothing: no SNI was sent,
+   while the same settings on a relayed request sent it. So TLS trunks are
+   never probed (DES-SBC-0001 section 4.8). Probing them is in the ROADMAP
+   parking lot.
 5. **A Probe switch on each trunk, on by default.** A trunk that isn't
    probed isn't in the list, always counts as up, and shows "not probed".
    This is for carriers that ignore or rate-limit OPTIONS.
@@ -164,8 +169,8 @@ it with #187 on 2026-12-31.
   RB-SBC-0004, troubleshooting, the test plan, the threat model (outbound
   pings) and the ROADMAP. Also a new requirement, FR-SBC-TRK-0004, in
   PRD-SBC-0001.
-- Later work: failover (`ds_select_dst`) and marking a trunk down from
-  failed calls (`ds_mark_dst`).
+- Later work: failover (`ds_select_dst`), marking a trunk down from
+  failed calls (`ds_mark_dst`), and probing TLS trunks.
 
 ## References
 

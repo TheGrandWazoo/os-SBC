@@ -81,6 +81,22 @@ every restart clear all bans.
 | **PBX phone port** *(advanced)* | The PBX's SIP port for phones (5060). Remote phones' registrations and calls arrive there. |
 | **Carrier LAN address** | Required when a trunk is enabled. A second IPv4 address on the internal interface, chosen from the virtual IPs: add it first under **Interfaces > Virtual IPs** as an IP alias, or on an HA pair as a CARP VIP on both nodes with the same VHID group and failover as the LAN VIP (RB-SBC-0002). Carrier calls reach the PBX from it, so the PBX tells them from phone calls by address. On the PBX, identify the carrier trunk by this address alone and send outbound carrier calls to it; never identify a phone by it (RB-SBC-0004 step 1). The page won't save an enabled trunk without it, and the SBC won't start if the address is not on the internal interface. An install upgraded from the old *PBX trunk port* keeps serving phones but refuses carrier calls until it is set (ADR-SBC-0022). |
 
+**Trunk health**
+
+The SBC sends OPTIONS to every UDP and TCP trunk with **Probe** on, and
+logs an `os-sbc ALERT trunk-down` line when one stops answering and
+`trunk-up` when it answers again (RB-SBC-0005 sends them by email). Live >
+Trunks shows each trunk as Up, Down or Not probed. Calls still go to a
+trunk that is down: the SBC only reports the state.
+
+| Setting | What it does |
+|---|---|
+| **PBX qualify follows trunk health** | Off by default: the SBC answers the PBX's qualify OPTIONS itself, so the PBX's trunk always shows available. On, the SBC answers them only while at least one trunk answers its pings, so the PBX marks its carrier trunk unavailable when every carrier is down. It has no effect while any enabled trunk isn't probed (Probe off, or TLS). **Warning:** while every trunk is down, the PBX then refuses every outbound call, emergency calls included, even ones the carrier might still have taken. |
+| **Qualify answer while every trunk is down** *(advanced)* | No answer (the default) works with every PBX: Asterisk counts any reply, even 503, as reachable. 503 Service Unavailable is for a PBX that treats it as unavailable. |
+| **Ping interval (seconds)** *(advanced)* | How often each trunk is pinged, 30 s by default. |
+| **Missed pings before down** *(advanced)* | Pings in a row that get no answer, a timeout or a 5xx before the trunk is down, 3 by default. A UDP ping counts as missed about 32 s after it is sent, so with the defaults a dead carrier is reported after about 90 to 120 s. |
+| **Replies before up** *(advanced)* | Answered pings before a trunk that is down is up again, 1 by default. |
+
 **Media relay** *(advanced)*
 
 | Setting | What it does |
@@ -98,6 +114,7 @@ enabled is kept but takes no calls.
 | **Description** | A name for the trunk, such as the carrier's name. Alerts and the live page use it. |
 | **Address**, **Port** | The carrier's SIP server, an IPv4 address or a hostname, and its port. An empty port means 5060, or 5061 for TLS. The PBX's outbound calls for this trunk go here. Outbound calls the PBX addresses to the SBC itself go to the first enabled trunk. For TLS, give the hostname the carrier's certificate is issued for: the SBC checks the certificate against it. |
 | **Transport** | UDP (the default), TCP or TLS: how the SBC sends this carrier the PBX's calls. TLS needs **Enable TLS** on in General. Calls from the carrier are recognised by their source address whatever transport they use. |
+| **Probe** | On by default: the SBC pings the carrier with OPTIONS to see that it is up (General > Trunk health). Any reply counts, a 403 or 404 included, except a timeout and a 5xx. Turn it off for a carrier that ignores or limits OPTIONS; the trunk then shows Not probed and always counts as up. TLS trunks are never pinged: the ping couldn't check the carrier's certificate the way calls do. |
 | **Check certificate** *(advanced, TLS only)* | On by default: the carrier's certificate must come from a trusted CA and match the trunk's address, or the call fails. **Warning:** turn it off only for a lab or a carrier that gives you no usable certificate; anyone in the path could then pose as the carrier. |
 | **Inbound networks** | The addresses or networks the carrier's calls come from, such as 203.0.113.0/24. Calls from them are carrier calls; everything else is treated as a phone. Required when the address is a hostname (the SBC never trusts DNS for this). Otherwise the address itself is used. Carriers often send from addresses other than the one you dial: add their published signalling ranges. |
 | **Media networks** *(advanced)* | Leave empty unless the carrier sends call audio from servers its SDP doesn't name, which shows as calls with no inbound audio from that carrier. List every network it sends audio from, as narrow as the carrier documents; wider than /16 is refused. This trunk's calls then use the carrier media range, which only these networks can reach, and the relay follows the first audio it gets from them. A host inside these networks could take a call's audio, so never list a cloud provider's whole block. |
@@ -251,6 +268,19 @@ it, and leave maintenance mode afterwards.
   outside the media networks is blocked by design: add that network if the
   carrier documents it.
 
+- **A trunk shows Down on Live > Trunks, but calls to it work:** the
+  carrier doesn't answer OPTIONS, or answers them with a 5xx. Turn
+  **Probe** off for that trunk; it then shows Not probed. If the PBX's
+  qualify follows trunk health, do it soon: once every trunk is down, the
+  PBX stops sending calls.
+- **A trunk shows Not probed although Probe is on:** it is a TLS trunk
+  (those are never pinged, and the log says so at start), or its hostname
+  didn't resolve when the SBC started (the log has a `dispatcher` line
+  `could not resolve`). Restart the SBC once DNS works.
+- **The PBX marks its carrier trunk unavailable:** with **PBX qualify
+  follows trunk health** on, every trunk stopped answering the SBC's pings;
+  look for `os-sbc ALERT trunk-down` lines in the log. Turn the setting off
+  to let the PBX try its calls anyway.
 - **TLS phones or trunks fail after turning TLS on:** look in the log for
   a line starting `os-sbc: TLS`. It says whether the certificate was
   refused (TLS is then off), or a trunk was refused. A trunk with

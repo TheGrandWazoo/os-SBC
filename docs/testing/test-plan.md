@@ -218,6 +218,34 @@ is the lab: VM 9200 and its clone 9203 (DES-SBC-0005 section 7).
    preempts, the SBC runs on it again and not on both.
 4. Time the failover: CARP move to the first answered INVITE.
 
+**Trunk health** (#188, ADR-SBC-0024, DES-SBC-0001 section 4.8; T-TRK-1,
+T-MON-4, I-TRK-8, I-TRK-9): `tests/test_trunk_health.py` keeps the
+template's decisions: the reply codes never count a 408, 477 or 5xx, the
+pings leave from the named WAN listeners with the public From, TLS trunks
+are never listed, alerts read the trunk from `$ru`, and only the PBX's
+qualify reads the state. `check-templates.sh` renders the list for every
+fixture (health, enabled, tls, disabled, hostile-trunks) and runs
+`kamailio -c` on the health fixture. `check-service.sh` (I-TRK-8) pings a
+UDP and a TCP stand-in trunk, checks what the carrier gets, stops the
+carrier until both trunks are down (alerts, the PBX's qualify unanswered),
+and starts it again until both are up. The 503 qualify mode is checked in
+the template only. Locally (Kamailio 6.0.1 on Linux, 2027-01-02), before
+CI: 403 and 604 keep a trunk up; a timeout, a refused TCP connection and
+a 503 bring it down; both trunks alert down and up; the qualify goes
+unanswered while both are down; TLS pings send no SNI, so TLS trunks
+stay unprobed. In the lab, not run from WSL (I-TRK-9):
+
+1. After the upgrade, Live > Trunks shows the lab carrier trunk. The
+   carrier simulator ignores OPTIONS, so it goes Down after about two
+   minutes with an `os-sbc ALERT trunk-down` line. Turn Probe off: it shows
+   Not probed.
+2. The Flowroute trunk, probed: Up, and its OPTIONS replies are seen in a
+   capture on the WAN.
+3. With Probe on for the simulator trunk, once it answers OPTIONS (or with
+   the Flowroute trunk alone) and **PBX qualify follows trunk health** on:
+   stop the carrier; the FreePBX trunk's contact goes `Unavail`
+   (`pjsip show contacts`); start it; `Avail` again.
+
 **Settings page** (T-UI-1, I-UI-1, #153): `tests/test_settings_forms.py`
 checks the form layout, and `tests/test_live.py` the Trunks menu entry
 against both ACLs, using a port of OPNsense core's `ACL::urlMatch()`. The
@@ -496,6 +524,10 @@ tests:
   - {id: T-MON-1, level: template, proves: [FR-SBC-MON-0001, FR-SBC-MON-0002], title: "live-view helper parses recorded dlg.list and stats replies"}
   - {id: T-MON-2, level: template, proves: [FR-SBC-MON-0001, NFR-SBC-0007], title: "live-view helper: hostile From/To values come out trimmed and printable, at most 500 calls; only allow-listed RPC methods can be sent (threats THR-SBC-0018, THR-SBC-0027)"}
   - {id: T-MON-3, level: template, proves: [FR-SBC-SEC-0010], title: "the read-only ACL in ACL.xml matches only the live page and its API"}
+  - {id: T-MON-4, level: template, proves: [FR-SBC-TRK-0004, NFR-SBC-0007], title: "live-view helper: each trunk's health from a recorded dispatcher.list (up for A and T flags, down for I and D, not probed when absent or when dispatcher isn't loaded); odd replies give nothing and a hostile duid comes out trimmed; dispatcher.list is sent with no parameters and no other dispatcher command (#188)",
+     pass_when: "tests/test_live.py passes"}
+  - {id: T-TRK-1, level: template, proves: [FR-SBC-TRK-0004], title: "trunk health in the templates (#188, ADR-SBC-0024): the list file holds enabled UDP and TCP trunks with Probe on, checked values only, never TLS; dispatcher loads only with a listed trunk and a PBX; reply codes never count 408, 477, 478 or 5xx; pings from the named WAN listeners with From sip:os-sbc@SBC_EXT_ADV; timing from the settings; alerts per trunk from $ru; qualify gating only when asked and every trunk is probed; no call route reads the state",
+     pass_when: "tests/test_trunk_health.py and the trunk health block of check-templates.sh pass; kamailio -c on the health fixture"}
   - {id: T-UI-1, level: template, proves: [FR-SBC-SVC-0001, FR-SBC-SEC-0010], title: "settings page layout (#153): every setting on exactly one of the General, Security and Dialling forms; the agreed fields advanced, emergency and firewall-rule settings never; help at most two sentences without ADR references; Enable everywhere; the Trunks menu entry passes the settings ACL and not the read-only one (core's urlMatch)"}
   - {id: T-FRAUD-1, level: template, proves: [FR-SBC-SEC-0012], title: "dialled-number table: separators removed, non-numbers and tel: refused, emergency exact match plus the NANP 1 and +1 forms (#150), NANP classes and per-trunk prefixes give the expected verdict (threat THR-SBC-0029)"}
   - {id: T-FRAUD-2, level: template, proves: [FR-SBC-SEC-0011, FR-SBC-SEC-0012], title: "limits and policy files render per trunk; hostile prefixes and limits cannot reach the config (threat THR-SBC-0015)"}
@@ -552,6 +584,10 @@ tests:
      pass_when: "two-way audio after answer; audio follows the carrier's re-INVITE; no one-way audio at any step. without media networks the relay drops RTP from another host (RES-SBC-0004 F-4) and only the re-INVITE half passes; with the trunk's media networks set (ADR-SBC-0020) the whole case passes (lab passed 2026-12-28 on os-sbc 1.0.0_248, media networks 198.51.100.12/30, RES-SBC-0004 F-13, #107)"}
   - {id: I-TRK-7, level: integration, proves: [FR-SBC-TRK-0002], title: "a call to a TCP or TLS trunk right after the SBC restarts (#172)",
      pass_when: "the SBC closed its connection to the carrier when it stopped, so the TIME_WAIT is on its side; the PBX's next call to that trunk is placed at once, without waiting the 60 s TIME_WAIT: with tcp_reuse_port off the new connection takes a random port (ADR-SBC-0022, #181). Before that fix Kamailio answered 477 for those 60 s. Relay sessions back to 0 afterwards. CI part in check-service.sh (TCP trunk, msl_local raised to 30 s), expecting the call to connect"}
+  - {id: I-TRK-8, level: integration, proves: [FR-SBC-TRK-0004], title: "trunk health in CI (#188): a UDP and a TCP stand-in trunk are pinged from the WAN socket with the public From and User-Agent and no LAN address; stopping the carrier brings both down, with an ALERT each, and the PBX's qualify goes unanswered; starting it brings both up, with an ALERT each, and the qualify gets 200",
+     pass_when: "the trunk health phase of check-service.sh passes (FreeBSD)"}
+  - {id: I-TRK-9, level: integration, proves: [FR-SBC-TRK-0004], title: "trunk health in the lab (#188): a trunk to a carrier that ignores OPTIONS goes down with an alert and shows Not probed with Probe off; the Flowroute trunk shows Up; with qualify gating on, the FreePBX trunk's contact goes Unavail while the carriers are down and Avail after",
+     pass_when: "each step of the trunk health lab list in this plan, on a build with #188"}
   - {id: I-PBX-1, level: integration, proves: [FR-SBC-PBX-0002], title: "a request to the PBX over 1300 bytes goes over TCP: a phone's from the LAN address, a carrier's from the carrier LAN address (#152, ADR-SBC-0022)",
      pass_when: "the PBX gets each padded INVITE and REGISTER over TCP from the right address, any port; unpadded ones still over UDP; an answered padded call's ACK and BYE reach the PBX over TCP and the BYE gets 200; right after a restart a padded carrier call connects, no 477 (#172). CI and lab passed 2026-12-28 with the trunk port (#152); the carrier LAN address version in CI with #181 and in the lab on 2026-12-31 (1.0.0_281, FreePBX GUI trunk, 1500-byte carrier INVITE over TCP from 192.168.202.2 within a second of `sbc restart`, re-INVITE, no 477)"}
   - {id: I-PBX-2, level: integration, proves: [FR-SBC-PBX-0001], title: "a call from the PBX to a remote phone that arrives on the carrier LAN address is refused (ADR-SBC-0022 point 5, #181)",

@@ -87,7 +87,14 @@ default sends none (lab, #181, RES-SBC-0014 F-7).
 The trunk's qualify (Qualify Frequency, 60 seconds by default) can stay
 on. The SBC answers the PBX's OPTIONS itself, so the trunk shows as
 reachable while the SBC is up, whether or not the carrier answers OPTIONS
-(#187, RES-SBC-0014). It does not show whether the carrier is up.
+(#187, RES-SBC-0014). It does not show whether the carrier is up: the
+SBC checks that itself and alerts when a carrier goes down (**Probe** on
+each trunk, #188). To have the PBX's trunk follow the carriers instead,
+turn on **PBX qualify follows trunk health** under General > Trunk health:
+while no trunk answers the SBC's pings, the SBC then doesn't answer the
+PBX's OPTIONS, and Asterisk marks the contact `Unavail`. That stops every
+outbound call, emergency calls included, until a carrier answers again,
+so leave it off unless the PBX has another route to fail over to.
 
 Asterisk (PJSIP) by hand, as in the lab's `pjsip_custom.conf`:
 

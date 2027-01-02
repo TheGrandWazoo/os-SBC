@@ -53,4 +53,4 @@ and what it costs. Copy [`template.md`](template.md) to start a new one.
 | [ADR-SBC-0021](ADR-SBC-0021-sip-over-tls-on-the-wan.md) | Offer SIP over TLS on the WAN, with checked carrier certificates and SRTP-only offers refused | Accepted |
 | [ADR-SBC-0022](ADR-SBC-0022-carrier-lan-address.md) | Tell carrier calls from phone calls by a second LAN address, not a source port | Accepted |
 | [ADR-SBC-0023](ADR-SBC-0023-ha-run-on-the-carp-master-only.md) | On an HA pair, run the SBC on the CARP master only, on addresses the admin chooses | Accepted |
-| [ADR-SBC-0024](ADR-SBC-0024-trunk-health-with-dispatcher-pings.md) | Ping each carrier trunk with dispatcher, alert on a state change, and gate the PBX's qualify only when asked | Proposed |
+| [ADR-SBC-0024](ADR-SBC-0024-trunk-health-with-dispatcher-pings.md) | Ping each carrier trunk with dispatcher, alert on a state change, and gate the PBX's qualify only when asked | Accepted |

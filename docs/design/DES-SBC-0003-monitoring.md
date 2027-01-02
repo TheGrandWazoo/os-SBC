@@ -107,8 +107,14 @@ shows. Without media networks the key is absent and nothing extra is asked.
 | `stats` | `stats.get_statistics` for the groups `core:`, `dialog:`, `shmem:`, `sl:`, `script:`; `htable.stats`; rtpproxy `I` | Counters and gauges (section 4) |
 | `bans` | `htable.dump ipban` | Banned addresses and when each ban ends |
 
-That is the whole list. `live.py` holds it as a constant, and T-MON-2 checks
-that no other method can be sent.
+That is the whole list, together with the later words: `trunks` also sends
+`htable.dump fraud` and `htable.get sbcctl outbound_block` (DES-SBC-0004
+section 8), and `dispatcher.list`, with no parameters, for each trunk's
+health (#188, DES-SBC-0001 section 4.8); `sources` reads `dlg.list` and
+`htable.dump fraud`. `dispatcher.list` fails when no trunk is probed,
+because `dispatcher` isn't loaded then, and every trunk shows `not probed`.
+`live.py` holds the list as a constant, and T-MON-2 checks that no other
+method can be sent.
 
 ## 3. Live calls (FR-SBC-MON-0001)
 
