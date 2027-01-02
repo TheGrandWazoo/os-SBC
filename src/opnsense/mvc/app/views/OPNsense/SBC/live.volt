@@ -156,24 +156,32 @@
             }
         }
 
+        // Trunk health (ADR-SBC-0024): the helper sends only these three words.
+        const healthText = {
+            'up': "{{ lang._('Up') }}",
+            'down': "{{ lang._('Down') }}",
+            'not probed': "{{ lang._('Not probed') }}"
+        };
+
         function showTrunks(data) {
             window.sbcKillSwitch.show(data && data.status === 'ok' ? data.outbound_block : null,
                 !!(data && data.status === 'ok'));
             const $body = $('#sbc_live_trunks tbody').empty();
             if (!data || data.status !== 'ok') {
-                $body.append($('<tr/>').append(cell(data && data.status ? data.status : "{{ lang._('no answer') }}").attr('colspan', 4)));
+                $body.append($('<tr/>').append(cell(data && data.status ? data.status : "{{ lang._('no answer') }}").attr('colspan', 5)));
                 return;
             }
             (data.trunks || []).forEach(function (t) {
                 $body.append($('<tr/>').append(
                     cell(t.name),
+                    cell(healthText[t.health] || ''),
                     cell(t.outbound_now + ' / ' + t.concurrent_limit),
                     cell(t.last_hour + ' / ' + t.hourly_limit),
                     cell(String(t.refused_last_hour))
                 ));
             });
             if (!(data.trunks || []).length) {
-                $body.append($('<tr/>').append(cell("{{ lang._('No enabled trunks.') }}").attr('colspan', 4)));
+                $body.append($('<tr/>').append(cell("{{ lang._('No enabled trunks.') }}").attr('colspan', 5)));
             }
         }
 
@@ -244,6 +252,7 @@
             <thead>
                 <tr>
                     <th>{{ lang._('Trunk') }}</th>
+                    <th>{{ lang._('Health') }}</th>
                     <th>{{ lang._('Outbound calls now / limit') }}</th>
                     <th>{{ lang._('Calls in the last hour / limit') }}</th>
                     <th>{{ lang._('Refused in the last hour') }}</th>

@@ -51,10 +51,10 @@ done
 grep -qxF 'SBC_ENABLED=0' "${OUT}/disabled/usr/local/etc/sbc/sbc.conf" ||
     fail "disabled sbc.conf is not SBC_ENABLED=0"
 K="${OUT}/enabled/usr/local/etc/kamailio/kamailio.cfg"
-grep -q '^listen=udp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external listener"
+grep -q '^listen=udp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070 name "sbc_wan_udp"$' "${K}" || fail "kamailio.cfg external listener"
 grep -q '^alias=SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg alias for the advertised address"
 grep -q '^listen=udp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal listener"
-grep -q '^listen=tcp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070$' "${K}" || fail "kamailio.cfg external TCP listener"
+grep -q '^listen=tcp:SBC_EXT_IP:5070 advertise SBC_EXT_ADV:5070 name "sbc_wan_tcp"$' "${K}" || fail "kamailio.cfg external TCP listener"
 grep -q '^listen=tcp:SBC_INT_IP:5070$' "${K}" || fail "kamailio.cfg internal TCP listener"
 # The carrier LAN address (ADR-SBC-0022): listeners on it, carrier calls
 # sent from it over UDP and TCP, and no fixed TCP source port (#172).
@@ -332,6 +332,41 @@ if grep -qF '10.0.0.0/8' "${HT}" || grep -qF '198.51.100.0/24' "${HT}" || grep -
     fail "kamailio.cfg includes a trunk or network with a hostile value"
 fi
 
+echo ">>> Trunk health (T-TRK-1, #188, ADR-SBC-0024)"
+# The list holds enabled UDP and TCP trunks with Probe on, and kamailio.cfg
+# loads dispatcher only when it holds one. TLS trunks are never probed.
+HL="${OUT}/health/usr/local/etc/kamailio/kamailio.cfg"
+dslist() { cat "${OUT}/$1/usr/local/etc/kamailio/dispatcher.list"; }
+[ "$(dslist health)" = "1 sip:198.51.100.5:5060 0 0 duid=11111111-2222-3333-4444-555555555555;sockname=sbc_wan_udp
+1 sip:198.51.100.5:5062;transport=tcp 0 0 duid=22222222-3333-4444-5555-666666666666;sockname=sbc_wan_tcp" ] ||
+    fail "health dispatcher.list: $(dslist health)"
+for EXPECT in 'loadmodule "dispatcher.so"' 'modparam("dispatcher", "ds_ping_interval", 5)' \
+    'modparam("dispatcher", "ds_probing_threshold", 2)' 'modparam("dispatcher", "ds_inactive_threshold", 1)' \
+    'modparam("dispatcher", "ds_ping_from", "sip:os-sbc@SBC_EXT_ADV")' 'if (!ds_is_active("1")) {'; do
+    grep -qF "${EXPECT}" "${HL}" || fail "health kamailio.cfg lacks ${EXPECT}"
+done
+grep -qF 'No trunk is answering' "${HL}" && fail "health kamailio.cfg answers 503 although no answer was chosen"
+# The enabled fixture keeps the defaults and no qualify gating.
+[ "$(dslist enabled)" = "1 sip:198.51.100.5:5060 0 0 duid=11111111-2222-3333-4444-555555555555;sockname=sbc_wan_udp" ] ||
+    fail "enabled dispatcher.list: $(dslist enabled)"
+grep -qF 'modparam("dispatcher", "ds_ping_interval", 30)' "${K}" &&
+    grep -qF 'modparam("dispatcher", "ds_probing_threshold", 3)' "${K}" || fail "enabled kamailio.cfg: trunk health defaults"
+grep -qF 'ds_is_active' "${K}" && fail "enabled kamailio.cfg gates the PBX's qualify although it is off"
+# tls: trunk B has Probe off, C and D are TLS, so only A is probed; the two
+# TLS trunks say why at start, and a trunk that isn't probed keeps gating off.
+[ "$(dslist tls)" = "1 sip:198.51.100.5:5060 0 0 duid=11111111-2222-3333-4444-555555555555;sockname=sbc_wan_udp" ] ||
+    fail "tls dispatcher.list: $(dslist tls)"
+[ "$(grep -c "is not probed: a ping can't use the trunk's TLS settings" "${TK}")" -eq 2 ] ||
+    fail "tls kamailio.cfg: TLS trunks not named as not probed"
+# No enabled trunk: an empty list and no dispatcher.
+[ -z "$(dslist disabled | tr -d '[:space:]')" ] || fail "disabled dispatcher.list is not empty: $(dslist disabled)"
+if grep -qF 'loadmodule "dispatcher.so"' "${OUT}/disabled/usr/local/etc/kamailio/kamailio.cfg"; then
+    fail "disabled kamailio.cfg loads dispatcher with nothing to probe"
+fi
+# Hostile trunks: only the one valid trunk, its hostile UUID replaced.
+[ "$(dslist hostile-trunks)" = "1 sip:198.51.100.7:5060 0 0 duid=trunk-001;sockname=sbc_wan_udp" ] ||
+    fail "hostile-trunks dispatcher.list: $(dslist hostile-trunks)"
+
 echo ">>> kamailio -c on the rendered configuration"
 # Two local addresses stand in for the external and internal interfaces.
 ifconfig lo0 alias 127.0.0.2/32 2>/dev/null || true
@@ -345,7 +380,7 @@ cat > /usr/local/etc/kamailio/sbc-local.cfg <<LOCAL
 LOCAL
 # The tls fixture is checked here with SBC_TLS undefined (no certificate);
 # check-service.sh runs it with TLS on.
-for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}" "${TK}" "${NC}"; do
+for CFG in "${K}" "${HG}" "${HT}" "${SO}" "${EO}" "${MN}" "${TK}" "${NC}" "${HL}"; do
     echo "--- kamailio -c ${CFG}"
     kamailio -c -f "${CFG}"
 done

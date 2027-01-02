@@ -73,6 +73,8 @@
           <address>198.51.100.6</address>
           <port/>
           <transport>tcp</transport>
+          <!-- #188: not probed; TLS trunks never are. -->
+          <probe>0</probe>
         </trunk>
         <trunk uuid="33333333-4444-5555-6666-777777777777">
           <enabled>1</enabled>

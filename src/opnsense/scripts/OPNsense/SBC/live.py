@@ -74,6 +74,8 @@ ALLOWED = {
     ("htable.dump", ("ipban",)),
     ("htable.dump", ("fraud",)),
     ("htable.get", ("sbcctl", "outbound_block")),
+    # Trunk health (ADR-SBC-0024 point 10): each probed trunk's state.
+    ("dispatcher.list", ()),
 }
 RTPPROXY_ALLOWED = {"I"}
 
@@ -491,9 +493,46 @@ def parse_block(result: object) -> bool | None:
     return int(value) == 1
 
 
+# dispatcher.list FLAGS, first letter (Kamailio dispatcher): Active and
+# Trying (it missed a ping, not yet enough to be down) are up; Inactive and
+# Disabled are down.
+HEALTH_STATES = {"A": "up", "T": "up", "I": "down", "D": "down"}
+
+
+def parse_health(result: object) -> dict[str, str]:
+    """dispatcher.list -> "up" or "down" by trunk UUID (the list's duid).
+
+    Walks the reply for destinations rather than trusting its exact shape,
+    a few levels deep only. A trunk that isn't in the list isn't probed.
+    """
+    health: dict[str, str] = {}
+
+    def walk(node: object, depth: int) -> None:
+        if depth > 8 or len(health) >= MAX_TRUNKS:
+            return
+        if isinstance(node, dict):
+            attrs = node.get("ATTRS")
+            flags = node.get("FLAGS")
+            if isinstance(attrs, dict) and isinstance(flags, str) and flags[:1] in HEALTH_STATES:
+                uuid = clean(attrs.get("DUID"))
+                if uuid:
+                    health[uuid] = HEALTH_STATES[flags[:1]]
+                return
+            for value in node.values():
+                walk(value, depth + 1)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value, depth + 1)
+
+    walk(result, 0)
+    return health
+
+
 def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int,
-                 block: object = None) -> dict:
-    """The live page's Trunks table (DES-SBC-0004 section 8)."""
+                 block: object = None, health: dict[str, str] | None = None) -> dict:
+    """The live page's Trunks table (DES-SBC-0004 section 8), with each
+    trunk's health: up, down, or not probed (ADR-SBC-0024 point 10)."""
+    health = health or {}
     up = outbound_now(dialogs)
     hour = last_hour(fraud, now)
     rows = []
@@ -506,6 +545,7 @@ def build_trunks(trunks: list[dict], dialogs: object, fraud: object, now: int,
             "last_hour": hour.get(("out", uuid), 0),
             "hourly_limit": trunk["hourly_limit"],
             "refused_last_hour": hour.get(("ref", uuid), 0),
+            "health": health.get(uuid, "not probed"),
         })
     # The kill switch as Kamailio holds it, for the page's banner (section 6).
     return {"status": "ok", "outbound_block": parse_block(block), "trunks": rows}
@@ -563,7 +603,11 @@ def trunks(config: str) -> dict:
         block = rpc("htable.get", ("sbcctl", "outbound_block"))
     except Unavailable:
         block = None  # a Kamailio from before the kill switch
-    return build_trunks(settings_, dialogs, fraud, int(time.time()), block)
+    try:
+        health = parse_health(rpc("dispatcher.list"))
+    except Unavailable:
+        health = {}  # dispatcher isn't loaded: no trunk is probed
+    return build_trunks(settings_, dialogs, fraud, int(time.time()), block, health)
 
 
 def sources(config: str) -> dict:

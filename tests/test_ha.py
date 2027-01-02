@@ -314,7 +314,9 @@ def test_settings_sync_with_the_sbc_services():
 
 def test_model_has_the_addresses_and_checks_them():
     xml = (MODEL / "SBC.xml").read_text()
-    assert "<version>1.13.0</version>" in xml
+    # 1.13.0 added them (#108); later versions keep them.
+    version = re.search(r"<version>([0-9.]+)</version>", xml).group(1)
+    assert tuple(map(int, version.split("."))) >= (1, 13, 0)
     for field in ("external_address", "lan_address"):
         assert re.search(rf'<{field} type="VirtualIPField">\s*<type>ipalias,carp</type>', xml), field
     assert (MODEL / "Migrations/M1_13_0.php").exists()

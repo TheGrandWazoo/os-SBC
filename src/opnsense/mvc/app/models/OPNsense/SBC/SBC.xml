@@ -1,6 +1,6 @@
 <model>
     <mount>//OPNsense/SBC</mount>
-    <version>1.13.0</version>
+    <version>1.14.0</version>
     <description>Session Border Controller (Kamailio and rtpproxy)</description>
     <items>
         <general>
@@ -111,6 +111,46 @@
                 <Default>0</Default>
                 <Required>Y</Required>
             </outbound_block>
+            <!-- Trunk health (FR-SBC-TRK-0004, #188, ADR-SBC-0024): the SBC
+                 pings each probed trunk with OPTIONS every health_interval
+                 seconds; health_down_after misses in a row mark it down,
+                 health_up_after replies mark it up again. -->
+            <health_interval type="IntegerField">
+                <Default>30</Default>
+                <Required>Y</Required>
+                <MinimumValue>5</MinimumValue>
+                <MaximumValue>3600</MaximumValue>
+                <ValidationMessage>Choose between 5 and 3600 seconds.</ValidationMessage>
+            </health_interval>
+            <health_down_after type="IntegerField">
+                <Default>3</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>20</MaximumValue>
+                <ValidationMessage>Choose between 1 and 20 pings.</ValidationMessage>
+            </health_down_after>
+            <health_up_after type="IntegerField">
+                <Default>1</Default>
+                <Required>Y</Required>
+                <MinimumValue>1</MinimumValue>
+                <MaximumValue>20</MaximumValue>
+                <ValidationMessage>Choose between 1 and 20 replies.</ValidationMessage>
+            </health_up_after>
+            <!-- Opt-in: the SBC's answer to the PBX's qualify OPTIONS follows
+                 trunk health (ADR-SBC-0024 point 11). Off, the SBC always
+                 answers 200 (#187). -->
+            <health_qualify type="BooleanField">
+                <Default>0</Default>
+                <Required>Y</Required>
+            </health_qualify>
+            <health_qualify_down type="OptionField">
+                <Default>drop</Default>
+                <Required>Y</Required>
+                <OptionValues>
+                    <drop>No answer</drop>
+                    <reply503>503 Service Unavailable</reply503>
+                </OptionValues>
+            </health_qualify_down>
         </general>
         <security>
             <auth_fail_limit type="IntegerField">
@@ -233,6 +273,13 @@
                     <Default>1</Default>
                     <Required>Y</Required>
                 </tls_verify>
+                <!-- Ping this trunk with OPTIONS (ADR-SBC-0024 point 5). Off
+                     for carriers that ignore or rate-limit OPTIONS: the trunk
+                     then always counts as up. -->
+                <probe type="BooleanField">
+                    <Default>1</Default>
+                    <Required>Y</Required>
+                </probe>
                 <inbound_networks type="NetworkField">
                     <AsList>Y</AsList>
                     <AddressFamily>ipv4</AddressFamily>

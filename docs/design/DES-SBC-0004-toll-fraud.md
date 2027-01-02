@@ -372,6 +372,7 @@ os-sbc ALERT <kind>: <details>
 | `kill-switch` | turned on or off; a call refused while it is on (as built, #102) | on/off; or trunk address, method, PBX caller |
 | `after-hours` | a call outside the trunk's business hours, refused or let through (section 9, #102) | trunk address, method, refused or let through, PBX caller |
 | `emergency-call` | every emergency INVITE, unless **Alert on every emergency call** is off (section 2, #150). Keyed on the Call-ID, not the trunk, so each call alerts once | trunk address, the number as matched (digits and `+` only), PBX caller |
+| `trunk-down`, `trunk-up` | a probed trunk went down or came back (DES-SBC-0001 section 4.8, ADR-SBC-0024, #188). Keyed on the trunk's address and port | trunk address and port, the number of missed pings |
 | `restart-pending` | an upgrade is still waiting for an idle moment to restart the SBC, after 24 hours and every 24 hours after that. `restart.py` logs it at alert level under program `os-sbc`, not Kamailio (DES-SBC-0001 section 2.1, #111) | hours pending |
 
 - **Suppression:** an `htable` key per kind and trunk, with a 5-minute
@@ -440,6 +441,9 @@ kill switch is on.
   `ref:<trunk uuid>:<bucket>` counters, kept beside the hourly ones. The kill
   switch banner came with the kill switch (#102): `trunks` also returns
   `outbound_block` (true, false, or null when Kamailio doesn't answer).
+- **Trunk health (#188, ADR-SBC-0024):** each trunk also has `health`, `up`,
+  `down` or `not probed`, from `dispatcher.list`, shown as the table's
+  second column (DES-SBC-0001 section 4.8).
 - `trunk-out` calls are already labelled, which meets the "outbound calls
   flagged" part of FR-SBC-MON-0001.
 
@@ -659,7 +663,7 @@ replies: {policy: 403, kill_switch: 403, limit: 503, refer_to_trunk: 403, redire
 alerts:
   form: "os-sbc ALERT <kind>: <details>"
   level: L_ALERT
-  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours, restart-pending, limit-source]
+  kinds: [destination-denied, limit-concurrent, limit-hourly, outbound-warning, refer-refused, redirect-refused, ban-burst, auth-burst, kill-switch, after-hours, restart-pending, limit-source, trunk-down, trunk-up]
   suppression_s: 300
   delivery: [log viewer, Monit FileContent on /var/log/sbc/latest.log, remote syslog]
   syslog_hook: "sbc_syslog() returns facilities kamailio, rtpproxy (remote syslog Applications list)"

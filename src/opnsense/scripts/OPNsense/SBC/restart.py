@@ -70,11 +70,13 @@ KAMAILIO_CFG = "/usr/local/etc/kamailio/kamailio.cfg"
 # leaves it as it is and is loaded by tls.reload instead.
 TLS_CFG = "/usr/local/etc/kamailio/tls/tls.cfg"
 POLICY_DIR = "/usr/local/etc/kamailio/sbc-policy"
+# The trunk-health list (ADR-SBC-0024): the trunks dispatcher pings.
+DISPATCHER_LIST = "/usr/local/etc/kamailio/dispatcher.list"
 LOCALTIME = "/etc/localtime"
 
 # Compared by content: the files the templates write (+TARGETS), and the time
 # zone, which a running Kamailio keeps from its start (RES-SBC-0008 F-9).
-CONTENT_FILES = (KAMAILIO_CFG, SBC_CONF, TLS_CFG)
+CONTENT_FILES = (KAMAILIO_CFG, SBC_CONF, TLS_CFG, DISPATCHER_LIST)
 # Compared by size and modification time, which is cheap: the programs
 # themselves, so a Kamailio or rtpproxy upgrade shows as stale too.
 PROGRAMS = ("/usr/local/sbin/kamailio", "/usr/local/bin/rtpproxy")

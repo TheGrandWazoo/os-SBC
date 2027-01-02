@@ -5,13 +5,13 @@ kind: design
 status: draft
 date: 2026-11-26
 owners: [Kevin Adams]
-delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0005, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
-related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RES-SBC-0014]
+delivers: [FR-SBC-NET-0001, FR-SBC-NET-0002, FR-SBC-NET-0003, FR-SBC-PBX-0001, FR-SBC-PBX-0002, FR-SBC-TRK-0001, FR-SBC-TRK-0002, FR-SBC-TRK-0003, FR-SBC-TRK-0004, FR-SBC-REG-0001, FR-SBC-REG-0002, FR-SBC-MEDIA-0001, FR-SBC-MEDIA-0002, FR-SBC-MEDIA-0003, FR-SBC-SEC-0001, FR-SBC-SEC-0002, FR-SBC-SEC-0003, FR-SBC-SEC-0004, FR-SBC-SEC-0005, FR-SBC-SEC-0006, FR-SBC-SEC-0007, FR-SBC-SEC-0009, FR-SBC-SVC-0003, NFR-SBC-0007]
+related: [ADR-SBC-0002, ADR-SBC-0003, ADR-SBC-0008, ARC-SBC-0001, TM-SBC-0001, RES-SBC-0001, RES-SBC-0002, RES-SBC-0004, DES-SBC-0003, RES-SBC-0006, DES-SBC-0004, ADR-SBC-0016, RES-SBC-0009, ADR-SBC-0018, RES-SBC-0010, ADR-SBC-0019, ADR-SBC-0020, ADR-SBC-0021, ADR-SBC-0022, RES-SBC-0013, RES-SBC-0014, ADR-SBC-0024]
 ---
 
 # DES-SBC-0001: Kamailio routing and media handling
 
-> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120). Carrier calls reach the PBX from a second internal address, the carrier LAN address, so the PBX identifies the carrier by IP and no connection needs a fixed source port (sections 3, 4.4, ADR-SBC-0022, #181). The SBC answers the PBX's qualify OPTIONS itself, so a carrier that ignores OPTIONS can't block outbound calls (section 4.5, RES-SBC-0014, #187).
+> **In short:** How Kamailio decides where each SIP message goes and when audio is relayed. Two rules drive everything: direction is decided by which interface a message arrived on, and anything from the internet only ever goes to the PBX. The lab confirmed the routing on 2026-12-21 (RES-SBC-0001); the open decisions left are listed in section 10. Trunk calls in both directions, with media relay, are implemented (#55), and so is remote phone registration (#56). Carrier media from servers other than the signalling server works, including media that moves during the call (#48, RES-SBC-0004). WAN sources that keep failing the PBX's authentication are banned (#57, section 4.1.1), and so are sources that flood; scanner user agents and, when a remote-phone allow-list is set, sources outside it get no reply (#103, sections 4.1.2 to 4.1.4). The PBX settings are in RB-SBC-0004. After an upgrade, the SBC restarts itself once no calls are up (section 2.1, ADR-SBC-0016, #111). Before it stops, it ends every call cleanly, ringing calls included (section 2.2, RES-SBC-0009, #120). Carrier calls reach the PBX from a second internal address, the carrier LAN address, so the PBX identifies the carrier by IP and no connection needs a fixed source port (sections 3, 4.4, ADR-SBC-0022, #181). The SBC answers the PBX's qualify OPTIONS itself, so a carrier that ignores OPTIONS can't block outbound calls (section 4.5, RES-SBC-0014, #187). The SBC pings each UDP and TCP trunk itself, alerts when one goes down or comes back, and can let the PBX's qualify follow that state when the admin asks (section 4.8, ADR-SBC-0024, #188).
 
 Related reading: [architecture overview](../architecture.md), [threat model](../security/threat-model.md).
 
@@ -697,9 +697,11 @@ The SBC counts the PBX's authentication failures per WAN source instead.
    in the R-URI: answered with 200 at the SBC, before Record-Route (#187,
    RES-SBC-0014). The PBX's qualify then reflects the SBC, not a carrier:
    a carrier that ignores OPTIONS can no longer make the PBX refuse every
-   outbound call. Carrier health is the SBC's job (#188). OPTIONS to a
-   phone's Contact (item 1) and to a trunk's own address (item 2) are
-   still forwarded.
+   outbound call. Carrier health is the SBC's job (section 4.8, #188).
+   **As built (#188):** with *PBX qualify follows trunk health* on, and
+   every trunk probed, the OPTIONS get no answer (or 503, if chosen) while
+   `ds_is_active("1")` is false. OPTIONS to a phone's Contact (item 1) and
+   to a trunk's own address (item 2) are still forwarded.
 1. **R-URI carries our `alias`** (anything addressed to a Contact the PBX
    stored: INVITE, qualify OPTIONS, NOTIFY): TO_PHONE. **As built (#181,
    ADR-SBC-0022 point 5):** one that arrived on the carrier LAN address is
@@ -1024,6 +1026,103 @@ phone calling, the PBX calling a phone and the PBX's qualify, each with no
 internal address on the WAN side, plus re-INVITE, hold and the SBC's own
 BYEs (RES-SBC-0010 method).
 
+### 4.8 Trunk health (FR-SBC-TRK-0004, #188, ADR-SBC-0024)
+
+The SBC checks each carrier itself with OPTIONS pings, through Kamailio's
+`dispatcher` module, and keeps an up or down state per trunk. Nothing in
+call routing reads that state: a call goes to its trunk whatever the state
+(ADR-SBC-0024 point 9). Only the alerts, the live view and the optional
+qualify gating use it.
+
+```mermaid
+flowchart LR
+    D[dispatcher timer] -- "OPTIONS every N s, from the WAN socket" --> C[Carrier]
+    C -- "2xx, 3xx, 4xx (not 408 or 477), 6xx: reply" --> D
+    C -. "nothing, 408, 477 or 5xx: miss" .-> D
+    D -- "state change" --> E["event_route dispatcher:dst-down / dst-up"]
+    E --> A["route ALERT: os-sbc ALERT trunk-down / trunk-up"]
+    D -- "dispatcher.list" --> L[live.py: Live > Trunks, Health]
+    P[PBX qualify OPTIONS] --> G{"gating on and<br/>every trunk probed?"}
+    G -- no --> OK[200 OK]
+    G -- yes --> S{"ds_is_active(1)"}
+    S -- true --> OK
+    S -- false --> X[no answer, or 503]
+```
+
+- **The list.** `dispatcher-list` writes `/usr/local/etc/kamailio/dispatcher.list`,
+  set 1, one line per enabled UDP or TCP trunk with **Probe** on, with the
+  same checks as `kamailio.cfg`:
+
+  ```
+  1 sip:198.51.100.5:5060 0 0 duid=<trunk UUID>;sockname=sbc_wan_udp
+  1 sip:198.51.100.6:5060;transport=tcp 0 0 duid=<trunk UUID>;sockname=sbc_wan_tcp
+  ```
+
+  `kamailio.cfg` loads `dispatcher` only when at least one trunk is listed
+  and a PBX is set. `setup.sh` makes the file `root:kamailio 0640`:
+  Kamailio won't start when it can't read the list. `restart.py` counts it
+  as a generated file, so a change asks for a restart.
+- **From the public identity.** The external UDP and TCP listeners are
+  named `sbc_wan_udp` and `sbc_wan_tcp`, and each line names its socket.
+  `ds_ping_from` is `sip:os-sbc@SBC_EXT_ADV`, filled in by `setup.sh`'s
+  `#!substdef`. Via and Contact carry the advertised address, and the
+  User-Agent is `os-sbc`. CI checks that no LAN address reaches the
+  carrier (I-TRK-8).
+- **What counts as a reply.** `ds_ping_reply_codes` lists `class=3`,
+  every common 4xx code except 408, 477 and 478 one by one, and `class=6`;
+  2xx always counts. Kamailio makes its own 408 when a ping times out and
+  its own failure reply when the ping can't be sent, and `dispatcher` can't
+  tell them from the carrier's (ADR-SBC-0024 point 2). A carrier's 503 is a
+  miss. Checked on Kamailio 6.0.1 on 2027-01-02: 403 and 604 keep a
+  trunk up; a timeout, a refused TCP connection and a 503 bring it down.
+- **Timing.** `ds_probing_mode=1` pings every trunk all the time.
+  `ds_ping_interval` is *Ping interval* (30 s), `ds_probing_threshold`
+  *Missed pings before down* (3), `ds_inactive_threshold` *Replies before
+  up* (1). A UDP ping counts as missed only when its transaction times out,
+  about 32 s later (tm's `fr_timer`), so with the defaults a dead UDP
+  carrier is down after about 90 to 120 s. TCP fails at once on a refused
+  connection.
+- **TLS trunks are never probed.** A script can set the TLS profile and SNI
+  of a relayed request (`$xavp(tls)`), but not of a ping: set in
+  `event_route[tm:local-request]`, which does run for pings, it had no
+  effect (lab, 2027-01-02: no SNI sent). The ping would use the default
+  client profile, a weaker check than the trunk's calls get, so TLS trunks
+  stay out of the list (ADR-SBC-0024 point 4). Each logs one notice at
+  start: `os-sbc: TLS trunk ADDRESS is not probed: a ping can't use the
+  trunk's TLS settings`.
+- **Hostnames** are resolved when Kamailio starts (`ds_dns_mode` default).
+  A trunk whose name doesn't resolve then is left out of the list, with a
+  `dispatcher` error in the log, and shows **Not probed** until the next
+  start; Kamailio still starts. A carrier that changes its IP is pinged at
+  the new one after the next start.
+- **Alerts.** `event_route[dispatcher:dst-down]` and `[dst-up]` go through
+  `route[ALERT]` (DES-SBC-0004 section 7) as kinds `trunk-down` and
+  `trunk-up`, keyed by the trunk's address and port:
+
+  ```
+  os-sbc ALERT trunk-down: trunk 198.51.100.5:5060 is down: 3 pings in a row got no answer, a timeout or a 5xx
+  os-sbc ALERT trunk-up: trunk 198.51.100.5:5060 is up again: it answers the SBC's pings
+  ```
+
+  The trunk is read from `$ru` with `{uri.host}` and `{uri.port}`:
+  `$rd` and `$rp` can still hold the previous event's trunk, because the
+  event's message is reused without its R-URI being parsed again (seen on
+  Kamailio 6.0.1, 2027-01-02: with two trunks, the second trunk's event
+  named the first one, so its alert was taken for a repeat and lost). A
+  repeat within 5 minutes is logged without the word ALERT, as for every
+  alert kind.
+- **Live view.** `live.py trunks` also asks `dispatcher.list` and adds
+  `health` to each trunk: `up` (flags `A` or `T`), `down` (`I` or `D`),
+  or `not probed` (not in the list, or `dispatcher` not loaded). The
+  trunk is matched by its UUID, the list's `duid` (DES-SBC-0003 section 2).
+- **Qualify gating** (section 4.5 item 0): only when the setting is on and
+  every enabled trunk is probed, since a trunk that isn't probed always
+  counts as up. While no trunk is up the PBX's OPTIONS are dropped, the
+  only answer Asterisk counts as down (RES-SBC-0014 F-2), or get
+  `503 No trunk is answering` when that is chosen.
+- **HA** (ADR-SBC-0023): only the CARP master runs Kamailio, so only it
+  pings. After a failover the new master starts with every trunk up.
+
 ## 5. Media handling (FR-SBC-MEDIA-0001)
 
 **SRTP-only offers (as built, #105, ADR-SBC-0021 D-10).**
@@ -1333,7 +1432,7 @@ New items from spike #9:
     (RES-SBC-0014):** a carrier that ignores OPTIONS then blocked every
     outbound call, and only the first trunk was ever checked. The SBC now
     answers the PBX's OPTIONS itself (section 4.5, item 0); carrier
-    monitoring with alerts is #188.
+    monitoring with alerts is section 4.8 (#188, ADR-SBC-0024).
 11. ~~Set `modparam("tm", "reparse_on_dns_failover", 0)`~~ **done** in #55.
     Kamailio warns about it with `mhomed=1`. It is a `tm` parameter, not a
     core one (RES-SBC-0002).

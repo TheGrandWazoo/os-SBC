@@ -45,6 +45,10 @@ cp -R "${SRC}/work/render/enabled/usr/local/etc/kamailio/sbc-policy" /usr/local/
 chown -R root:wheel /usr/local/etc/kamailio/sbc-policy
 chmod 0750 /usr/local/etc/kamailio/sbc-policy
 chmod 0640 /usr/local/etc/kamailio/sbc-policy/*
+# The trunk-health list (#188), as configd leaves it too.
+cp "${SRC}/work/render/enabled/usr/local/etc/kamailio/dispatcher.list" /usr/local/etc/kamailio/dispatcher.list
+chown root:wheel /usr/local/etc/kamailio/dispatcher.list
+chmod 0640 /usr/local/etc/kamailio/dispatcher.list
 # Kamailio logs to local0; keep its lines in a file of their own, so the
 # toll-fraud alerts can be checked (DES-SBC-0004 section 7).
 ALERT_LOG=/var/log/sbc-ci.log
@@ -361,8 +365,9 @@ out = json.loads(sys.argv[1])
 assert out["status"] == "ok", out
 (trunk,) = out["trunks"]
 # 8 calls let through and 19 refused by check_fraud.sh (the REFER is not a call); the ringing calls have ended.
+# The stand-in carrier answers the trunk-health pings, so the trunk is up (#188).
 assert trunk == {"name": "Carrier A", "outbound_now": 0, "concurrent_limit": 2, "last_hour": 8,
-                 "hourly_limit": 8, "refused_last_hour": 19}, trunk
+                 "hourly_limit": 8, "refused_last_hour": 19, "health": "up"}, trunk
 assert out["outbound_block"] is False, out
 CHECK
 echo ">>> Per-source call limit (S-4 in CI; #106, DES-SBC-0004 section 11)"
@@ -727,6 +732,7 @@ echo ">>> Carrier media relay (#107, ADR-SBC-0020)"
 cp "${SRC}/src/etc/rc.d/rtpproxy_carrier" /usr/local/etc/rc.d/rtpproxy_carrier
 chmod 755 /usr/local/etc/rc.d/rtpproxy_carrier
 cp "${SRC}/work/render/media-networks/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+cp "${SRC}/work/render/media-networks/usr/local/etc/kamailio/dispatcher.list" /usr/local/etc/kamailio/dispatcher.list
 printf 'SBC_CARRIER_RELAY="1"\nSBC_CARRIER_RTP_MIN="32000"\nSBC_CARRIER_RTP_MAX="32999"\n' >> /usr/local/etc/sbc/sbc.conf
 "${SBC}" start || fail "sbc.sh start with the carrier media relay"
 sleep 2
@@ -931,6 +937,85 @@ kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 "${SBC}" stop
 
+echo ">>> Trunk health: down and up, alerts and the PBX's qualify (I-TRK-8, #188, ADR-SBC-0024)"
+# The health fixture pings trunk A (UDP 5060) and trunk B (TCP 5062) on the
+# stand-in carrier every 5 s; 2 misses make a trunk down. A UDP ping counts
+# as missed only when its transaction times out (about 32 s), so allow for
+# that. The PBX's qualify follows trunk health: no answer while both are down.
+cp /usr/local/etc/sbc/sbc.conf /tmp/sbc.conf.health
+sed -i '' -e '/^SBC_CARRIER_RELAY=/d' -e '/^SBC_CARRIER_RTP_M/d' /usr/local/etc/sbc/sbc.conf
+cp "${SRC}/work/render/health/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+cp "${SRC}/work/render/health/usr/local/etc/kamailio/dispatcher.list" /usr/local/etc/kamailio/dispatcher.list
+rm -rf /usr/local/etc/kamailio/sbc-policy
+cp -R "${SRC}/work/render/health/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
+health_live() { "${PY}" "${SCRIPTS}/live.py" trunks --config "${SRC}/tests/fixtures/config/health.xml"; }
+health_is() {
+    # health_is STATE SECONDS: wait until both trunks show STATE.
+    N=0
+    while [ "${N}" -lt "$2" ]; do
+        OUT="$(health_live)"
+        if [ "$(echo "${OUT}" | grep -o "\"health\": \"$1\"" | wc -l | tr -d ' ')" -eq 2 ]; then
+            return 0
+        fi
+        sleep 2
+        N=$((N + 2))
+    done
+    echo "${OUT}"
+    kc dispatcher.list || true
+    return 1
+}
+health_carrier() {
+    "${PY}" "${SRC}/tests/sip_responder.py" --dump carrier=198.51.100.5:5060 carrierb=198.51.100.5:5062 \
+        > /tmp/health_carrier.log 2>&1 &
+    RESPONDER_PID=$!
+}
+health_carrier
+sleep 1
+"${SBC}" start || fail "sbc.sh start with trunk health"
+sleep 2
+[ "$("${SBC}" status)" = "sbc is running" ] || fail "trunk health: the SBC did not start"
+ls -l /usr/local/etc/kamailio/dispatcher.list
+health_is up 20 || fail "trunk health: the trunks are not up"
+sleep 6
+grep -qE '^carrier got OPTIONS sip:198\.51\.100\.5:5060 SIP/2\.0 from 127\.0\.0\.1:5070$' /tmp/health_carrier.log ||
+    fail "trunk health: no UDP ping from the WAN socket"
+grep -qE '^carrierb got OPTIONS sip:198\.51\.100\.5:5062;transport=tcp SIP/2\.0 over TCP from 127\.0\.0\.1:' /tmp/health_carrier.log ||
+    fail "trunk health: no TCP ping from the WAN address"
+# The public identity only (ADR-SBC-0024 point 3, ADR-SBC-0018).
+grep -qE '^  \| From: <sip:os-sbc@203\.0\.113\.10>;tag=' /tmp/health_carrier.log || fail "trunk health: the ping's From"
+grep -qE '^  \| User-Agent: os-sbc$' /tmp/health_carrier.log || fail "trunk health: the ping's User-Agent"
+if grep -E '^  \| ' /tmp/health_carrier.log | grep -qE '127\.0\.0\.[34]|192\.0\.2\.20'; then
+    fail "trunk health: a ping carries a LAN address"
+fi
+probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200 ||
+    fail "trunk health: the PBX's qualify while the trunks are up"
+echo "--- stopping the stand-in carrier"
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+health_is down 75 || fail "trunk health: the trunks did not go down"
+probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect none --timeout 2 ||
+    fail "trunk health: the PBX's qualify was answered while every trunk is down"
+probe --host 127.0.0.3 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect none --timeout 2 ||
+    fail "trunk health: the PBX's qualify to the LAN address was answered while every trunk is down"
+echo "--- starting the stand-in carrier again"
+health_carrier
+health_is up 30 || fail "trunk health: the trunks did not come back up"
+probe --host 127.0.0.4 --port 5070 --method OPTIONS --bind 192.0.2.20 --expect 200 ||
+    fail "trunk health: the PBX's qualify after the trunks came back"
+if [ -s "${ALERT_LOG}" ]; then
+    sleep 1
+    for PORT in 5060 5062; do
+        grep -qF "os-sbc ALERT trunk-down: trunk 198.51.100.5:${PORT} is down: 2 pings in a row got no answer, a timeout or a 5xx" "${ALERT_LOG}" ||
+            fail "trunk health: no down alert for port ${PORT}"
+        grep -qF "os-sbc ALERT trunk-up: trunk 198.51.100.5:${PORT} is up again: it answers the SBC's pings" "${ALERT_LOG}" ||
+            fail "trunk health: no up alert for port ${PORT}"
+    done
+fi
+kill "${RESPONDER_PID}"
+RESPONDER_PID=""
+"${SBC}" stop
+cp /tmp/sbc.conf.health /usr/local/etc/sbc/sbc.conf
+
 echo ">>> Carrier LAN address not on the internal interface: nothing starts (ADR-SBC-0022)"
 cp /usr/local/etc/sbc/sbc.conf /tmp/sbc.conf.saved
 sed -i '' 's/^SBC_CARRIER_IP=.*/SBC_CARRIER_IP="127.0.0.9"/' /usr/local/etc/sbc/sbc.conf
@@ -950,6 +1035,7 @@ echo ">>> Trunks without a carrier LAN address: phones work, carrier calls refus
 cp /tmp/sbc.conf.saved /usr/local/etc/sbc/sbc.conf
 sed -i '' -e 's/^SBC_CARRIER_IP=.*/SBC_CARRIER_IP=""/' -e '/^SBC_CARRIER_RELAY=/d' -e '/^SBC_TLS/d' /usr/local/etc/sbc/sbc.conf
 cp "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/kamailio.cfg" /usr/local/etc/kamailio/kamailio.cfg
+cp "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/dispatcher.list" /usr/local/etc/kamailio/dispatcher.list
 rm -rf /usr/local/etc/kamailio/sbc-policy
 cp -R "${SRC}/work/render/no-carrier/usr/local/etc/kamailio/sbc-policy" /usr/local/etc/kamailio/sbc-policy
 "${SCRIPTS}/setup.sh" > /dev/null 2> /tmp/setup-nocarrier.err || fail "setup.sh without a carrier LAN address: $(cat /tmp/setup-nocarrier.err)"
@@ -973,7 +1059,8 @@ OUT="$(probe --host 127.0.0.1 --port 5070 --method INVITE --expect 486)" || fail
 echo "${OUT}" | grep -q 'Busy pbx from 127.0.0.3:' || fail "phone INVITE without a carrier LAN address did not reach the PBX"
 [ "$(grep -c '^pbx got INVITE ' /tmp/sip_responder.log)" -eq 1 ] ||
     fail "a carrier call without a carrier LAN address reached the PBX"
-grep -q '^carrier got ' /tmp/sip_responder.log && fail "a call reached the carrier without a carrier LAN address"
+# The trunk-health pings reach it (#188); calls must not.
+grep -q '^carrier got INVITE ' /tmp/sip_responder.log && fail "a call reached the carrier without a carrier LAN address"
 kill "${RESPONDER_PID}"
 RESPONDER_PID=""
 "${SBC}" stop

@@ -34,6 +34,7 @@ related: [DES-SBC-0004, DES-SBC-0003, RES-SBC-0007, FR-SBC-SEC-0013, THR-SBC-003
 | `auth-burst` | 20 or more wrong passwords within 10 minutes from all addresses together (setting) |
 | `kill-switch` | the outbound kill switch was turned on or off, or a call was refused while it is on (1.0.0-beta.1, #102) |
 | `after-hours` | an outbound call outside a trunk's business hours, refused or let through (1.0.0-beta.1, #102) |
+| `trunk-down`, `trunk-up` | a trunk with **Probe** on stopped answering the SBC's OPTIONS pings (by default 3 in a row), or answers again. Keyed by the trunk's address and port (1.0.0, #188) |
 | `emergency-call` | the PBX called an emergency number (911, 933, also as 1911 or +1911). One line for every call, not one per 5 minutes (1.0.0-beta.1, #150; turn off with **Alert on every emergency call**) |
 
   Each kind sends at most one `ALERT` line per trunk every 5 minutes,

@@ -103,6 +103,44 @@
     </field>
     <field>
         <type>header</type>
+        <label>Trunk health</label>
+    </field>
+    <field>
+        <id>sbc.general.health_qualify</id>
+        <label>PBX qualify follows trunk health</label>
+        <type>checkbox</type>
+        <help>Answer the PBX's qualify OPTIONS only while at least one trunk answers the SBC's pings, so the PBX marks its carrier trunk unavailable when every carrier is down. Warning: while every trunk is down, the PBX then refuses every outbound call, emergency calls included.</help>
+    </field>
+    <field>
+        <id>sbc.general.health_qualify_down</id>
+        <label>Qualify answer while every trunk is down</label>
+        <type>dropdown</type>
+        <advanced>true</advanced>
+        <help>No answer works with every PBX: Asterisk counts any reply, even 503, as reachable. Choose 503 only for a PBX that treats it as unavailable.</help>
+    </field>
+    <field>
+        <id>sbc.general.health_interval</id>
+        <label>Ping interval (seconds)</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>How often the SBC sends OPTIONS to each trunk with Probe on.</help>
+    </field>
+    <field>
+        <id>sbc.general.health_down_after</id>
+        <label>Missed pings before down</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>A trunk is down, with an alert, after this many pings in a row get no answer, a timeout or a 5xx. With the defaults that takes about 90 seconds.</help>
+    </field>
+    <field>
+        <id>sbc.general.health_up_after</id>
+        <label>Replies before up</label>
+        <type>text</type>
+        <advanced>true</advanced>
+        <help>A trunk that is down is up again, with an alert, after this many answered pings.</help>
+    </field>
+    <field>
+        <type>header</type>
         <label>Media relay</label>
         <advanced>true</advanced>
     </field>

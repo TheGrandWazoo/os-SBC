@@ -214,7 +214,10 @@ def test_only_allow_listed_rtpproxy_commands():
 
 def test_allow_list_is_read_only():
     assert {m for m, _ in live.ALLOWED} == {"dlg.list", "stats.get_statistics", "htable.stats", "htable.dump",
-                                            "htable.get"}
+                                            "htable.get", "dispatcher.list"}
+    # Trunk health is read with no parameters; dispatcher.set_state and
+    # dispatcher.reload are never sent (#188).
+    assert {p for m, p in live.ALLOWED if m == "dispatcher.list"} == {()}
     assert {p for m, p in live.ALLOWED if m == "htable.dump"} == {("ipban",), ("fraud",)}
     # The kill switch is read here, never set (outbound.py sets it, #102).
     assert {p for m, p in live.ALLOWED if m == "htable.get"} == {("sbcctl", "outbound_block")}
@@ -233,7 +236,50 @@ def test_trunks_from_recording():
     # One call ringing; two ended calls are listed as ending (state 5) and not counted.
     assert out == {"status": "ok", "outbound_block": None, "trunks": [{
         "name": "Carrier A", "outbound_now": 1, "concurrent_limit": 2,
-        "last_hour": 3, "hourly_limit": 8, "refused_last_hour": 1}]}
+        "last_hour": 3, "hourly_limit": 8, "refused_last_hour": 1, "health": "not probed"}]}
+
+
+# --- Trunk health (#188, ADR-SBC-0024 point 10): dispatcher.list as Kamailio 6.0
+# sends it, with the health fixture's two trunks, one down.
+
+HEALTH_B = "22222222-3333-4444-5555-666666666666"
+
+
+def test_health_from_recording():
+    assert live.parse_health(fixture("dispatcher-list.json")) == {CI_TRUNK: "up", HEALTH_B: "down"}
+
+
+def test_health_in_the_trunks_table():
+    trunks = live.trunk_settings(str(CONFIGS / "health.xml"))
+    health = live.parse_health(fixture("dispatcher-list.json"))
+    out = live.build_trunks(trunks, [], [], RECORDED_AT, None, health)
+    assert [(t["name"], t["health"]) for t in out["trunks"]] == [("Carrier A", "up"), ("Carrier B", "down")]
+    # Without dispatcher (no trunk probed), every trunk is "not probed".
+    out = live.build_trunks(trunks, [], [], RECORDED_AT)
+    assert {t["health"] for t in out["trunks"]} == {"not probed"}
+
+
+@pytest.mark.parametrize("flags,state", [("AP", "up"), ("TP", "up"), ("IP", "down"), ("DX", "down"), ("A", "up")])
+def test_health_states(flags, state):
+    reply = {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": flags, "ATTRS": {"DUID": CI_TRUNK}}}]}}]}
+    assert live.parse_health(reply) == {CI_TRUNK: state}
+
+
+@pytest.mark.parametrize("reply", [
+    None, [], {}, "AP", 7, {"RECORDS": "x"},
+    {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": "ZZ", "ATTRS": {"DUID": CI_TRUNK}}}]}}]},
+    {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": 1, "ATTRS": {"DUID": CI_TRUNK}}}]}}]},
+    {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": "AP", "ATTRS": {"DUID": ""}}}]}}]},
+    {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": "AP", "ATTRS": "duid=x"}}]}}]},
+])
+def test_health_ignores_odd_replies(reply):
+    assert live.parse_health(reply) == {}
+
+
+def test_health_duid_is_trimmed():
+    reply = {"RECORDS": [{"SET": {"TARGETS": [{"DEST": {"FLAGS": "AP", "ATTRS": {"DUID": "x\n<b>" * 40}}}]}}]}
+    (uuid,) = live.parse_health(reply)
+    assert "\n" not in uuid and len(uuid) <= live.FIELD_MAX
 
 
 # Replies of htable.get sbcctl outbound_block, as Kamailio 6.0 sends them (#102).

@@ -36,6 +36,10 @@ ADVANCED = {
     "sbc.general.tls_port", "trunk.tls_verify",
     # The HA addresses (#108) are for a CARP pair only.
     "sbc.general.external_address", "sbc.general.lan_address",
+    # Trunk health (#188): the timing, and the qualify answer for a PBX
+    # that honours 503. The gating switch itself stays visible.
+    "sbc.general.health_interval", "sbc.general.health_down_after", "sbc.general.health_up_after",
+    "sbc.general.health_qualify_down",
 }
 
 
@@ -68,7 +72,7 @@ def test_each_tab_holds_its_own_settings():
 
 def test_general_follows_setup_order():
     headers = [f.findtext("label") for f in fields("general") if f.findtext("type") == "header"]
-    assert headers == ["Network", "SIP over TLS", "PBX", "Media relay"]
+    assert headers == ["Network", "SIP over TLS", "PBX", "Trunk health", "Media relay"]
     general = ids("general")
     assert general[0] == "sbc.general.enabled"
     # The firewall switch covers SIP too, so it sits with Network.

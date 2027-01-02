@@ -3,3 +3,4 @@ kamailio.cfg:/usr/local/etc/kamailio/kamailio.cfg
 policy-version:/usr/local/etc/kamailio/sbc-policy/version
 policy-plan:/usr/local/etc/kamailio/sbc-policy/plan
 policy-trunks:/usr/local/etc/kamailio/sbc-policy/trunks
+dispatcher-list:/usr/local/etc/kamailio/dispatcher.list
