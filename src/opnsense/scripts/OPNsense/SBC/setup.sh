@@ -226,6 +226,13 @@ if [ -d "${POLICY}" ]; then
     chmod 0750 "${POLICY}"
     find "${POLICY}" -type f -exec chmod 0640 {} +
 fi
+# The same for the trunk-health list (ADR-SBC-0024), which dispatcher
+# reads at start and on a reload.
+DSLIST=/usr/local/etc/kamailio/dispatcher.list
+if [ -f "${DSLIST}" ]; then
+    chown root:kamailio "${DSLIST}"
+    chmod 0640 "${DSLIST}"
+fi
 
 # Behind another NAT the public address differs from the interface's own
 # (FR-SBC-NET-0002); otherwise advertise the interface address itself.

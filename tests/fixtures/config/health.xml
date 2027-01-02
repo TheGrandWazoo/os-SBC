@@ -1,0 +1,51 @@
+<?xml version="1.0"?>
+<!-- Trunk health (#188, ADR-SBC-0024): the SBC pings two trunks, UDP and TCP,
+     on the stand-in carrier's address, every 5 s; 2 misses make a trunk down.
+     The PBX's qualify follows trunk health (no answer while both are down).
+     Documentation addresses only. -->
+<opnsense>
+  <interfaces>
+    <wan><if>vtnet0</if></wan>
+    <lan><if>vtnet1</if></lan>
+  </interfaces>
+  <OPNsense>
+    <SBC version="1.14.0">
+      <general>
+        <enabled>1</enabled>
+        <external_interface>wan</external_interface>
+        <internal_interface>lan</internal_interface>
+        <sip_port>5070</sip_port>
+        <rtp_port_min>30000</rtp_port_min>
+        <rtp_port_max>31000</rtp_port_max>
+        <advertised_address>203.0.113.10</advertised_address>
+        <health_interval>5</health_interval>
+        <health_down_after>2</health_down_after>
+        <health_up_after>1</health_up_after>
+        <health_qualify>1</health_qualify>
+        <health_qualify_down>drop</health_qualify_down>
+      </general>
+      <pbx>
+        <address>192.0.2.20</address>
+        <port>5060</port>
+        <carrier_address>127.0.0.4</carrier_address>
+      </pbx>
+      <trunks>
+        <trunk uuid="11111111-2222-3333-4444-555555555555">
+          <enabled>1</enabled>
+          <description>Carrier A</description>
+          <address>198.51.100.5</address>
+          <port>5060</port>
+          <probe>1</probe>
+        </trunk>
+        <trunk uuid="22222222-3333-4444-5555-666666666666">
+          <enabled>1</enabled>
+          <description>Carrier B</description>
+          <address>198.51.100.5</address>
+          <port>5062</port>
+          <transport>tcp</transport>
+          <probe>1</probe>
+        </trunk>
+      </trunks>
+    </SBC>
+  </OPNsense>
+</opnsense>

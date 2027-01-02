@@ -1,0 +1,54 @@
+{
+ "jsonrpc": "2.0",
+ "result": {
+  "NRSETS": 1,
+  "RECORDS": [
+   {
+    "SET": {
+     "ID": 1,
+     "TARGETS": [
+      {
+       "DEST": {
+        "URI": "sip:198.51.100.5:5062;transport=tcp",
+        "FLAGS": "IP",
+        "PRIORITY": 0,
+        "ATTRS": {
+         "BODY": "duid=22222222-3333-4444-5555-666666666666;sockname=sbc_wan_tcp",
+         "DUID": "22222222-3333-4444-5555-666666666666",
+         "MAXLOAD": 0,
+         "WEIGHT": 0,
+         "RWEIGHT": 0,
+         "SOCKET": null,
+         "SOCKNAME": "sbc_wan_tcp",
+         "OBPROXY": null,
+         "OCMIN": 0,
+         "OCMAX": 100
+        }
+       }
+      },
+      {
+       "DEST": {
+        "URI": "sip:198.51.100.5:5060",
+        "FLAGS": "AP",
+        "PRIORITY": 0,
+        "ATTRS": {
+         "BODY": "duid=11111111-2222-3333-4444-555555555555;sockname=sbc_wan_udp",
+         "DUID": "11111111-2222-3333-4444-555555555555",
+         "MAXLOAD": 0,
+         "WEIGHT": 0,
+         "RWEIGHT": 0,
+         "SOCKET": null,
+         "SOCKNAME": "sbc_wan_udp",
+         "OBPROXY": null,
+         "OCMIN": 0,
+         "OCMAX": 100
+        }
+       }
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "id": 1
+}

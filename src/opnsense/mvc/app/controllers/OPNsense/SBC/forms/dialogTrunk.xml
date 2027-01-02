@@ -48,6 +48,12 @@
         <help>With TLS, refuse the carrier unless its certificate is from a trusted authority and names the trunk's address, so give a TLS trunk by hostname. Warning: turned off, anyone who can intercept the traffic can pose as the carrier.</help>
     </field>
     <field>
+        <id>trunk.probe</id>
+        <label>Probe</label>
+        <type>checkbox</type>
+        <help>Send OPTIONS to the carrier to check it is up, with an alert when it goes down or comes back. Turn it off for a carrier that ignores or limits OPTIONS: the trunk then always counts as up.</help>
+    </field>
+    <field>
         <id>trunk.inbound_networks</id>
         <label>Inbound networks</label>
         <type>select_multiple</type>
