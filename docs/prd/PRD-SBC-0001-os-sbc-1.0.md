@@ -57,7 +57,7 @@ The full, authoritative list with priorities and milestones is in the
 |---|---|---|
 | Service (`SVC`) | Turn the SBC on and off, start and stop it, see its status. A bad config is refused instead of breaking a running service. | SVC-0001, 0002, 0003 |
 | Network (`NET`) | Pick the outside and inside interfaces, SIP port and transports, and an advertised address for double-NAT sites. | NET-0001 to 0003 |
-| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. | PBX-0001, PBX-0002, TRK-0001 to 0003 |
+| PBX and trunks (`PBX`, `TRK`) | Point the SBC at one PBX and any number of carrier trunks. Carrier calls go to the PBX; the PBX's outbound calls go to the right trunk. Carriers whose media comes from separate servers work too. The SBC tells the admin when a carrier stops answering. | PBX-0001, PBX-0002, TRK-0001 to 0004 |
 | Remote phones (`REG`) | Phones on the internet register through the SBC to the PBX and make and take calls through NAT. | REG-0001, 0002 |
 | Media (`MEDIA`) | Audio is relayed per call and the ports close when the call ends. Firewall rules are added automatically. Optionally use a remote rtpengine instead. | MEDIA-0001 to 0003 |
 | Monitoring (`MON`) | A live calls page, load figures, a dashboard widget, and logs in the OPNsense log viewer. | MON-0001 to 0004 |
@@ -153,6 +153,8 @@ requirements:
      title: "Inbound calls from a trunk go to the PBX; outbound calls from the PBX go to the chosen trunk"}
   - {id: FR-SBC-TRK-0003, priority: must, milestone: 1.0.0-alpha.1, status: draft,
      title: "Carrier media to and from addresses other than the trunk's signalling addresses (separate media servers, e.g. AT&T), including media that moves between servers during a call (183 early media, 200 OK, re-INVITE); media follows the carrier's SDP (RES-SBC-0004)"}
+  - {id: FR-SBC-TRK-0004, priority: should, milestone: 1.0.0, status: draft, adr: [ADR-SBC-0024],
+     title: "The SBC pings each trunk with OPTIONS (per-trunk switch), shows each trunk as up, down or not probed, alerts when one goes down or comes back, and can optionally let the PBX's qualify follow trunk health"}
   - {id: FR-SBC-REG-0001, priority: must, milestone: 1.0.0-alpha.1, status: draft, adr: [ADR-SBC-0008],
      title: "Remote phones register through the SBC to the PBX, which stays the registrar; the SBC rewrites their Contacts so the PBX reaches them only through the SBC"}
   - {id: FR-SBC-REG-0002, priority: must, milestone: 1.0.0-alpha.1, status: draft,
