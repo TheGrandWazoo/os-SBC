@@ -176,6 +176,65 @@ phone that is not listening yet is marked Unreachable and not dialled. For
 a call test, set `qualify_frequency=0`, wait about 35 s after registering,
 then start the answering scenario.
 
+## HA pair (#108)
+
+For the HA tests, a second firewall, `sbc-lab-opnsense-b` (VM 9203), runs
+as the CARP backup of 9200 ([DES-SBC-0005](../../docs/design/DES-SBC-0005-ha.md)
+section 7, [ADR-SBC-0023](../../docs/adr/ADR-SBC-0023-ha-run-on-the-carp-master-only.md)).
+[`terraform/ha.tf`](terraform/ha.tf) makes it, off unless asked:
+
+```sh
+terraform plan -var ha_lab=true -out ha.tfplan
+```
+
+It is a full clone of 9200 with its own MAC addresses and all three
+network cards unplugged. `opnsense_b_connected` plugs them in one at a time,
+for example `-var 'opnsense_b_connected={mgmt=true,wan=false,lablan=false}'`.
+Shut 9200 down for the clone: a running VM clones only crash-consistent.
+
+| Network | Shared (CARP) | 9200 | 9203 |
+|---|---|---|---|
+| Lab-WAN `vmbr201` | 198.51.100.1, VHID 201 | 198.51.100.2 | 198.51.100.3 |
+| Lab-LAN `vmbr202` | 192.168.202.1, VHID 202; 192.168.202.2 (carrier), VHID 203 | 192.168.202.3 | 192.168.202.4 |
+| Mgmt `vmbr200` | none | 192.168.70.40 | 192.168.70.43 |
+
+- **VHIDs 201 to 203**, not 1 to 3: the production gateway on the mgmt VLAN
+  (192.168.70.1) is itself a CARP VIP (VHID 3). The lab VIPs are on isolated
+  bridges, so low numbers would not clash, but distinct ones rule it out.
+- **pfsync over LABLAN** (peers .202.3 and .202.4), never the mgmt VLAN, so
+  lab pfsync can't exchange state with the production pair. The settings
+  sync (XMLRPC) runs over mgmt to 192.168.70.43, with **Virtual IPs** and
+  **SBC (os-sbc)** ticked. The VIPs are made on 9200 only; the sync adds 100
+  to their skew on 9203.
+
+**A clone copies things that must be unique.** Both bit the first build:
+
+1. **ARP for the old addresses.** After the clone's addresses were changed
+   on its console with its cards unplugged, the *first* link-up of each card
+   answered ARP for 9200's addresses: the gateway sent .40 to the clone (9200's
+   GUI and SSH went dark) and FreePBX sent .202.1 and .202.2 to it. After one
+   link down and up it announced only its own. So plug each card in,
+   unplug it, plug it in again, then check from the neighbours
+   (`ip neigh show dev eth1` on FreePBX and the SIP host: 9200 is
+   `02:4b:53:a8:ca:01` and `…:33:64:01`, the CARP MACs `00:00:5e:00:01:c9` to
+   `…:cb`). `ip neigh flush dev eth1` clears a wrong entry; on 9200,
+   `arp -d 192.168.70.1` and a ping make the gateway learn .40 again.
+2. **The hostid.** Proxmox gives the clone a new SMBIOS UUID, but FreeBSD
+   keeps the copied `/etc/hostid`. With one hostid on both, pfsync's bulk
+   update never finished on a rebooted master: its CARP demotion stayed at
+   240 ("CARP has detected a problem with this unit and has been demoted to
+   BACKUP status") and it never took master back. Run `service hostid reset`
+   on the clone and reboot it **before** it joins CARP. A node already stuck:
+   `sysctl net.inet.carp.demotion=-240`.
+
+The nano image keeps `/var/log` in memory: a firewall's logs are gone after
+a reboot. After midnight `/var/log/sbc/latest.log` can still point at the
+previous day's file; read `sbc_<date>.log`.
+
+To go back to one firewall: roll 9200 back to its `pre-ha` snapshot and
+`terraform destroy -target='proxmox_virtual_environment_vm.opnsense_b[0]'
+-var ha_lab=true`.
+
 ## Tear down
 
 ```sh

@@ -137,24 +137,38 @@ PBX already use become CARP VIPs, and each node gets its own:
 
 | Network | VIP (clients use) | 9200 | 9203 |
 |---|---|---|---|
-| Lab-WAN `vmbr201` | 198.51.100.1 (External address) | 198.51.100.2 | 198.51.100.3 |
-| Lab-LAN `vmbr202` | 192.168.202.1 (LAN address), 192.168.202.2 (carrier, from IP alias to CARP) | 192.168.202.3 | 192.168.202.4 |
-| Management `vmbr200` | none | 192.168.70.40 | 192.168.70.43 (spare) |
+| Lab-WAN `vmbr201` | 198.51.100.1 (External address), VHID 201 | 198.51.100.2 | 198.51.100.3 |
+| Lab-LAN `vmbr202` | 192.168.202.1 (LAN address), VHID 202; 192.168.202.2 (carrier, from IP alias to CARP), VHID 203 | 192.168.202.3 | 192.168.202.4 |
+| Management `vmbr200` | none | 192.168.70.40 | 192.168.70.43 |
 
-pfsync and XMLRPC sync run over management. The plan is shown to Kevin
-before the clone is made (DES-SBC-0002).
+pfsync runs over lab-LAN and the XMLRPC sync over management: the
+production gateway on the management VLAN is itself a CARP pair (VHID 3),
+so the lab keeps its CARP and pfsync off that VLAN, with VHIDs of its own.
+Built 2027-01-01 with `deploy/lab/terraform/ha.tf`; how, and the two clone
+gotchas (ARP for the old addresses, a copied hostid), in
+`deploy/lab/README.md`, *HA pair*.
 
-## Open items for the lab
+## Lab results (2027-01-02, os-sbc 1.0.0_294)
 
-1. **[verify]** Kamailio and rtpproxy bind a CARP VIP in BACKUP state and
-   on becoming master without a restart. Not needed with master-only, but
-   it decides whether a start right after MASTER can race the address.
-2. **[verify]** The order of CARP events at boot (INIT, BACKUP, MASTER).
-   The end-of-boot hook covers a MASTER event before the SBC could start;
-   the lab checks that one reboot of the master brings it back on the
-   other node and then, after preemption, on the master.
-3. **[verify]** XMLRPC sync runs `kamailio` / `rtpproxy` restarts through
-   our `configd` actions on the backup, and `setup.sh`'s refusal shows no
-   error in the sync result.
-4. **[verify]** Failover time in the lab: CARP move to the first answered
-   INVITE.
+1. **Start right after MASTER.** The SBC started on every new master, about
+   1 to 2 s after CARP moved, and bound the VIPs at once. No race seen in
+   five moves.
+2. **Boot.** A rebooted master comes up INIT, then BACKUP: rc left the SBC
+   off, and the CARP hooks and the end-of-boot hook each found it backup and
+   did nothing. Once pfsync's bulk update was done it preempted and the SBC
+   moved back; it never ran on both. (It first stayed demoted at 240 because
+   the clone had the master's hostid; see the lab README.)
+3. **Sync.** "Synchronize and reconfigure all" put the settings and the VIPs
+   (skew 100) on the backup, whose `setup.sh` logged "CARP backup here
+   (201@vtnet0 BACKUP) ..." and stayed stopped.
+4. **Failover time**, from a loop placing a carrier call about every 2.6 s:
+   - maintenance mode on and off: the SBC ran on the other node about 2 s
+     after CARP moved; on the way back no call failed and one was delayed
+     about 2.6 s;
+   - reboot of the master: about 7 s without new calls (3 s until CARP gives
+     up on the old master, then the start); only the call up on it was lost.
+     On the preempt back one call that started as CARP moved got no answer
+     within 3 s.
+
+   The start takes about 2 s after CARP moves (the lock, rendering the
+   templates, `kamailio -c`); the parking lot has shortening it.
